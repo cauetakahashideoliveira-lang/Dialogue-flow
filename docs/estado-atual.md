@@ -2,13 +2,14 @@
 
 A revisão de **21/11/2026** consolidou as entregas até o PR #21 na branch padrão, inclusive os PRs #19 e #20 pelo #18. Os números de versão e a lista de pendências de 19/11 abaixo descrevem aquela data. O estado do pacote, a história das missões, as medições de 20/11 e as próximas verificações estão no [guia de passagem](HANDOFF.md). Para saber o que está instalado no seu aparelho, consulte o serviço.
 
-## 27/11 — agente do PC 1.0.3: ver a tela melhor (commit `0e15019`, ainda sem PR)
+## 27/11 — agente do PC 1.0.3: ver a tela melhor (commit `0e15019`; na branch padrão desde 29/11)
 
 - `pc_entrada` com `ver=true` devolve a tela no mesmo passo. `pc_tela` com `quadros` e `intervalo` junta vários momentos
   numa grade com a hora de cada um, e `regiao` mostra um pedaço de perto. Rodado no PC real, nos quatro modos, e
   também pelo conector.
-- **O PC está em HEAD destacado em `0e15019`.** Um `pc_atualizar` sem `ref` volta para a branch padrão (1.0.2) até o PR
-  ser aprovado.
+- **O PC ficou em HEAD destacado em `0e15019`.** Até 29/11, um `pc_atualizar` sem `ref` voltaria para a 1.0.2. Em 29/11
+  a 1.0.3 entrou na branch padrão (PR da revisão geral), e o `pc_atualizar` sem `ref` passou a trazer a 1.0.3 ou uma
+  versão mais nova.
 - **Defender:** o dono liberou a detecção `HackTool:PowerShell/EmpireGetScreenshot.C` (ThreatID `2147743659`), que
   bloqueava o `pc_tela` (AMSI). Vale para o PC todo. Para desfazer, no PowerShell como administrador:
   `Remove-MpPreference -ThreatIDDefaultAction_Ids 2147743659`.

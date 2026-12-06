@@ -1,4 +1,4 @@
-"""Tela, mouse e teclado do Windows, pelo PowerShell (.NET), sem instalar nada.
+"""Tela, mouse e teclado do Windows, sem instalar nada: captura pelo GDI (ctypes), entrada pelo PowerShell (.NET).
 
 O agente roda na sessão do usuário (tarefa agendada no logon), por isso enxerga e controla a área de trabalho.
 As coordenadas do pc_entrada são, por padrão, as da última imagem do pc_tela: o agente converte para a tela real.
@@ -8,81 +8,179 @@ from __future__ import annotations
 import base64
 import json
 import os
+import struct
 import subprocess
+import tempfile
+import time
 
 WINDOWS = os.name == "nt"
 
-_CAPTURA = r"""
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -Namespace AgPc -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
-[void][AgPc.Dpi]::SetProcessDPIAware()
-$telas = [System.Windows.Forms.Screen]::AllScreens
-if ($D.regiao) { $b = New-Object System.Drawing.Rectangle ([int]$D.regiao[0]), ([int]$D.regiao[1]), ([int]$D.regiao[2]), ([int]$D.regiao[3]) }
-elseif ($D.monitor -ge 1 -and $D.monitor -le $telas.Count) { $b = $telas[$D.monitor - 1].Bounds }
-else { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen }
-$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
-$g.Dispose()
-$esc = [Math]::Min(1.0, $D.largura / $b.Width)
-$w = [int]($b.Width * $esc); $h = [int]($b.Height * $esc)
-$out = New-Object System.Drawing.Bitmap $w, $h
-$g2 = [System.Drawing.Graphics]::FromImage($out)
-$g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-$g2.DrawImage($bmp, 0, 0, $w, $h)
-$g2.Dispose()
+# A foto da tela é tirada pelo próprio agente (Python + GDI do Windows), e não por um script de PowerShell. O Defender
+# analisa (AMSI) o texto de todo script de PowerShell, e um script com CopyFromScreen bate com a assinatura
+# "HackTool:PowerShell/EmpireGetScreenshot" (falso positivo, regressão A7): o pc_tela era bloqueado desde que o
+# Defender substituiu o Avast. O PowerShell continua só convertendo o BMP já capturado em JPEG e escrevendo os rótulos.
+_CODIFICAR = r"""
+Add-Type -AssemblyName System.Drawing
+$img = New-Object System.Drawing.Bitmap $D.arquivo
+if ($D.rotulos) {
+  $g = [System.Drawing.Graphics]::FromImage($img)
+  $fonte = New-Object System.Drawing.Font 'Segoe UI', 14, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
+  $fundo = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(200, 0, 0, 0))
+  foreach ($r in $D.rotulos) {
+    $g.FillRectangle($fundo, [int]$r.x, [int]$r.y, 64, 24)
+    $g.DrawString([string]$r.texto, $fonte, [System.Drawing.Brushes]::White, ([int]$r.x + 4), ([int]$r.y + 3))
+  }
+  $g.Dispose()
+}
 $cod = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
 $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
 $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]$D.qualidade)
 $ms = New-Object System.IO.MemoryStream
-$out.Save($ms, $cod, $ep)
-@{ x = $b.Left; y = $b.Top; largura = $b.Width; altura = $b.Height; w = $w; h = $h; telas = $telas.Count;
-   jpeg = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress
+$img.Save($ms, $cod, $ep)
+$w = $img.Width; $h = $img.Height
+$img.Dispose()
+@{ w = $w; h = $h; jpeg = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress
 """
 
-# Vários momentos numa imagem só (grade), cada quadro com a hora em que foi tirado. Serve para ver animações,
-# transições de tela e o resultado de uma ação sem uma chamada por foto.
-_MONTAGEM = r"""
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -Namespace AgPc -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
-[void][AgPc.Dpi]::SetProcessDPIAware()
-$telas = [System.Windows.Forms.Screen]::AllScreens
-if ($D.regiao) { $b = New-Object System.Drawing.Rectangle ([int]$D.regiao[0]), ([int]$D.regiao[1]), ([int]$D.regiao[2]), ([int]$D.regiao[3]) }
-elseif ($D.monitor -ge 1 -and $D.monitor -le $telas.Count) { $b = $telas[$D.monitor - 1].Bounds }
-else { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen }
-$n = [int]$D.quadros; $cols = [int]$D.colunas; $linhas = [int][Math]::Ceiling($n / $cols)
-$cw = [int][Math]::Min([int]$D.largura_celula, $b.Width)
-$ch = [int][Math]::Max(1, [Math]::Round($cw * $b.Height / $b.Width))
-$folha = New-Object System.Drawing.Bitmap ($cw * $cols), ($ch * $linhas)
-$gf = [System.Drawing.Graphics]::FromImage($folha)
-$gf.Clear([System.Drawing.Color]::Black)
-$gf.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-$fonte = New-Object System.Drawing.Font 'Segoe UI', 14, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
-$fundo = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(200, 0, 0, 0))
-$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$relogio = [System.Diagnostics.Stopwatch]::StartNew()
-$tempos = New-Object System.Collections.ArrayList
-for ($i = 0; $i -lt $n; $i++) {
-  $falta = $i * [int]$D.intervalo - $relogio.ElapsedMilliseconds
-  if ($falta -gt 0) { Start-Sleep -Milliseconds $falta }
-  $t = $relogio.ElapsedMilliseconds
-  $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
-  $cx = ($i % $cols) * $cw; $cy = [int][Math]::Floor($i / $cols) * $ch
-  $gf.DrawImage($bmp, $cx, $cy, $cw, $ch)
-  $gf.FillRectangle($fundo, $cx, $cy, 64, 24)
-  $gf.DrawString(('{0:N1}s' -f ($t / 1000.0)), $fonte, [System.Drawing.Brushes]::White, ($cx + 4), ($cy + 3))
-  [void]$tempos.Add([Math]::Round($t / 1000.0, 2))
-}
-$g.Dispose(); $bmp.Dispose(); $gf.Dispose()
-$cod = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
-$ep = New-Object System.Drawing.Imaging.EncoderParameters 1
-$ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]$D.qualidade)
-$ms = New-Object System.IO.MemoryStream
-$folha.Save($ms, $cod, $ep)
-@{ x = $b.Left; y = $b.Top; largura = $b.Width; altura = $b.Height; w = $folha.Width; h = $folha.Height; telas = $telas.Count;
-   tempos = @($tempos); jpeg = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress
-"""
+
+def bmp_24(largura: int, altura: int, linhas_de_baixo_para_cima: bytes) -> bytes:
+    """Arquivo BMP de 24 bits a partir das linhas já alinhadas em 4 bytes (formato que o GetDIBits devolve)."""
+    passo = (largura * 3 + 3) // 4 * 4
+    if len(linhas_de_baixo_para_cima) != passo * altura:
+        raise ValueError(f"esperava {passo * altura} bytes de imagem, vieram {len(linhas_de_baixo_para_cima)}")
+    cabecalho_info = struct.pack("<IiiHHIIiiII", 40, largura, altura, 1, 24, 0, passo * altura, 2835, 2835, 0, 0)
+    cabecalho = struct.pack("<2sIHHI", b"BM", 14 + 40 + passo * altura, 0, 0, 14 + 40)
+    return cabecalho + cabecalho_info + linhas_de_baixo_para_cima
+
+
+class _Gdi:
+    """GDI do Windows pelo ctypes: monitores e cópia da tela, sem dependência nova."""
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes as wt
+        self.ct, self.wt = ctypes, wt
+        u = ctypes.WinDLL("user32", use_last_error=True)
+        g = ctypes.WinDLL("gdi32", use_last_error=True)
+        H = wt.HANDLE
+        u.SetProcessDPIAware.restype = wt.BOOL
+        u.GetDC.argtypes, u.GetDC.restype = [wt.HWND], H
+        u.ReleaseDC.argtypes, u.ReleaseDC.restype = [wt.HWND, H], ctypes.c_int
+        u.GetSystemMetrics.argtypes, u.GetSystemMetrics.restype = [ctypes.c_int], ctypes.c_int
+        self.ProcMonitor = ctypes.WINFUNCTYPE(wt.BOOL, H, H, ctypes.POINTER(wt.RECT), wt.LPARAM)
+        u.EnumDisplayMonitors.argtypes = [H, ctypes.c_void_p, self.ProcMonitor, wt.LPARAM]
+        u.EnumDisplayMonitors.restype = wt.BOOL
+        g.CreateCompatibleDC.argtypes, g.CreateCompatibleDC.restype = [H], H
+        g.CreateCompatibleBitmap.argtypes, g.CreateCompatibleBitmap.restype = [H, ctypes.c_int, ctypes.c_int], H
+        g.SelectObject.argtypes, g.SelectObject.restype = [H, H], H
+        g.SetStretchBltMode.argtypes, g.SetStretchBltMode.restype = [H, ctypes.c_int], ctypes.c_int
+        g.SetBrushOrgEx.argtypes, g.SetBrushOrgEx.restype = [H, ctypes.c_int, ctypes.c_int, ctypes.c_void_p], wt.BOOL
+        g.StretchBlt.argtypes = [H] + [ctypes.c_int] * 4 + [H] + [ctypes.c_int] * 4 + [wt.DWORD]
+        g.StretchBlt.restype = wt.BOOL
+        g.GetDIBits.argtypes = [H, H, wt.UINT, wt.UINT, ctypes.c_void_p, ctypes.c_void_p, wt.UINT]
+        g.GetDIBits.restype = ctypes.c_int
+        g.DeleteObject.argtypes, g.DeleteObject.restype = [H], wt.BOOL
+        g.DeleteDC.argtypes, g.DeleteDC.restype = [H], wt.BOOL
+        self.u, self.g = u, g
+        u.SetProcessDPIAware()  # pixels reais, como o SetProcessDPIAware dos scripts de entrada
+
+    def monitores(self) -> list[tuple[int, int, int, int]]:
+        """Retângulos (x, y, largura, altura) na ordem do EnumDisplayMonitors (a mesma do Screen.AllScreens)."""
+        achados = []
+
+        def cada(_h, _dc, r, _p):
+            achados.append((r.contents.left, r.contents.top, r.contents.right - r.contents.left,
+                            r.contents.bottom - r.contents.top))
+            return True
+
+        self.u.EnumDisplayMonitors(None, None, self.ProcMonitor(cada), 0)
+        return achados
+
+    def tela_virtual(self) -> tuple[int, int, int, int]:
+        m = self.u.GetSystemMetrics
+        return m(76), m(77), m(78), m(79)  # SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN
+
+    def folha(self, area, colunas: int, linhas: int, cw: int, ch: int, quadros: int, intervalo_ms: int):
+        """Copia a área da tela `quadros` vezes para uma grade de células cw x ch. Devolve (bmp, tempos em s)."""
+        ct = self.ct
+        x, y, w, h = area
+        W, H = cw * colunas, ch * linhas
+        tela = self.u.GetDC(None)
+        if not tela:
+            raise RuntimeError("GetDC da tela falhou (sem área de trabalho nesta sessão?)")
+        mem = self.g.CreateCompatibleDC(tela)
+        bmp = self.g.CreateCompatibleBitmap(tela, W, H)
+        tempos = []
+        try:
+            velho = self.g.SelectObject(mem, bmp)
+            self.g.SetStretchBltMode(mem, 4)  # HALFTONE: reduz com média, sem serrilhado
+            self.g.SetBrushOrgEx(mem, 0, 0, None)
+            inicio = time.monotonic()
+            for i in range(quadros):
+                falta = inicio + i * intervalo_ms / 1000 - time.monotonic()
+                if falta > 0:
+                    time.sleep(falta)
+                t = time.monotonic() - inicio
+                cx, cy = (i % colunas) * cw, (i // colunas) * ch
+                if not self.g.StretchBlt(mem, cx, cy, cw, ch, tela, x, y, w, h, 0x00CC0020):  # SRCCOPY
+                    raise RuntimeError(f"StretchBlt falhou (erro {ct.get_last_error()})")
+                tempos.append(round(t, 2))
+            self.g.SelectObject(mem, velho)
+            passo = (W * 3 + 3) // 4 * 4
+            info = ct.create_string_buffer(struct.pack("<IiiHHIIiiII", 40, W, H, 1, 24, 0, 0, 0, 0, 0, 0), 40 + 16)
+            dados = ct.create_string_buffer(passo * H)
+            if self.g.GetDIBits(mem, bmp, 0, H, dados, info, 0) != H:  # DIB_RGB_COLORS
+                raise RuntimeError(f"GetDIBits falhou (erro {ct.get_last_error()})")
+            return bmp_24(W, H, dados.raw), tempos
+        finally:
+            self.g.DeleteObject(bmp)
+            self.g.DeleteDC(mem)
+            self.u.ReleaseDC(None, tela)
+
+
+_gdi: _Gdi | None = None
+
+
+def gdi() -> _Gdi:
+    global _gdi
+    if not WINDOWS:
+        raise RuntimeError("tela e entrada só no Windows")
+    if _gdi is None:
+        _gdi = _Gdi()
+    return _gdi
+
+
+def area_da_captura(monitor: int, regiao) -> tuple[tuple[int, int, int, int], int]:
+    """Área real a capturar (região, um monitor ou todos) e quantos monitores existem."""
+    g = gdi()
+    mons = g.monitores()
+    if regiao:
+        area = tuple(int(v) for v in regiao)
+    elif 1 <= monitor <= len(mons):
+        area = mons[monitor - 1]
+    else:
+        area = g.tela_virtual()
+    return area, max(1, len(mons))
+
+
+def tirar_folha(area, colunas: int, linhas: int, cw: int, ch: int, quadros: int, intervalo_ms: int):
+    return gdi().folha(area, colunas, linhas, cw, ch, quadros, intervalo_ms)
+
+
+def codificar(bmp: bytes, qualidade: int, rotulos=None, timeout: float = 60) -> dict:
+    """BMP -> JPEG (base64) pelo System.Drawing, com rótulos opcionais. O arquivo temporário é apagado sempre."""
+    fd, caminho = tempfile.mkstemp(prefix="pc_tela_", suffix=".bmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(bmp)
+        return json.loads(rodar_ps(_CODIFICAR, {"arquivo": caminho, "qualidade": qualidade,
+                                                "rotulos": rotulos or []}, timeout=timeout))
+    finally:
+        try:
+            os.unlink(caminho)
+        except OSError:
+            pass
+
 
 _ENTRADA = r"""
 Add-Type -AssemblyName System.Windows.Forms
@@ -188,9 +286,14 @@ class Tela:
         base = {"monitor": int(monitor or 0), "largura": largura, "qualidade": qualidade, "regiao": reg}
         if quadros > 1:
             return self._montagem(base, quadros, int(intervalo or 500), colunas)
-        r = json.loads(rodar_ps(_CAPTURA, base))
-        jpeg = r.pop("jpeg")
-        r["escala"] = round(r["w"] / r["largura"], 5)
+        (x, y, w, h), telas = area_da_captura(base["monitor"], reg)
+        esc = min(1.0, largura / w)
+        cw, ch = max(1, int(w * esc)), max(1, int(h * esc))
+        bmp, _ = tirar_folha((x, y, w, h), 1, 1, cw, ch, 1, 0)
+        c = codificar(bmp, qualidade)
+        jpeg = c["jpeg"]
+        r = {"x": x, "y": y, "largura": w, "altura": h, "w": c["w"], "h": c["h"], "telas": telas,
+             "escala": round(c["w"] / w, 5)}
         self.ultima = r  # com região, o mapa passa a ser o da região: clicar na imagem cai no lugar certo
         return {"tela": {"origem": [r["x"], r["y"]], "tamanho_real": [r["largura"], r["altura"]],
                          "tamanho_imagem": [r["w"], r["h"]], "monitores": r["telas"]},
@@ -204,10 +307,15 @@ class Tela:
             raise ValueError(f"montagem longa demais ({total / 1000:.0f} s): use no máximo {LIMITE_TOTAL_MS // 1000} s "
                              "(menos quadros ou intervalo menor)")
         plano = plano_montagem(quadros, colunas, base["largura"])
-        r = json.loads(rodar_ps(_MONTAGEM, {**base, "intervalo": intervalo, "colunas": plano["colunas"],
-                                            "quadros": plano["quadros"], "largura_celula": plano["largura_celula"]},
-                                timeout=60 + total / 1000))
-        jpeg = r.pop("jpeg")
+        (x, y, w, h), telas = area_da_captura(base["monitor"], base["regiao"])
+        cols = plano["colunas"]
+        cw = max(1, min(plano["largura_celula"], w))
+        ch = max(1, round(cw * h / w))
+        bmp, tempos = tirar_folha((x, y, w, h), cols, plano["linhas"], cw, ch, plano["quadros"], intervalo)
+        rotulos = [{"x": (i % cols) * cw, "y": (i // cols) * ch, "texto": f"{t:.1f}s"} for i, t in enumerate(tempos)]
+        c = codificar(bmp, base["qualidade"], rotulos, timeout=60 + total / 1000)
+        jpeg = c["jpeg"]
+        r = {"x": x, "y": y, "largura": w, "altura": h, "w": c["w"], "h": c["h"], "telas": telas, "tempos": tempos}
         # a montagem não muda o mapa de cliques (self.ultima): as coordenadas de uma grade não valem para o pc_entrada
         return {"montagem": {"quadros": plano["quadros"], "colunas": plano["colunas"], "linhas": plano["linhas"],
                              "intervalo_ms": intervalo, "tempos_s": r["tempos"],

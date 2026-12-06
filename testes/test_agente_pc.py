@@ -311,29 +311,34 @@ class TestUnidades(unittest.TestCase):
 
 
 class TestVerATela(unittest.TestCase):
-    """Ver melhor a tela (pc-1.0.3): ver=true, montagem de vários momentos e região. O PowerShell é falso: o que
-    interessa aqui são as contas do agente e o que ele manda para o script; o script de verdade foi rodado no PC."""
+    """Ver melhor a tela (pc-1.0.3): ver=true, montagem de vários momentos e região. O GDI e o PowerShell são falsos:
+    o que interessa aqui são as contas do agente e o que ele manda capturar e codificar; o de verdade rodou no PC."""
 
     def setUp(self):
         from agente_pc import tela as tela_mod
         self.tela_mod = tela_mod
         self.chamadas = []
-        self._orig = tela_mod.rodar_ps
-        tela_mod.rodar_ps = self.ps_falso
-        self.addCleanup(setattr, tela_mod, "rodar_ps", self._orig)
+        self.capturas = []
+        for nome, falso in (("rodar_ps", self.ps_falso), ("area_da_captura", self.area_falsa),
+                            ("tirar_folha", self.folha_falsa)):
+            self.addCleanup(setattr, tela_mod, nome, getattr(tela_mod, nome, None))
+            setattr(tela_mod, nome, falso)
+
+    def area_falsa(self, monitor, regiao):
+        return (tuple(regiao) if regiao else (0, 0, 1920, 1080)), 1
+
+    def folha_falsa(self, area, colunas, linhas, cw, ch, quadros, intervalo_ms):
+        self.capturas.append({"area": list(area), "colunas": colunas, "linhas": linhas, "cw": cw, "ch": ch,
+                              "quadros": quadros, "intervalo": intervalo_ms})
+        self.ultima_grade = (cw * colunas, ch * linhas)
+        return b"BM", [round(i * intervalo_ms / 1000, 2) for i in range(quadros)]
 
     def ps_falso(self, script, dados, timeout=60):
         self.chamadas.append((script, dados, timeout))
         if "SetCursorPos" in script:  # entrada
             return "10 20"
-        if dados.get("quadros"):  # montagem
-            n = dados["quadros"]
-            return json.dumps({"x": 0, "y": 0, "largura": 1920, "altura": 1080, "w": 1600, "h": 900, "telas": 1,
-                               "tempos": [round(i * dados["intervalo"] / 1000, 2) for i in range(n)], "jpeg": "QUJD"})
-        reg = dados.get("regiao") or [0, 0, 1920, 1080]
-        esc = min(1.0, dados["largura"] / reg[2])
-        return json.dumps({"x": reg[0], "y": reg[1], "largura": reg[2], "altura": reg[3], "w": int(reg[2] * esc),
-                           "h": int(reg[3] * esc), "telas": 1, "jpeg": "QUJD"})
+        w, h = self.ultima_grade  # codificar: devolve o tamanho do BMP que recebeu
+        return json.dumps({"w": w, "h": h, "jpeg": "QUJD"})
 
     def tela_com_mapa(self):
         t = self.tela_mod.Tela()
@@ -366,7 +371,7 @@ class TestVerATela(unittest.TestCase):
     def test_captura_de_regiao_manda_pixels_reais_e_refaz_o_mapa_de_cliques(self):
         t = self.tela_com_mapa()
         r = t.capturar(regiao=[10, 20, 100, 60], largura=320)
-        self.assertEqual(self.chamadas[-1][1]["regiao"], [120, 90, 200, 120])
+        self.assertEqual(self.capturas[-1]["area"], [120, 90, 200, 120])
         self.assertIn("_imagem", r)
         # o mapa agora é o da região: um clique em (50, 30) da imagem cai em 120 + 50/escala, 90 + 30/escala
         self.assertEqual((t.ultima["x"], t.ultima["y"]), (120, 90))
@@ -377,9 +382,12 @@ class TestVerATela(unittest.TestCase):
         t = self.tela_com_mapa()
         antes = dict(t.ultima)
         r = t.capturar(quadros=4, intervalo=50)  # 50 ms é pouco: o agente sobe para 100
-        dados = self.chamadas[-1][1]
-        self.assertEqual((dados["quadros"], dados["colunas"], dados["intervalo"]), (4, 2, 100))
+        cap = self.capturas[-1]
+        self.assertEqual((cap["quadros"], cap["colunas"], cap["intervalo"]), (4, 2, 100))
         self.assertEqual(r["montagem"]["tempos_s"], [0.0, 0.1, 0.2, 0.3])
+        rotulos = self.chamadas[-1][1]["rotulos"]  # cada quadro leva o tempo no canto da sua célula
+        self.assertEqual([x["texto"] for x in rotulos], ["0.0s", "0.1s", "0.2s", "0.3s"])
+        self.assertEqual((rotulos[3]["x"], rotulos[3]["y"]), (cap["cw"], cap["ch"]))
         self.assertEqual(r["montagem"]["linhas"], 2)
         self.assertIn("_imagem", r)
         self.assertEqual(t.ultima, antes)
@@ -388,7 +396,7 @@ class TestVerATela(unittest.TestCase):
         t = self.tela_mod.Tela()
         with self.assertRaises(ValueError):
             t.capturar(quadros=12, intervalo=5000)  # 55 s
-        self.assertEqual(self.chamadas, [])
+        self.assertEqual((self.chamadas, self.capturas), ([], []))
         t.capturar(quadros=5, intervalo=1000)  # 4 s de captura
         self.assertGreaterEqual(self.chamadas[-1][2], 64)
 
@@ -412,6 +420,52 @@ class TestVerATela(unittest.TestCase):
         self.assertIn("ver", defs["pc_entrada"])
         self.assertIn("espera", defs["pc_entrada"])
         self.assertEqual(defs["pc_tela"]["regiao"]["minItems"], 4)
+
+    def test_a7_nenhum_script_do_powershell_captura_a_tela(self):
+        """A7: o Defender (AMSI) bloqueia script de PowerShell com CopyFromScreen como
+        HackTool:PowerShell/EmpireGetScreenshot. A captura é do agente (GDI); o PowerShell só codifica o BMP."""
+        scripts = {n: v for n, v in vars(self.tela_mod).items() if isinstance(v, str) and "$D" in v}
+        self.assertTrue(scripts)
+        for nome, texto in scripts.items():
+            for proibido in ("CopyFromScreen", "BitBlt", "GetDC("):
+                self.assertNotIn(proibido, texto, f"{nome} captura a tela no PowerShell ({proibido})")
+        t = self.tela_mod.Tela()
+        t.capturar(largura=960)
+        t.capturar(quadros=2, intervalo=100)
+        self.assertEqual(len(self.capturas), 2)  # as duas capturas passaram pelo agente
+        for script, _dados, _t in self.chamadas:
+            self.assertNotIn("CopyFromScreen", script)
+
+    def test_captura_reduz_mantendo_a_proporcao_e_o_mapa_de_cliques(self):
+        t = self.tela_mod.Tela()
+        r = t.capturar(largura=960)
+        self.assertEqual((self.capturas[-1]["cw"], self.capturas[-1]["ch"]), (960, 540))
+        self.assertEqual(r["tela"]["tamanho_imagem"], [960, 540])
+        self.assertEqual(t.ultima["escala"], 0.5)
+        self.assertEqual(t.para_tela(100, 100), (200, 200))
+
+    def test_bmp_24_tem_cabecalho_certo_e_confere_o_tamanho(self):
+        bmp = self.tela_mod.bmp_24(3, 2, bytes(12 * 2))  # 3 px * 3 bytes = 9, alinhado em 12
+        self.assertEqual(bmp[:2], b"BM")
+        self.assertEqual(int.from_bytes(bmp[2:6], "little"), len(bmp))
+        self.assertEqual(int.from_bytes(bmp[10:14], "little"), 54)
+        self.assertEqual(int.from_bytes(bmp[18:22], "little", signed=True), 3)
+        self.assertEqual(int.from_bytes(bmp[28:30], "little"), 24)
+        with self.assertRaises(ValueError):
+            self.tela_mod.bmp_24(3, 2, bytes(18))  # sem o alinhamento de 4 bytes
+
+    def test_codificar_apaga_o_bmp_temporario_mesmo_com_erro(self):
+        vistos = []
+
+        def ps_que_falha(script, dados, timeout=60):
+            vistos.append(dados["arquivo"])
+            self.assertTrue(os.path.exists(dados["arquivo"]))
+            raise RuntimeError("falhou")
+
+        self.tela_mod.rodar_ps = ps_que_falha
+        with self.assertRaises(RuntimeError):
+            self.tela_mod.codificar(b"BM", 70)
+        self.assertFalse(os.path.exists(vistos[0]))
 
     def test_resposta_do_servidor_anexa_a_imagem_da_montagem(self):
         from agente_pc.servidor import _resultado

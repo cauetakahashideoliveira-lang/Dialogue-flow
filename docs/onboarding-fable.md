@@ -1,21 +1,6 @@
-# Onboarding do Fable: compreensão total, ambiente gêmeo e orquestração
+<!-- Este arquivo inteiro É o prompt: cole tudo no Claude Code (modelo Fable) aberto no PC do Cauê.
+     Não há nada para rodar à mão antes. A FASE 1 confere sozinha a cobrança (/status) e o ambiente. -->
 
-Uso: abra o PowerShell no PC, rode as linhas abaixo, escolha o Fable em `/model` e cole o prompt inteiro (a parte
-entre as cercas). O resto o próprio Fable faz; o dono só autoriza.
-
-Cobrança: escolha UM dos dois caminhos.
-- **Plano Max (assinatura):** rode a primeira linha. Ela tira a chave só desta janela. A variável do Windows continua
-  valendo para o resto do PC (o `delegar.ps1` e a fábrica continuam na API).
-- **Chave de API:** pule a primeira linha. Tudo nesta janela é cobrado por token da chave, e a conta precisa ter
-  crédito. Em 06/12 o crédito acabou ("Credit balance is too low").
-
-```powershell
-Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue   # SÓ se for usar o plano Max nesta janela
-Set-Location C:\dev
-claude                                                            # /login (se for o Max), depois /model → Fable
-```
-
-````text
 # Missão: tornar-se o engenheiro-chefe deste ecossistema
 
 Você acaba de entrar num projeto vivo e grande. Dois donos humanos trabalham nele: o Cauê, dono da casa, do PC e
@@ -195,6 +180,7 @@ O nome é histórico; o produto se chama Controle IR / Central de Controle.
 
 ### FASE 1: Inventário verificado
 
+- Primeiro, confirme que está no PC certo: usuário `felip`, `C:\dev\dialogue-flow` e `%USERPROFILE%\Downloads\jogo-oficina` existem. Se não estiver, pare e diga onde está. Não monte nada num PC errado.
 - Versões reais de tudo o que está na seção 1.
 - `claude mcp list` em cada pasta de trabalho.
 - As skills visíveis em cada projeto, os hooks e o `settings.json` de cada `.claude`.
@@ -348,10 +334,7 @@ Meça antes e depois. Nada de "deve melhorar" sem número.
   - as 3 decisões que só eles podem tomar;
   - os links dos PRs.
 
-Comece pela FASE 1.
-````
-
-## Guia das skills em uso (referência rápida)
+## 6. Guia das skills em uso (referência rápida)
 
 | Onde | Skill | Para quê |
 |---|---|---|
@@ -370,3 +353,5 @@ Comece pela FASE 1.
 - `Roblox_Studio`: o `%LOCALAPPDATA%\Roblox\mcp.bat`.
 
 **Conector da conta:** Controle Geral, pela Central, com OAuth e a digital do dono.
+
+Comece pela FASE 1. Não peça ao humano para rodar comandos que você mesmo pode rodar.

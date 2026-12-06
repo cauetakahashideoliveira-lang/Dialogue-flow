@@ -48,6 +48,10 @@
   (`https://<painel>/mcp`, OAuth com a digital, bloqueio na borda). Conector em uso: **Controle Geral** (o antigo
   “Controle master”, pela URL do ngrok, é recusado desde que “só pelo painel” foi ligado). Mudança no painel = PR que o dono aprova (merge);
   teste local com estado descartável em `painel/`: `npm ci`, `npx playwright install --with-deps chromium` e `npm run test:e2e`.
+- **Claude Fable no PC** ([docs/ambiente-fable.md](docs/ambiente-fable.md)): config separada em
+  `%USERPROFILE%\.claude-fable`, lançador `ferramentas/claude-fable.ps1`, MCPs do Blender e do Studio. Estudo das
+  frentes em [docs/estudo-fable.md](docs/estudo-fable.md); regras e travas entre agentes em
+  [docs/convivencia-agentes.md](docs/convivencia-agentes.md).
 - **PC na Central** (`pc/agente_pc`, [docs/pc.md](docs/pc.md)): o PC Windows é um segundo aparelho, no MESMO conector,
   com as ferramentas `pc_*` (PowerShell, arquivos, tela, mouse e teclado, placa de vídeo). Ele tem armado próprio:
   desarmado, só `pc_consultar` e `pc_travar`. Para instalar, use `pc/instalar.ps1`. Testes: `testes/test_agente_pc.py`

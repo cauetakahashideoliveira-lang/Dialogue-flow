@@ -2,6 +2,26 @@
 
 A revisão de **21/11/2026** consolidou as entregas até o PR #21 na branch padrão, inclusive os PRs #19 e #20 pelo #18. Os números de versão e a lista de pendências de 19/11 abaixo descrevem aquela data. O estado do pacote, a história das missões, as medições de 20/11 e as próximas verificações estão no [guia de passagem](HANDOFF.md). Para saber o que está instalado no seu aparelho, consulte o serviço.
 
+
+## 06/12 — PC: mouse, microfone, tela pelo agente e n8n
+
+- **Mouse travando (HyperX Pulsefire Fuse Wireless):** o PC estava folgado (CPU, disco, DPC). O receptor e o driver
+  estavam OK, mas o Windows não recebia movimento nenhum: o defeito é entre o mouse e o receptor (pilha, contato,
+  pareamento). Economia de energia do USB e suspensão seletiva desligadas, com backup em
+  `%LOCALAPPDATA%\agente-pc\backup-energia-usb-*.json`.
+- **Microfone HyperX QuadCast:** código 10 depois do reinício pelo Windows Update das 08:55. Resolvido com
+  `pnputil /restart-device` no dispositivo USB inteiro. QuadCast virou o padrão geral e o de comunicação (antes, o
+  Astro A50).
+- **`pc_tela` bloqueado pelo Defender desde 26/11** (`HackTool:PowerShell/EmpireGetScreenshot.C`, falso positivo do
+  AMSI): captura passou para o agente (GDI pelo ctypes) no pc-1.0.4. Regressão A7.
+- **n8n 2.49.9** em http://localhost:5678, só local (127.0.0.1):
+  - Node 24 portátil em `%USERPROFILE%\n8n\node24`, porque o Node 26 do sistema não tem o binário pronto do Kafka;
+  - app em `%USERPROFILE%\n8n\app`, dados em `%USERPROFILE%\.n8n`, logs em `%USERPROFILE%\n8n\logs`;
+  - liga no logon pela tarefa "n8n - local" (`iniciar-n8n.ps1`), atalho "n8n" na área de trabalho;
+  - chave da API em `%USERPROFILE%\n8n\chave-api.txt` (só o usuário lê) e ajudante `n8n-api.ps1` (`N8n GET workflows`);
+  - fluxo de teste "Teste do Claude - Olá" (POST `/webhook/claude-ola`), testado de ponta a ponta.
+- **Wi-Fi:** adaptador USB TP-Link com sinal de 46% em 5 GHz; caiu por ~40 s às 10:03.
+
 ## 26/11 noite — incidente "sessão nova sem as ferramentas do celular" e correção (Central 2026-11-26.5, celular 1.0.129)
 
 **O que o dono viu:**

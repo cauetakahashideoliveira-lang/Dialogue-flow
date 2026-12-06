@@ -1,12 +1,18 @@
 # Onboarding do Fable: compreensão total, ambiente gêmeo e orquestração
 
-Uso: abra o PowerShell no PC, rode as 3 linhas abaixo, escolha o Fable em `/model` e cole o prompt inteiro (a parte
+Uso: abra o PowerShell no PC, rode as linhas abaixo, escolha o Fable em `/model` e cole o prompt inteiro (a parte
 entre as cercas). O resto o próprio Fable faz; o dono só autoriza.
 
+Cobrança: escolha UM dos dois caminhos.
+- **Plano Max (assinatura):** rode a primeira linha. Ela tira a chave só desta janela. A variável do Windows continua
+  valendo para o resto do PC (o `delegar.ps1` e a fábrica continuam na API).
+- **Chave de API:** pule a primeira linha. Tudo nesta janela é cobrado por token da chave, e a conta precisa ter
+  crédito. Em 06/12 o crédito acabou ("Credit balance is too low").
+
 ```powershell
-Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue   # senão esta janela cobra da API, não do plano Max
+Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue   # SÓ se for usar o plano Max nesta janela
 Set-Location C:\dev
-claude                                                            # /login com a conta Max, depois /model → Fable
+claude                                                            # /login (se for o Max), depois /model → Fable
 ```
 
 ````text
@@ -55,9 +61,10 @@ explique cada uma em uma linha. Pare e pergunte só em 3 casos:
     `n8n-api.ps1`;
   - grpcurl em `%USERPROFILE%\ferramentas\grpcurl` (API local da Starlink).
 - **Render:** Cycles com OptiX na RTX. Somar a CPU piora o tempo. As medidas estão em `jogo-oficina\FICHA.md`.
-- **Variável `ANTHROPIC_API_KEY`:** está definida no nível do usuário do Windows. Com ela ativa, o Claude Code
-  (inclusive o `claude -p` do `delegar.ps1`) cobra da API em vez do plano. Foi isso que parou a delegação da maquete
-  v005 em 06/12, com "Credit balance is too low".
+- **Variável `ANTHROPIC_API_KEY`:** está definida no nível do usuário do Windows. É de propósito: os donos usam a
+  chave de API (no `claude -p` do `delegar.ps1` e na fábrica de agentes). Com ela ativa, o Claude Code cobra por token
+  da API, não de um plano. Em 06/12 a delegação da maquete v005 parou com "Credit balance is too low": o crédito da
+  API tinha acabado.
 - **Antivírus:** é o Microsoft Defender; o Avast foi removido.
   - Captura de tela por script de PowerShell é barrada como falso positivo (EmpireGetScreenshot). O agente do PC
     captura por GDI, em Python.
@@ -225,12 +232,15 @@ Rode e relate o resultado real, com o comando e a saída:
 
 1. **Lançador próprio.** Crie `%USERPROFILE%\claude-fable.ps1`. Ele:
    - define `CLAUDE_CONFIG_DIR=%USERPROFILE%\.claude-fable`;
-   - remove a `ANTHROPIC_API_KEY` só naquele processo;
+   - tem a opção `-Assinatura`, que remove a `ANTHROPIC_API_KEY` só naquele processo; sem ela, usa a chave;
    - abre o `claude` no modelo Fable.
 
    Crie também um atalho na Área de Trabalho. Assim esta conta e a principal rodam ao mesmo tempo sem uma deslogar a
-   outra. Não apague a variável do Windows: o `delegar.ps1` e a fábrica de agentes dependem dela. Proponha aos donos
-   se o `delegar.ps1` deve passar a usar a assinatura, explicando o custo de cada caminho.
+   outra. Não apague a variável do Windows: os donos usam a chave de propósito.
+
+   Faça para os donos uma conta de custo: quanto um estudo destes e um dia típico de agentes custam por token na API,
+   comparado ao plano Max. Inclua como cortar o custo da API: cache de prompt, lote com 50% de desconto, modelo menor
+   para tarefa repetitiva e teto de gasto por tarefa (a fábrica já tem). A escolha é deles.
 2. **Skills.** As dos projetos já valem quando você abre a pasta certa:
    - dialogue-flow: graphify, best-tool, godmode e god-mode;
    - jogo-oficina: blender-* e treino;

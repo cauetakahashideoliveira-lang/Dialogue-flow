@@ -1,7 +1,7 @@
 # Graph Report - Dialogue-flow  (2026-12-07)
 
 ## Corpus Check
-- 149 files · ~214,079 words
+- 149 files · ~214,359 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 15 file(s) not represented in the graph (top: (none) 3, .ir 3, .jsonl 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 157,587 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `cfcc867f`
+- Built from commit: `26d32197`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -185,25 +185,25 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `Servico` - 54 edges
-2. `f()` - 47 edges
-3. `Celular` - 47 edges
+2. `Celular` - 47 edges
+3. `f()` - 47 edges
 4. `main()` - 38 edges
 5. `Tela` - 37 edges
-6. `TestTelaPorArquivo` - 36 edges
-7. `Descoberta` - 36 edges
+6. `Descoberta` - 36 edges
+7. `TestTelaPorArquivo` - 36 edges
 8. `Sinal` - 36 edges
 9. `Catalogo` - 34 edges
-10. `_iniciar()` - 32 edges
+10. `TestExecutorObjetivo` - 32 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Regressões: cada erro vira um teste` --references--> `start()`  [INFERRED]
-  docs/regressoes.md → testes/test_agente_pc.py
 - `3b. Gateway OAuth na borda (1.0.26, implementada)` --references--> `TestPainel`  [INFERRED]
   docs/seguranca.md → testes/test_controle_ir.py
-- `Catálogo instalado: base + ampliado (9.380 perfis)` --conceptually_related_to--> `ampliar_catalogo()`  [INFERRED]
-  docs/estado-atual.md → controle-ir/controle_ir/cli.py
-- `PC na Central de Controle (agente do PC)` --references--> `verificar_requisicao()`  [INFERRED]
-  docs/pc.md → controle-ir/controle_ir/painel.py
+- `Regressões: cada erro vira um teste` --references--> `start()`  [INFERRED]
+  docs/regressoes.md → testes/test_agente_pc.py
+- `Regressões: cada erro vira um teste` --references--> `CanalPC`  [INFERRED]
+  docs/regressoes.md → pc/agente_pc/cli.py
+- `Catálogo instalado: base + ampliado (9.380 perfis)` --conceptually_related_to--> `Catalogo`  [INFERRED]
+  docs/estado-atual.md → controle-ir/controle_ir/catalogo.py
 - `3a. Central de Controle (1.0.24, implementada) — `painel/`` --references--> `TestPainel`  [EXTRACTED]
   docs/seguranca.md → testes/test_controle_ir.py
 
@@ -642,7 +642,7 @@ Nodes (4): do_POST(), do_GET(), do_POST(), _r()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Regressões: cada erro vira um teste` connect `index.js` to `TestUnidades`, `TestParidadeDoBloqueio`, `ligar`?**
-  _High betweenness centrality (0.105) - this node is a cross-community bridge._
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._
 - **Are the 6 inferred relationships involving `Servico` (e.g. with `ServidorMCP` and `Execucao`) actually correct?**
   _`Servico` has 6 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Versão do servidor (celular 1.0.4, repositório 1.0.5)` to the rest of the system?**
@@ -650,7 +650,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `index.js` be split into smaller, more focused modules?**
   _Cohesion score 0.05174190888476603 - nodes in this community are weakly interconnected._
 - **Why does `CaoDeGuarda` connect `index.js` to `painel.py`?**
-  _High betweenness centrality (0.055) - this node is a cross-community bridge._
+  _High betweenness centrality (0.037) - this node is a cross-community bridge._
 - **Should `Descoberta` be split into smaller, more focused modules?**
   _Cohesion score 0.12427409988385599 - nodes in this community are weakly interconnected._
 - **Should `sinais.py` be split into smaller, more focused modules?**

@@ -21,10 +21,15 @@ Caminhos do PC começam por `%USERPROFILE%` ou `C:\`. `arquivo:45` quer dizer li
 6. O Claude Code do PC só funcionava pela chave de API, e a chave ficou sem crédito em 06/12. Sem a chave não havia
    login de assinatura. O atalho novo resolve isso depois de um `/login` do dono.
 7. A delegação da v005 custou US$ 11,33 em 48 minutos e caiu por falta de crédito. Não há teto de custo no `delegar.ps1`.
+   Correção de 07/12: com a delegação do bosque (US$ 5,14), o dia somou US$ 16,47. A bateria de 07/12 corrigiu a rota
+   da delegação (veja Fluxos); o teto de custo continua faltando.
 8. Esta sessão de estudo custaria US$ 60,57 a preço de API (medido às 17h50); sem cache de prompt seriam US$ 680. Ela
    rodou no plano da conta, não na chave.
 9. O PC roda código que não está no ramo principal: o agente do PC 1.0.4 vem de um branch sem PR, e o worktree
-   `C:\dev\roblox-prologo` tem 27 mudanças sem commit.
+   `C:\dev\roblox-prologo` tem 27 mudanças sem commit. Detalhes da auditoria de 07/12:
+   - o PC roda `379c4ab` em HEAD destacado, ancestral do `claude/sharp-newton-go3tb0` (hoje `fb0d619`);
+   - o PR 36 (1.0.3) está aberto desde 29/11, com CI verde, e conflita com esse branch em `docs/estado-atual.md`;
+   - um `pc_atualizar` sem `ref` rebaixa o PC para a 1.0.2 e volta a bloquear o `pc_tela`.
 10. O n8n caiu em 06/12 porque rodava dentro de uma janela minimizada do Terminal. A tarefa agendada passou a iniciar
     sem janela.
 11. O modelo local (Ollama, `qwen2.5-coder:7b`) gera 54,8 tokens por segundo e ocupa 4,7 dos 8 GB da placa por 30
@@ -43,11 +48,12 @@ Caminhos do PC começam por `%USERPROFILE%` ou `C:\`. `arquivo:45` quer dizer li
 - Serviço do celular `controle_ir` 1.0.129 (`controle-ir/controle_ir/__init__.py:2`), Central em `painel/` (Cloudflare
   Worker) e agente do PC em `pc/agente_pc`. Arquitetura e regras em `CLAUDE.md`, `docs/seguranca.md` e `docs/pc.md`.
 - Testes rodados na nuvem em 06/12: `python3 -m unittest discover -s testes` (353 testes, 1 pulado, 72 s) e
-  `npm run test:e2e` em `painel/` (`painel/package.json:12`; 88 verificações, 2 min 35 s).
+  `npm run test:e2e` em `painel/` (`painel/package.json:12`; 88 verificações, 2 min 35 s). Esses números valem para
+  `cfcc867`. Os 30 testes do agente 1.0.4 nunca rodaram no CI; rodados na auditoria de 07/12, passaram.
 - Pela metade: o PC roda o agente 1.0.4 a partir do branch `claude/sharp-newton-go3tb0`, que não tem PR; há um PR
   aberto com a versão 1.0.3.
-- Não li por inteiro o serviço do celular nem a Central. Para perguntas de arquitetura, use o grafo
-  (`graphify query`).
+- A auditoria C de 07/12 leu o serviço do celular e a Central (anexo `docs/estudio/engenharia-geral/auditoria/C-casa.md`
+  no repositório Roblox). Para perguntas de arquitetura, use o grafo (`graphify query`).
 
 ### Base Roblox (`Roblox-profissional-developer`, privado)
 
@@ -89,8 +95,22 @@ recursos CC0), `C:\dev\capturas` (288 MB), `C:\blender_mcp` (servidor MCP do Ble
                     -> resultado_*.json + registro do dia -> Claude da nuvem responde ao dono
 ```
 
-No fluxo 3, o `delegar.ps1` entra na pasta externa (linhas 11-12), mas as skills e o `.mcp.json` ficam na interna; ele
-não fixa modelo nem teto de custo (14-18), e o registro do dia não guarda custo nem duração (21).
+No fluxo 3 (estado de 06/12), o `delegar.ps1` entra na pasta externa (linhas 11-12), mas as skills e o `.mcp.json`
+ficam na interna; ele não fixa modelo nem teto de custo (14-18), e o registro do dia não guarda custo nem duração (21).
+
+Correções da auditoria de 07/12:
+- **Fluxo 1:** o túnel ngrok continua como plano B do celular; o PC não tem túnel. Armar na Central arma os dois
+  aparelhos (`painel/public/app.js:192-193` não manda `aparelho`).
+- **Fluxo 3:** o `delegar.ps1` foi criado pelo próprio conector em 06/12. Ele roda como administrador e usa a
+  configuração principal do Claude, não a do Fable.
+- **Correções de 07/12 no fluxo 3:**
+  - a rota carrega o projeto interno (`--mcp-config` e `--add-dir`);
+  - o MCP de leitura está aprovado e o de escrita, barrado com `--disallowedTools`;
+  - o modelo é explícito (`-Modelo`, padrão Opus 5.5);
+  - a saída sai em UTF-8, com o stderr separado;
+  - o verificador fica em `C:\dev\engenharia-geral\scripts\verificar_delegacao.py`.
+
+  O teto de custo e o custo por passada no registro ainda faltam.
 
 ## Os 10 maiores riscos
 
@@ -101,7 +121,7 @@ não fixa modelo nem teto de custo (14-18), e o registro do dia não guarda cust
 | 3 | Regravar uma versão entregue: a mesma `VERSAO` reescreve `.blend` e JSON | subir `VERSAO` a cada rodada ou gerar numa cópia; recusar salvar se o arquivo existe; etiqueta por entrega |
 | 4 | Gasto sem teto na chave de API (delegação de US$ 11,33 sem limite) | assinatura por padrão; teto por tarefa; custo e duração no registro |
 | 5 | Claude Code do PC sem caminho de cobrança que funcione (chave sem crédito, sem login de assinatura) | `/login` do dono na config do Fable; atalho "assinatura" |
-| 6 | O PC roda código fora do ramo principal (agente do PC 1.0.4 sem PR; 27 mudanças sem commit) | abrir PR e mesclar; commitar o worktree |
+| 6 | O PC roda código fora do ramo principal (agente do PC 1.0.4 sem PR; 27 mudanças sem commit) | abrir PR e mesclar; commitar o worktree. Até lá, não usar `pc_atualizar` sem `ref` (rebaixa para a 1.0.2). Backup do worktree feito em 07/12 (`C:\dev\engenharia-geral\backup\roblox-prologo`) |
 | 7 | Dois agentes escrevendo o mesmo arquivo (em 06/12 foi em sequência, sem histórico) | um branch ou worktree por agente; travas em `C:\dev\.travas` |
 | 8 | Falta de memória na placa de 8 GB (Ollama segura 4,7 GB por 30 min) | travas `gpu-render` e `ollama`; `ollama stop` ao terminar |
 | 9 | n8n cai quando fecham a janela dele | corrigido para o próximo início (`conhost --headless`); até lá, não fechar a janela minimizada |

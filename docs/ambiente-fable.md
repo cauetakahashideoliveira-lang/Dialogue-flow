@@ -64,7 +64,8 @@ O lançador aceita `-SoMostrar` para mostrar config, cobrança, pasta e comando 
 - O plugin `blender-skills` custa cerca de 4,2 mil tokens por sessão (as descrições das 94 skills).
 - As skills dos projetos continuam nos projetos (4 no dialogue-flow, 7 na pasta do jogo, 3 na base Roblox). Nada foi
   duplicado na config do Fable.
-- Hooks do dialogue-flow conferidos no PC: `session-start.sh` e `godmode-tracker.js` rodam.
+- Hooks do dialogue-flow no PC: o `godmode-tracker.js` roda. O `session-start.sh` não faz nada fora da nuvem, porque só
+  age com `CLAUDE_CODE_REMOTE=true` (correção da auditoria de 07/12).
 - MCP `blender`: 26 ferramentas, 18 só de leitura. Ele fala com o Blender aberto do dono: use só leitura, salvo
   pedido dele. MCP `Roblox_Studio`: 41 ferramentas.
 - n8n: 2 fluxos de teste e cerca de 360 MB de memória. Ollama: 54,8 tokens por segundo e 4,7 GB da placa enquanto

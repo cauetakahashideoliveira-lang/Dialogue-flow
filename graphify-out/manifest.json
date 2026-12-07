@@ -924,9 +924,9 @@
     "semantic_hash": ""
   },
   "docs/ambiente-fable.md": {
-    "mtime": 1796590688.047647,
-    "seen": 1796608279.7574017,
-    "ast_hash": "caffa6626dbe5972983795670965cb2c",
+    "mtime": 1796610599.1805942,
+    "seen": 1796610612.084534,
+    "ast_hash": "7b8d904c7c49a9a70c45449c4387bb6b",
     "semantic_hash": ""
   },
   "docs/convivencia-agentes.md": {
@@ -936,9 +936,9 @@
     "semantic_hash": ""
   },
   "docs/estudo-fable.md": {
-    "mtime": 1796590805.354528,
-    "seen": 1796608279.7574098,
-    "ast_hash": "85c2d462011b0d9b201d3b34609fc193",
+    "mtime": 1796610605.7485948,
+    "seen": 1796610612.0845494,
+    "ast_hash": "58ea42079536b3f8b124f2c01e7a6a8d",
     "semantic_hash": ""
   },
   "painel/package-lock.json": {

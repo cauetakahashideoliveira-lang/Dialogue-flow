@@ -1,7 +1,11 @@
 # Contexto para o Claude Code
 
 - Comece por [CONTRIBUTING.md](CONTRIBUTING.md) para instalar e testar. [docs/HANDOFF.md](docs/HANDOFF.md) traz as decisões, as medições e o trabalho seguinte, inclusive a integração com ChatGPT.
-- Leia primeiro `graphify-out/GRAPH_REPORT.md` (grafo do código) e `docs/estado-atual.md` (instalação real do usuário).
+- **Grafo antes das fontes** (regra permanente para todos os agentes): para entender código ou arquitetura, consulte
+  primeiro o grafo (`graphify-out/GRAPH_REPORT.md`; `graphify query|explain|path`; nome repetido: `caminho::símbolo`),
+  abra só as fontes que ele apontar e confira no original o que for importante. Lacuna no grafo: corrija a cobertura e
+  consulte de novo. Depois de mudança relevante: `bash ferramentas/atualizar_conhecimento.sh` e `ferramentas/empacotar.sh`
+  (o CI compara o grafo com a cópia do pacote). Leia também `docs/estado-atual.md` (instalação real do usuário).
 - **Para operar aparelhos**, use `docs/aparelhos/README.md`: mapa cômodo → aparelho → controle, com uma ficha por
   aparelho (nome exato no conector, perfil, comandos testados, sinais extras `.ir`, ressalvas). Ao cadastrar ou
   testar um aparelho, atualize a ficha, o índice e `docs/estado-atual.md`.
@@ -48,6 +52,10 @@
   (`https://<painel>/mcp`, OAuth com a digital, bloqueio na borda). Conector em uso: **Controle Geral** (o antigo
   “Controle master”, pela URL do ngrok, é recusado desde que “só pelo painel” foi ligado). Mudança no painel = PR que o dono aprova (merge);
   teste local com estado descartável em `painel/`: `npm ci`, `npx playwright install --with-deps chromium` e `npm run test:e2e`.
+- **Claude Fable no PC** ([docs/ambiente-fable.md](docs/ambiente-fable.md)): config separada em
+  `%USERPROFILE%\.claude-fable`, lançador `ferramentas/claude-fable.ps1`, MCPs do Blender e do Studio. Estudo das
+  frentes em [docs/estudo-fable.md](docs/estudo-fable.md); regras e travas entre agentes em
+  [docs/convivencia-agentes.md](docs/convivencia-agentes.md).
 - **PC na Central** (`pc/agente_pc`, [docs/pc.md](docs/pc.md)): o PC Windows é um segundo aparelho, no MESMO conector,
   com as ferramentas `pc_*` (PowerShell, arquivos, tela, mouse e teclado, placa de vídeo). Ele tem armado próprio:
   desarmado, só `pc_consultar` e `pc_travar`. Para instalar, use `pc/instalar.ps1`. Testes: `testes/test_agente_pc.py`

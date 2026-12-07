@@ -1,7 +1,11 @@
 # Contexto para o Claude Code
 
 - Comece por [CONTRIBUTING.md](CONTRIBUTING.md) para instalar e testar. [docs/HANDOFF.md](docs/HANDOFF.md) traz as decisões, as medições e o trabalho seguinte, inclusive a integração com ChatGPT.
-- Leia primeiro `graphify-out/GRAPH_REPORT.md` (grafo do código) e `docs/estado-atual.md` (instalação real do usuário).
+- **Grafo antes das fontes** (regra permanente para todos os agentes): para entender código ou arquitetura, consulte
+  primeiro o grafo (`graphify-out/GRAPH_REPORT.md`; `graphify query|explain|path`; nome repetido: `caminho::símbolo`),
+  abra só as fontes que ele apontar e confira no original o que for importante. Lacuna no grafo: corrija a cobertura e
+  consulte de novo. Depois de mudança relevante: `bash ferramentas/atualizar_conhecimento.sh` e `ferramentas/empacotar.sh`
+  (o CI compara o grafo com a cópia do pacote). Leia também `docs/estado-atual.md` (instalação real do usuário).
 - **Para operar aparelhos**, use `docs/aparelhos/README.md`: mapa cômodo → aparelho → controle, com uma ficha por
   aparelho (nome exato no conector, perfil, comandos testados, sinais extras `.ir`, ressalvas). Ao cadastrar ou
   testar um aparelho, atualize a ficha, o índice e `docs/estado-atual.md`.

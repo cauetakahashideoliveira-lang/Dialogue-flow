@@ -704,7 +704,7 @@ Ficha completa de cada um (perfil, comandos testados, sinais extras, ressalvas):
 | Cômodo | Nome no conector | Aparelho | Perfil | Ficha |
 |---|---|---|---|---|
 | Quarto | `ar do quarto` | ar-condicionado **Gree** GWH09KF | SmartIR Gree GWH09KF (nº 105) + oscilar, visor desligado e turbo gerados | [ar-do-quarto](aparelhos/quarto/ar-do-quarto.md) |
-| Quarto | `tv do quarto` | TV **Samsung** (Samsung32, 0x07) | Flipper "Samsung TV Full" (nº 2331) + ligar/desligar diretos + macro `abrir Netflix` | [tv-do-quarto](aparelhos/quarto/tv-do-quarto.md) |
+| Quarto | `tv do quarto` | TV **Samsung AU7700 65"** (Samsung32, 0x07) | Flipper "Samsung TV Full" (nº 2331) + ligar/desligar diretos + macro `abrir Netflix` | [tv-do-quarto](aparelhos/quarto/tv-do-quarto.md) |
 | Escritório | `ar do escritório` | ar-condicionado **Carrier** | SmartIR Carrier Unknown (nº 94) | [ar-do-escritorio](aparelhos/escritorio/ar-do-escritorio.md) |
 | Laboratório | `ar condicionado laboratório` | ar-condicionado **Midea** | o mesmo Carrier nº 94 + oscilação Ferroli/York | [ar-condicionado-laboratorio](aparelhos/laboratorio/ar-condicionado-laboratorio.md) |
 | Quarto 2 | `ar condicionado quarto 2` | ar-condicionado **Brastemp Clean** BBV09BBBNA (protocolo TCL112) | nº 9524 gerado por `ferramentas/tcl112.py` | [ar-condicionado-quarto-2](aparelhos/quarto-2/ar-condicionado-quarto-2.md) |

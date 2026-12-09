@@ -1,8 +1,9 @@
-# TV do quarto — Samsung
+# TV do quarto — Samsung AU7700 65"
 
 - **Nome no conector:** `tv do quarto`
 - **Cômodo:** quarto
-- **Aparelho:** TV Samsung (modelo ainda não informado)
+- **Aparelho:** TV **Samsung AU7700 65"** (Crystal UHD 2021, Tizen). Confirmada pelo dono em 09/12/2026: no Bluetooth
+  ela anuncia o nome "[TV] Samsung AU7700 65 TV" (sinal −79 dBm a ~4–10 m do POCO). A observação no conector também traz o modelo.
 - **Protocolo:** Samsung32, endereço **0x07** (o padrão das TVs Samsung)
 - **Perfil (controle):** Flipper-IRDB "Samsung TV Full" (catálogo nº 2331, catálogo ampliado), 54 teclas
 - **Tipo de controle:** teclas (sem estado; liga/desliga do perfil é alternância)

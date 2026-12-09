@@ -1,0 +1,9 @@
+Filetype: IR signals file
+Version: 1
+# Sinais adicionados pelo usuário à "tv LG" (o resto vem do perfil nº 2195)
+#
+name: Ligar (direto)
+type: parsed
+protocol: NEC
+address: 04 00 00 00
+command: C4 00 00 00

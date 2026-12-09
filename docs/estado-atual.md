@@ -708,6 +708,7 @@ Ficha completa de cada um (perfil, comandos testados, sinais extras, ressalvas):
 | Escritório | `ar do escritório` | ar-condicionado **Carrier** | SmartIR Carrier Unknown (nº 94) | [ar-do-escritorio](aparelhos/escritorio/ar-do-escritorio.md) |
 | Laboratório | `ar condicionado laboratório` | ar-condicionado **Midea** | o mesmo Carrier nº 94 + oscilação Ferroli/York | [ar-condicionado-laboratorio](aparelhos/laboratorio/ar-condicionado-laboratorio.md) |
 | Quarto 2 | `ar condicionado quarto 2` | ar-condicionado **Brastemp Clean** BBV09BBBNA (protocolo TCL112) | nº 9524 gerado por `ferramentas/tcl112.py` | [ar-condicionado-quarto-2](aparelhos/quarto-2/ar-condicionado-quarto-2.md) |
+| A definir | `tv LG` | TV **LG 55"** (NEC, 0x04) | Flipper "LG AKB75375608" (nº 2195) + ligar direto 0xC4 (09/12) | [tv-lg](aparelhos/a-definir/tv-lg.md) |
 
 - Em 17/11 "escritório" virou `ar do escritório` e "quarto" virou `ar do quarto` (o quarto também tem a TV).
 - Ar do escritório e ar do laboratório usam os mesmos códigos: se os dois estiverem ao alcance, os dois reagem.

@@ -13,6 +13,7 @@ sinais extras e ressalvas. Atualizado em 17/11/2026.
 | Escritório | `ar do escritório` | Ar-condicionado **Carrier** | SmartIR "Carrier Unknown" (catálogo nº 94) | [escritorio/ar-do-escritorio.md](escritorio/ar-do-escritorio.md) |
 | Laboratório | `ar condicionado laboratório` | Ar-condicionado **Midea** | o mesmo "Carrier Unknown" (nº 94) + oscilação do perfil Ferroli/York | [laboratorio/ar-condicionado-laboratorio.md](laboratorio/ar-condicionado-laboratorio.md) |
 | Quarto 2 | `ar condicionado quarto 2` | Ar-condicionado **Brastemp Clean** BBV09BBBNA (feito pela TCL) | nº 9524 gerado por `ferramentas/tcl112.py` (protocolo TCL112): modo, 16–31 °C, ventilação e oscilação | [quarto-2/ar-condicionado-quarto-2.md](quarto-2/ar-condicionado-quarto-2.md) |
+| A definir | `tv LG` | TV **LG 55"** ("TV 55" no Bluetooth; NEC, endereço 0x04) | Flipper-IRDB "LG AKB75375608" (catálogo nº 2195) + ligar direto 0xC4 | [a-definir/tv-lg.md](a-definir/tv-lg.md) |
 
 Os arquivos `.ir` ao lado de cada ficha guardam, no formato Flipper, os sinais **adicionados pelo usuário**
 (o resto vem do perfil do catálogo). Servem para restaurar um aparelho com `importar` ou

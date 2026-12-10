@@ -30,6 +30,7 @@ REP_SEMENTE = 0.6      # um eco só propõe hipótese se apareceu em pelo menos 
 ALCANCE = (0.45, 8.5)  # m: faixa em que o eco.py procura ecos
 DENTRO_M = 0.2         # toda pose fica pelo menos isto do lado de dentro de cada parede
 CAIXA_GRAUS = 20.0     # paredes da caixa: paralelas ou perpendiculares à primeira, com esta folga
+CAIXA_SIGMA = 3.0      # graus: no ajuste fino, quanto uma parede pode fugir da direção da caixa sem custo
 D_TIPICA = 3.0         # m: onde desenhar uma parede sem cobertura quando não há outra referência
 N_ANCORAS = 8          # hipóteses mais fortes que servem de âncora da caixa
 N_POR_VAGA = 2         # hipóteses livres por direção da caixa (além de "nenhuma" e das votadas)
@@ -258,8 +259,9 @@ def _apoio(ctx, prever, bloq, extra=None):
 
 
 # --------------------------------------------------------------------------- mínimos quadrados
-def _residuos(ctx, forma, x, apoio):
-    """Resíduos normalizados: distância (σ do eco e da pose) e, nos ecos confiáveis, o kappa."""
+def _residuos(ctx, forma, x, apoio, prior=None):
+    """Resíduos normalizados: distância (σ do eco e da pose), o kappa nos ecos confiáveis e, com `prior` (α, σ), a
+    direção que a caixa espera para a parede."""
     prever = _prever(forma, x)
     out, cache = [], {}
     for j, tipo, pos, _, _ in apoio:
@@ -277,14 +279,16 @@ def _residuos(ctx, forma, x, apoio):
         out.append((e["r"] - r) / math.hypot(e["sig"], sig))
         if e["conf"]:
             out.append((e["k"] - k) / math.hypot(SIGMA_K, dk))
+    if prior is not None:
+        out.append(math.radians(_ang(math.degrees(x[0] - prior[0]))) / prior[1])
     return out
 
 
-def _mq(ctx, forma, x0, apoio, iteracoes=15):
+def _mq(ctx, forma, x0, apoio, iteracoes=15, prior=None):
     """Levenberg-Marquardt com derivadas numéricas nos 2 parâmetros da hipótese: (α, D) da parede ou (x, y) do ponto.
     Devolve (x, covariância 2×2 ou None)."""
     def f(x):
-        return _residuos(ctx, forma, x, apoio)
+        return _residuos(ctx, forma, x, apoio, prior)
 
     def jac(x, r):
         cols = []
@@ -638,6 +642,19 @@ def _vaga(ctx, alfa, bloq):
     return out
 
 
+def _exclusivas(ctx, esc, por, bloq):
+    """Cada parede da caixa se sustenta (_aceitavel) só com os ecos que as outras paredes não preveem? Um eco que as
+    outras também explicam (a quina teto-parede delas, uma quina entre duas) não conta: uma parede fantasma montada com
+    coincidências entre ecos das outras não entra na caixa."""
+    for i in range(len(esc)):
+        outras = [(x["x"][0], x["x"][1], 1.0) for q, (x, _) in enumerate(esc) if q != i]
+        res = _atribuir(ctx, outras, bloq) if outras else None
+        ja = res[2] if res is not None else set(bloq)
+        if not _aceitavel(ctx, {"apoio": [a for a in por[i] if (a[0], a[2]) not in ja]}):
+            return False
+    return True
+
+
 def _melhor_caixa(ctx, hips, bloq):
     """A sala-caixa que mais ecos explica, como em geometria.ajustar mas com todas as poses: cada uma das hipóteses
     mais fortes como âncora e, em cada uma das outras três direções da caixa, nenhuma parede, uma das hipóteses mais
@@ -667,7 +684,7 @@ def _melhor_caixa(ctx, hips, bloq):
                     res = _atribuir(ctx, [(x["x"][0], x["x"][1], 1.0) for x, _ in esc], bloq)
                     if res is None or not all(_aceitavel(ctx, {"apoio": a}) for a in res[1]):
                         continue
-                    if melhor is None or res[0] > melhor[0] + 1e-9:
+                    if (melhor is None or res[0] > melhor[0] + 1e-9) and _exclusivas(ctx, esc, res[1], bloq):
                         melhor = (res[0], esc, res)
     if melhor is None:
         return [], set(bloq), None, list(hips)
@@ -675,8 +692,10 @@ def _melhor_caixa(ctx, hips, bloq):
     paredes = [{"forma": "parede", "x": list(x["x"]), "apoio": a, "caixa": k, "cov": None}
                for (x, k), a in zip(esc, por)]
     for _ in range(2):  # ajuste fino de cada parede com os ecos que a caixa deu a ela, e a caixa de novo
+        theta = _giro_caixa(paredes)
         for w in paredes:
-            w["x"], w["cov"] = _mq(ctx, "parede", w["x"], w["apoio"])
+            prior = (theta + w["caixa"] * math.pi / 2, math.radians(CAIXA_SIGMA))
+            w["x"], w["cov"] = _mq(ctx, "parede", w["x"], w["apoio"], prior=prior)
             w["x"][0] = math.radians(_ang(math.degrees(w["x"][0])))
         res = _atribuir(ctx, [(w["x"][0], w["x"][1], 1.0) for w in paredes], bloq)
         if res is None:
@@ -688,6 +707,18 @@ def _melhor_caixa(ctx, hips, bloq):
         w["pontos"] = sum(ctx["E"][j][pos]["w"] * PESO_TIPO[t] for j, t, pos, _, _ in w["apoio"])
     sobras = [h for h in hips if not any(h is x for x, _ in esc)]
     return paredes, usados, paredes[0]["x"][0], sobras
+
+
+def _giro_caixa(paredes):
+    """Direção da parede 0 da caixa: média circular de α − k·90° das paredes, com peso 1/σ_α² depois do 1º ajuste
+    (antes, o nº de ecos). Uma parede vista de uma pose só tem a direção só pelo kappa (±20° perto do eixo do celular)
+    e segue a caixa; a medida de várias poses manda nela."""
+    sx = cx = 0.0
+    for w in paredes:
+        peso = 1.0 / max(_sigmas(w)[0], 0.002) ** 2 if w.get("cov") else float(len(w["apoio"]))
+        a = w["x"][0] - w["caixa"] * math.pi / 2
+        sx, cx = sx + peso * math.sin(a), cx + peso * math.cos(a)
+    return math.atan2(sx, cx) if abs(sx) + abs(cx) > 1e-12 else paredes[0]["x"][0]
 
 
 def _orientacao(paredes, theta0):
@@ -1079,7 +1110,8 @@ def combinar(blocos, resolucao_m=RESOLUCAO_M, altura_mesa=0.75):
 
     # 4. refletores pontuais nos resíduos
     hips_o = _sementes(ctx, "ponto", usados)
-    objs, dono = _escolher_objetos(ctx, hips_o, usados, firmes, resolucao_m)
+    desenhadas = [h for h in todas if h.get("completada") != "sem_cobertura"]
+    objs, dono = _escolher_objetos(ctx, hips_o, usados, desenhadas, resolucao_m)
     objetos = []
     for n, h in enumerate(objs, 1):
         h["id"] = f"objeto{n}"

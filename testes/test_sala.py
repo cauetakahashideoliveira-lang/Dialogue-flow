@@ -183,6 +183,36 @@ class TestRegressoes(unittest.TestCase):
         teto = [e for e in r["bandas"]["au"]["ecos"] if abs(e["r"] - H) <= 0.01]
         self.assertTrue(teto, r["bandas"]["au"]["ecos"][:6])
 
+    def test_duplo_do_teto_misturado_numa_quina_nao_troca_o_teto(self):
+        """S14 (10/12): com o celular 25 cm para o lado (a 2ª posição da sessão), as paredes esquerda e direita
+        ficam à mesma distância (3,15 m) e se somam num eco forte; o eco duplo do teto (4,12 m) se mistura com as
+        duas quinas do fundo (4,08 m) e sai com a direção delas. O achar_teto tomava isso por "o duplo não
+        apareceu", tirava pontos do teto verdadeiro e escolhia a soma das paredes (3,16 m, "baixa"). Um eco no lugar
+        do duplo, ainda que misturado, não prova que o duplo falta. Ecos da sala simulada de áudio, fundidos."""
+        ecos = [{"r": 0.635, "kappa": -0.84, "confiavel": True, "nivel": -12.6, "cima_db": -1.7},
+                {"r": 2.062, "kappa": -0.01, "confiavel": True, "nivel": -20.2, "cima_db": 2.6},
+                {"r": 2.600, "kappa": -1.0, "confiavel": True, "nivel": -18.0, "cima_db": -0.1},
+                {"r": 2.804, "kappa": 0.5, "confiavel": False, "nivel": -26.4, "cima_db": -1.5},
+                {"r": 3.156, "kappa": 0.16, "confiavel": False, "nivel": -17.0, "cima_db": -2.0},
+                {"r": 3.330, "kappa": 0.93, "confiavel": False, "nivel": -23.8, "cima_db": -0.1},
+                {"r": 3.769, "kappa": 0.41, "confiavel": False, "nivel": -19.7, "cima_db": 1.6},
+                {"r": 4.081, "kappa": -0.64, "confiavel": True, "nivel": -20.8, "cima_db": -2.2},
+                {"r": 4.491, "kappa": None, "confiavel": False, "nivel": -21.0, "cima_db": -0.4},
+                {"r": 4.781, "kappa": 0.82, "confiavel": False, "nivel": -24.0, "cima_db": 1.5},
+                {"r": 4.939, "kappa": 0.72, "confiavel": False, "nivel": -24.5, "cima_db": 1.9},
+                {"r": 5.200, "kappa": 0.66, "confiavel": False, "nivel": -23.4, "cima_db": 0.4},
+                {"r": 5.722, "kappa": -0.79, "confiavel": False, "nivel": -25.7, "cima_db": 2.4},
+                {"r": 5.877, "kappa": -0.06, "confiavel": False, "nivel": -23.8, "cima_db": 1.2},
+                {"r": 6.096, "kappa": 0.55, "confiavel": False, "nivel": -26.4, "cima_db": -1.2},
+                {"r": 6.531, "kappa": -0.66, "confiavel": True, "nivel": -23.8, "cima_db": -3.2},
+                {"r": 6.669, "kappa": 0.2, "confiavel": False, "nivel": -23.5, "cima_db": -0.9},
+                {"r": 7.531, "kappa": -0.81, "confiavel": False, "nivel": -24.7, "cima_db": 2.3},
+                {"r": 7.970, "kappa": 0.29, "confiavel": False, "nivel": -27.2, "cima_db": 0.1},
+                {"r": 8.400, "kappa": -0.88, "confiavel": False, "nivel": -28.2, "cima_db": 0.2}]
+        teto = G.achar_teto(ecos)
+        self.assertAlmostEqual(teto["r"], 2.062, delta=0.005, msg=teto)
+        self.assertIn(teto["confianca"], ("alta", "media"), teto)
+
     def test_um_eco_nao_vira_duas_paredes(self):
         """S10 (10/12): o ajuste casava o mesmo eco com duas paredes (as duas laterais na mesma distância) e a sala
         simétrica ganhava pontos em dobro. Cada eco medido vale para um eco previsto só."""

@@ -56,7 +56,9 @@ def achar_teto(ecos, r_min=1.2, r_max=4.5, r_lim=8.4):
             s += 6.0
             pistas.append(f"eco duplo teto-mesa-teto em {ecos[j]['r']:.2f} m (2 × {e['r']:.2f})")
         elif 2 * e["r"] <= r_lim and e["nivel"] >= forte:
-            s -= 4.0  # eco forte cujo duplo deveria aparecer e não aparece: parede, não teto
+            # eco forte cujo duplo deveria aparecer e não aparece: parede, não teto. Um eco em 2r com outra direção
+            # pode ser o duplo misturado com uma quina (S14): não prova que ele falta, e a pena cai à metade.
+            s -= 4.0 if j is None else 2.0
         cima = e.get("cima_db")
         if cima is not None:
             s += 0.4 * max(-5.0, min(10.0, cima))

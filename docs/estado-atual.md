@@ -69,7 +69,8 @@ simulação:
   sustentam. A sessão diz a **próxima posição** a pedir ao dono e gera o 3D com todas as posições.
 - **Regressões novas:**
   - **S12**: as paredes passam a ser comparadas pela direção, não pelo rótulo A–D;
-  - **S13**: o início do sinal sai do bloco mais nítido, para um aparelho sem ultrassom não perder as outras bandas.
+  - **S13**: o início do sinal sai do bloco mais nítido, para um aparelho sem ultrassom não perder as outras bandas;
+  - **S14**: o eco duplo do teto misturado com uma quina não derruba mais o teto.
 - **Revisão cega A/B/C/D** por um avaliador independente: [sala-avaliacao.md](sala-avaliacao.md).
 
 Próximo passo: instalar a 1.0.131 e medir no celular (testar, calibrar, P1, a posição que a sessão pedir e, no fim,

@@ -25,7 +25,8 @@ PALAVRAS = {
     "contatos": ("termux-contact",),
     "chamadas": ("termux-telephony", "termux-call-log"),
 }
-RECURSOS_CAP = {"sono": ["microfone"], "sonar": ["microfone", "alto-falante"], "ouvir_bipe": ["microfone"],
+RECURSOS_CAP = {"sono": ["microfone"], "sonar": ["microfone", "alto-falante"], "sala": ["microfone", "alto-falante"],
+                "ouvir_bipe": ["microfone"],
                 "foto": ["câmera"], "tela": ["tela"], "termometro": ["sensores"],
                 "bluetooth": ["bluetooth"]}
 _tela_mod = None

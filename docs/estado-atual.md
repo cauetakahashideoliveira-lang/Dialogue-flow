@@ -2,6 +2,60 @@
 
 A revisão de **21/11/2026** consolidou as entregas até o PR #21 na branch padrão, inclusive os PRs #19 e #20 pelo #18. Os números de versão e a lista de pendências de 19/11 abaixo descrevem aquela data. O estado do pacote, a história das missões, as medições de 20/11 e as próximas verificações estão no [guia de passagem](HANDOFF.md). Para saber o que está instalado no seu aparelho, consulte o serviço.
 
+## 10/12 — sonar da sala sem câmera, salvo como capacidade `sala` (celular 1.0.130)
+
+**Pedido:** medir a sala de aula (tamanho, mapa, objetos e pessoas) sem câmera e depois salvar a habilidade e
+melhorá-la junto com as outras.
+
+**Medição real (protótipo, POCO deitado na mesa, c = 343 m/s):**
+
+| Medida | Resultado | Confiança |
+|---|---|---|
+| Teto acima do celular | 2,064 m (pé-direito ≈ 2,8 m) | alta: eco duplo e o fone ouve mais forte |
+| Parede lateral | 3,65 m, quina teto-parede em 4,18–4,19 m | alta |
+| Parede de trás | ≈ 3,25 m | média |
+| Frente e outro lado | ≈ 2,81 m e ≈ 2,41 m | baixa |
+| Sala | ≈ 6 × 6 m, ≈ 37 m², ≈ 100 m³, RT60 0,79 s | o teste do acaso reprovou a sala inteira |
+
+Também apareceram:
+- o dono a 0,4–0,6 m;
+- uma pessoa se mexendo a ≈ 2,2 m;
+- dois celulares a menos de 0,5 m (Bluetooth, só contagem);
+- uma luminária quase em cima do celular.
+
+O mapa foi publicado como artefato privado ("Mapa da sala pelo sonar"). As gravações foram apagadas do celular.
+
+**O que foi aprendido e virou código** (`capacidades/sala/`, [sala.md](sala.md)):
+
+- **Gravador e microfones:** a fonte `VOICE_RECOGNITION` (6) dá dois microfones de verdade; a `UNPROCESSED` (9)
+  duplica um.
+- **Latência:** o sinal chega 0,62–0,69 s depois do início da gravação. A busca até 0,6 s desalinhava tudo
+  (regressão **S9**).
+- **Ajuste da sala:** o protótipo deixava um eco valer para duas paredes (regressão **S10**).
+- **Distância:** a soma simples dos microfones erra até ±8 cm nos ecos da frente e de trás. A soma atrasada dos
+  quatro pares alto-falante→microfone tira o viés: 1–3 mm na sala simulada.
+- **Duas medições:** com o celular girado ~90° no mesmo lugar (giro pelo sensor de rotação), acham as 4 paredes no
+  lado certo, ±4 cm na sala simulada.
+- **Junto com outras capacidades:**
+  - termômetro → velocidade do som;
+  - Bluetooth → contagem de celulares e relógios por perto;
+  - sensores → giro e se o celular está deitado.
+- **Testes:** `testes/test_sala.py`, 21 testes com sala simulada por fontes-imagem.
+
+**Próximo:** uma medição real em duas orientações na mesma sala, para comparar com a de 10/12. Depois, calibrar
+`l_mic` e `delta_mic` com uma parede de direção conhecida.
+
+**Continuação (10/12, noite):** veio o pedido de varredura de 5 disparos por posição
+([sala-pedido-varredura.md](sala-pedido-varredura.md)). Já estão no código, testados só em simulação e ainda não
+instalados no celular:
+- o modelo 3D (HTML + OBJ);
+- a varredura com previsão individual e acumulada;
+- a calibração;
+- a avaliação com gabarito, que só entra depois da previsão gravada.
+
+Falta a fusão entre disparos (`disparos.py`) e as várias posições (`poses.py`). O roteiro para continuar está em
+[HANDOFF-sala.md](HANDOFF-sala.md).
+
 ## 26/11 noite — incidente "sessão nova sem as ferramentas do celular" e correção (Central 2026-11-26.5, celular 1.0.129)
 
 **O que o dono viu:**

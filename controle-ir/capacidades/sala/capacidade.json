@@ -1,0 +1,122 @@
+{
+ "nome": "sala",
+ "titulo": "Sonar da sala: tamanho do cômodo, teto, paredes, modelo 3D e quem se mexe (sem câmera)",
+ "descricao": "Sonar da sala com o celular deitado na mesa, sem câmera: teto e pé-direito, paredes (distância, direção, confiança), área e volume, objetos, o que se mexe e modelo 3D (página HTML que gira e OBJ). acao=medir (padrão, o teste original: 1 captura, ~23 s de som). acao=varredura: 5 disparos por posição (pose), previsão de cada disparo e acumulada; roda em processo próprio e responde em até esperar_s (120 s); o resto em acao=estado. calibrar (fundo, atraso, faixas, ganho automático; parede_m = trena), parar, refazer (confere os estados), avaliar (gabarito só depois da previsão), modelo3d, testar (sem som), ultima, combinar, analisar. Volume até 70 %, nunca sobe sozinho. Girar ~90° no mesmo lugar e medir de novo resolve esquerda/direita. Bluetooth: só contagem. Áudio apagado, só números ficam.",
+ "executar": "principal.py",
+ "efeito": "leitura",
+ "acessos": [
+  "alto-falantes (varreduras de 1,5–21,5 kHz; volume de mídia até 70 % do máximo, restaurado no fim)",
+  "microfones brutos pelo Shizuku/rish (app_process com o leitor Java Eco; ecj e dx compilam na 1ª vez)",
+  "termux-sensor (giro e inclinação), termux-volume",
+  "capacidades termometro e bluetooth (só contagem por tipo)",
+  "processo próprio durante a varredura e a calibração (um só toca e grava; para com ~/.controle-ir/PARAR)",
+  "áudio apagado após a análise; grava ~/.controle-ir/medicoes/sala/"
+ ],
+ "tempo_limite": 240,
+ "entrada": {
+  "type": "object",
+  "properties": {
+   "acao": {
+    "type": "string",
+    "description": "medir (padrão, teste original) | varredura | calibrar | estado | parar | refazer | avaliar | modelo3d | testar | ultima | combinar | analisar"
+   },
+   "modo": {
+    "type": "string",
+    "description": "medir: completo (padrão) | discreto (só 16–20,5 kHz). varredura/calibrar: rapido (padrão, ~15 s de som por disparo) | completo (+ trem de chirps, ~23 s)"
+   },
+   "volume": {
+    "type": "number",
+    "description": "fração do volume máximo de mídia. medir: 0,2–1 (padrão 0,6). varredura/calibrar: até 0,7 (padrão 0,6); nunca sobe sozinho. O anterior é restaurado"
+   },
+   "temperatura": {
+    "type": "number",
+    "description": "°C do ar; sem ela usa o termômetro (bateria) recente ou lê agora"
+   },
+   "termometro": {
+    "type": "boolean",
+    "description": "medir: ler o termômetro antes quando não houver leitura recente (padrão true)"
+   },
+   "bluetooth": {
+    "type": "boolean",
+    "description": "medir: fazer uma busca Bluetooth antes (padrão false: usa a última, se tiver até 30 min)"
+   },
+   "altura_mesa": {
+    "type": "number",
+    "description": "altura da mesa em m, para o pé-direito (padrão 0,75)"
+   },
+   "giro": {
+    "type": "number",
+    "description": "combinar: graus que o celular girou da 1ª para a 2ª medição (anti-horário); sem ele usa o sensor"
+   },
+   "arquivo": {
+    "type": "string",
+    "description": "analisar: caminho de um WAV gravado com o mesmo sinal"
+   },
+   "guardar_audio": {
+    "type": "boolean",
+    "description": "medir: manter o WAV em ~/.controle-ir/sala/medicao.wav (padrão false)"
+   },
+   "nulo": {
+    "type": "integer",
+    "description": "medir: sorteios do teste do acaso (padrão 24; 0 desliga)"
+   },
+   "l_mic": {
+    "type": "number",
+    "description": "distância entre os microfones em m (padrão 0,14, POCO X8 Pro Max)"
+   },
+   "delta_mic": {
+    "type": "number",
+    "description": "atraso fixo entre os microfones em amostras (calibração, padrão 0)"
+   },
+   "disparos": {
+    "type": "integer",
+    "description": "varredura/calibrar: disparos por posição (padrão 5, até 15)"
+   },
+   "extras": {
+    "type": "integer",
+    "description": "varredura: tentativas a mais quando um disparo sai inválido (padrão 2)"
+   },
+   "pose": {
+    "type": "object",
+    "description": "varredura: posição do celular {id:'P1', x, y, z (m, referencial da 1ª pose: +y para o topo do celular), giro_graus (anti-horário visto de cima), incerteza {xy_m, z_m, giro_graus}, fonte:'marca manual'}"
+   },
+   "sessao": {
+    "type": "string",
+    "description": "varredura/estado/refazer/avaliar: id da sessão (padrão: a mais recente de até 2 h que ainda não tem esta pose, senão uma nova)"
+   },
+   "esperar_s": {
+    "type": "number",
+    "description": "varredura/calibrar: quanto esperar pelo resultado (padrão 120, máx. 140); o que faltar sai em acao=estado"
+   },
+   "tipo": {
+    "type": "string",
+    "description": "estado: varredura (padrão) | calibracao"
+   },
+   "ate": {
+    "type": "integer",
+    "description": "refazer: recalcular os estados 1…ate (padrão: todos)"
+   },
+   "gabarito": {
+    "type": "object",
+    "description": "avaliar: medidas com trena a partir do centro do celular: {teto_acima_do_celular_m, paredes:{frente, fundo, esquerda, direita}} (frente = lado do topo)"
+   },
+   "parede_m": {
+    "type": "number",
+    "description": "calibrar: distância (trena) do centro do celular até uma parede à frente do topo"
+   },
+   "medicao": {
+    "type": "string",
+    "description": "modelo3d: arquivo de medição guardado (padrão: a última)"
+   },
+   "titulo": {
+    "type": "string",
+    "description": "modelo3d: título da página"
+   },
+   "modelo3d": {
+    "type": "boolean",
+    "description": "medir: gerar o modelo 3D junto (padrão true)"
+   }
+  },
+  "additionalProperties": false
+ }
+}

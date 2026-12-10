@@ -1,0 +1,44 @@
+{
+ "quando": "2026-12-10",
+ "origem": "medição real de 10/12 com o protótipo (duas gravações na mesma posição, sem girar); números do mapa 2D publicado; sem trena: nada aqui foi conferido com medida independente",
+ "modo": "completo",
+ "altura_mesa": 0.75,
+ "temperatura_c": 25.0,
+ "c_m_s": 346.3,
+ "teto": {"r": 2.064, "confianca": "alta", "pistas": ["eco duplo teto-mesa-teto em 4,13 m (2 × 2,06)", "cerca de 14 dB mais forte no alto-falante de cima, virado para o teto"]},
+ "paredes": [
+  {"vaga": "A", "distancia_m": 3.65, "kappa": 0.05, "confianca": "alta", "pistas": ["o eco mais forte da sala, igual nas duas gravações", "quina com o teto em 4,18 m"]},
+  {"vaga": "B", "distancia_m": 2.41, "kappa": -0.05, "confianca": "baixa", "pistas": ["quina provável com o teto em 3,18 m"]},
+  {"vaga": "C", "distancia_m": 2.81, "kappa": 0.999, "confianca": "baixa", "pistas": ["eco fraco em 2,81 m vindo da frente", "canto com a parede medida em 5,07 m", "pode estar mais longe, tapada por quem senta à frente"]},
+  {"vaga": "D", "distancia_m": 3.25, "kappa": -0.999, "confianca": "media", "pistas": ["quina com o teto em 3,81–3,87 m, vinda de trás", "alternativa: 1,5 m, se o eco forte em 2,56 m for essa quina e não um objeto no teto"]}
+ ],
+ "medidas": {
+  "pe_direito_m": 2.81, "teto_acima_do_celular_m": 2.064,
+  "eixo_AB_m": {"minimo": 5.6, "estimativa": 6.06, "maximo": 7.5},
+  "eixo_CD_m": {"minimo": 4.3, "estimativa": 6.06, "maximo": 8.0},
+  "area_m2": {"minimo": 25, "estimativa": 37, "maximo": 60},
+  "volume_m3": {"minimo": 70, "estimativa": 100, "maximo": 170}
+ },
+ "rt60_s": 0.79,
+ "encaixe": {"p_acaso": 0.4},
+ "pessoas": {
+  "movimento": [
+   {"distancia_m": 0.62, "kappa": -0.98, "movimento": "claro", "x": 0.0, "y": -0.62},
+   {"distancia_m": 2.25, "kappa": -0.19, "kappa_faixa": [-0.6, 0.21], "movimento": "claro", "x": 2.21, "y": -0.43},
+   {"distancia_m": 5.2, "kappa": -0.2, "movimento": "fraco"}
+  ],
+  "bluetooth": {"quando": "2026-12-10", "por_tipo": {"celular": {"muito perto": 2}, "computador": {"no ambiente": 6}}}
+ },
+ "objetos": [
+  {"distancia_m": 1.45, "x": -1.41, "y": 0.32, "onde": "de lado"},
+  {"distancia_m": 1.03, "x": -0.774, "y": -0.68, "onde": "atrás"},
+  {"distancia_m": 1.36, "x": -1.234, "y": -0.571, "onde": "de lado"},
+  {"distancia_m": 2.49, "x": -2.268, "y": -1.02, "onde": "de lado"},
+  {"distancia_m": 1.99, "x": 0.0, "y": 0.0, "onde": "no teto ou perto dele", "rotulo": "luminária ou ventilador?"},
+  {"distancia_m": 2.56, "x": 0.0, "y": -1.52, "onde": "no teto ou perto dele", "rotulo": "objeto no teto · 2,6 m"}
+ ],
+ "notas_3d": [
+  "Alguém perto de você: dois celulares a menos de 0,5 m pelo Bluetooth e um movimento fraco a cerca de 1 m, sem direção; fica fora do desenho.",
+  "Os computadores do Bluetooth (6 a 12 m) podem estar nesta sala ou na vizinha: a distância pelo sinal é grosseira."
+ ]
+}

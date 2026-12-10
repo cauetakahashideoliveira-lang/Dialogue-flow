@@ -43,6 +43,8 @@ FAIXAS_RUIDO = ((2000, 5000), (5000, 9000), (9000, 14000), (14000, 20500), (1600
 TOL_M = 0.02                 # mudança menor que isso entre dois estados não conta como informação nova
 ESPERA_MAX_S = 140           # a Central corta a chamada em 170 s
 VAGAS = ("A", "B", "C", "D")
+DIRECOES = ("frente", "fundo", "lado_1", "lado_2")  # as paredes pela direção (o rótulo A–D troca entre disparos)
+GRANDEZAS = ("teto_m",) + DIRECOES
 _MODS = {}
 
 
@@ -282,8 +284,28 @@ def prever(P, bandas, principal, rt60, mov, altura, bt, nulo):
     return copia(out)
 
 
+def direcoes(par):
+    """Paredes pela direção, não pelo rótulo (S12). A vaga A é a hipótese mais forte (a âncora) e pode estar atrás
+    ou de lado: o rótulo troca de um disparo para outro, a direção não. Pela caixa da geometria (kappas A: cos φ,
+    B: −cos φ, C: sen φ, D: −sen φ), o par mais alinhado com o comprimento do celular dá frente (kappa maior: para
+    onde o topo aponta) e fundo; o outro par são os lados, em ordem de distância (lado_1 o mais perto dos vistos):
+    numa posição só, esquerda e direita se espelham. Sem kappa na âncora, vale a convenção antiga (A à frente)."""
+    a = par.get("A") or {}
+    if a.get("distancia_m") is None and not any((par.get(v) or {}).get("distancia_m") for v in VAGAS):
+        return {}
+    ka = max(-1.0, min(1.0, float(a["kappa"]))) if a.get("kappa") is not None else 1.0
+    sn = math.sqrt(max(0.0, 1.0 - ka * ka))
+    k = {"A": ka, "B": -ka, "C": sn, "D": -sn}
+    eixo, lados = (("A", "B"), ("C", "D")) if abs(ka) >= sn else (("C", "D"), ("A", "B"))
+    frente, fundo = sorted(eixo, key=lambda v: -k[v])
+    ds = sorted(d for d in ((par.get(v) or {}).get("distancia_m") for v in lados) if d is not None)
+    return {"frente": (par.get(frente) or {}).get("distancia_m"), "fundo": (par.get(fundo) or {}).get("distancia_m"),
+            "lado_1": ds[0] if ds else None, "lado_2": ds[1] if len(ds) > 1 else None,
+            "vaga_frente": frente, "vaga_fundo": fundo}
+
+
 def resumo(out):
-    """Linha da tabela: teto, cada vaga de parede, área, escore e veredito."""
+    """Linha da tabela: teto, cada parede (pelo rótulo A–D e pela direção), área, concordância e veredito."""
     if not out:
         return None
     par = {p["vaga"]: p for p in out.get("paredes") or []}
@@ -295,6 +317,7 @@ def resumo(out):
         p = par.get(n) or {}
         linha[n] = p.get("distancia_m")
         linha["conf_" + n] = p.get("confianca", "nao_vista")
+    linha.update(direcoes(par) or {d: None for d in DIRECOES})
     linha.update({"area_m2": (med.get("area_m2") or {}).get("estimativa"),
                   "p_acaso": (out.get("encaixe") or {}).get("p_acaso"),
                   "explica": c0.get("explica"), "concordancia": c0.get("concordancia"),
@@ -302,6 +325,22 @@ def resumo(out):
     if out.get("movimento"):
         linha["movimento"] = out["movimento"].get("conclusao") or out["movimento"].get("nivel")
     return linha
+
+
+def media_das_previsoes(individuais):
+    """Comparativo B: a média simples, sem associação, das previsões de cada disparo, grandeza a grandeza (teto e
+    cada parede pela direção). É o que se faz sem casar os ecos entre disparos: um disparo que tomou o eco duplo pelo
+    direto puxa a média junto (no gabarito do dono, 2,396 m em vez de 2,003 m)."""
+    linhas = [resumo(o) for o in individuais if o]
+    if not linhas:
+        return None
+    out = {"disparos": len(linhas), "metodo": "média simples das previsões de cada disparo, sem associação"}
+    for ch in GRANDEZAS + ("area_m2",):
+        vals = [float(x[ch]) for x in linhas if x.get(ch) is not None]
+        out[ch] = round(statistics.fmean(vals), 3) if vals else None
+        if len(vals) < len(linhas):
+            out.setdefault("faltou_em", {})[ch] = len(linhas) - len(vals)
+    return out
 
 
 def individual(P, pedido, reg):
@@ -355,8 +394,9 @@ def acumulado(P, D, pedido, validos, pasta, metodo="mediana", nulo=None, com_mov
                     "repetiveis": sum(1 for e in ecos if e.get("repetivel")),
                     "trilhas": sum(len(t) for t in trilhas.values()),
                     "trilhas_fora": sum(1 for t in trilhas.get(principal) or [] if not t.get("nos_ecos", True))}
-    out["ecos_fundidos"] = [{k: e[k] for k in ("r", "kappa", "nivel", "apoio", "n", "mad_m", "repetivel") if k in e}
-                            for e in sorted(ecos, key=lambda e: -e.get("nivel", 0))[:30]]
+    out["ecos_fundidos"] = [{k: e[k] for k in ("r", "kappa", "confiavel", "nivel", "apoio", "n", "mad_m", "repetivel",
+                                               "cima_db", "r_soma") if k in e}
+                            for e in sorted(ecos, key=lambda e: (e["r"], e.get("trilha", "")))]
     if com_movimento:
         mv = movimento(P, D, pasta, validos)
         if mv is not None:
@@ -389,7 +429,7 @@ def efeito_ultimo(individuais, acumulados, tol=TOL_M):
         return None
     p1, ant, fim = resumo(individuais[0]), resumo(acumulados[-2]), resumo(acumulados[-1])
     out = {}
-    for ch in ("teto_m",) + VAGAS:
+    for ch in GRANDEZAS:  # pela direção: o rótulo A–D troca entre disparos (S12)
         a, b, p = _val(ant, ch), _val(fim, ch), _val(p1, ch)
         if a is None and b is None:
             out[ch] = "sem estimativa"
@@ -578,10 +618,13 @@ def finalizar(P, pedido, pasta, estados, validos, depois=None):
     if D is not None and len(validos) >= 2:
         fim["comparacao"] = {
             "A_primeiro_disparo": resumo(estados["individuais"][0]),
-            "B_media_simples": resumo(estados["acumulados_media"][-1]),
-            "C_mediana_associada": resumo(estados["acumulados"][-1]),
-            "C_ponderada": resumo(acumulado(P, D, pedido, validos, pasta, "ponderada", nulo=0,
-                                            com_movimento=False))}
+            "B_media_simples": media_das_previsoes(estados["individuais"]),
+            "C_mediana_associada": resumo(estados["acumulados"][-1])}
+        # o mesmo casamento de ecos, três estimadores: mediana (C), média e média ponderada pela qualidade do eco
+        fim["estimadores"] = {
+            "mediana": fim["comparacao"]["C_mediana_associada"],
+            "media_associada": resumo(estados["acumulados_media"][-1]) if estados.get("acumulados_media") else None,
+            "ponderada": resumo(acumulado(P, D, pedido, validos, pasta, "ponderada", nulo=0, com_movimento=False))}
         fim["efeito_ultimo"] = efeito_ultimo(estados["individuais"], estados["acumulados"])
     final_out = (estados["acumulados"] or estados["individuais"])[-1]
     try:
@@ -591,6 +634,10 @@ def finalizar(P, pedido, pasta, estados, validos, depois=None):
     gravar_json(os.path.join(pasta, "final.json"), fim)
     with open(os.path.join(pasta, "tabela.md"), "w", encoding="utf-8") as f:
         f.write(tabela_md(pedido, estados, ler_disparos(pasta)))
+    try:  # todas as poses da sessão juntas e a próxima posição (poses.py)
+        sessao(P, os.path.dirname(pasta))
+    except Exception as e:  # noqa: BLE001 — a pose vale sozinha mesmo se a junção falhar
+        gravar_json(os.path.join(os.path.dirname(pasta), "sessao.json"), {"erro": str(e)[:300]})
     return fim
 
 
@@ -618,6 +665,143 @@ def modelo3d_da_varredura(P, pedido, out, pasta):
     return {"caminhos": caminhos, "resumo": M.resumo(c)}
 
 
+# --------------------------------------------------------------------------- várias posições (a sessão)
+CONF_DA_CATEGORIA = {"medida": "alta", "inferida": "baixa", "sem_cobertura": "nao_vista"}
+
+
+def blocos_da_sessao(pasta_s):
+    """Uma entrada por pose medida na sessão (a P1 primeiro, depois na ordem em que foram medidas): a pose, os ecos
+    fundidos da banda principal no último estado acumulado, o teto, os disparos e a pasta."""
+    itens = []
+    for arq in glob.glob(os.path.join(pasta_s, "*", "estados.json")):
+        pasta = os.path.dirname(arq)
+        pedido, est = ler_json(os.path.join(pasta, "pedido.json")) or {}, ler_json(arq) or {}
+        fim = (est.get("acumulados") or [None])[-1]
+        if not pedido.get("pose") or not fim or not fim.get("ecos_fundidos"):
+            continue
+        itens.append({"pose": pedido["pose"], "ecos": fim["ecos_fundidos"], "teto": fim.get("teto"),
+                      "disparos": len(est.get("ids") or []), "t": pedido.get("t", 0),
+                      "altura_mesa": pedido.get("altura_mesa", 0.75), "pasta": pasta})
+    itens.sort(key=lambda b: (b["pose"].get("id") != "P1", b["t"], b["pose"].get("id")))
+    return itens
+
+
+def sessao(P, pasta_s):
+    """Junta as poses medidas na sessão (poses.combinar), grava <sessao>/sessao.json e o 3D com todas as poses.
+    Com uma pose só, também: ela diz o que fica ambíguo e qual a próxima posição que mais separa as hipóteses."""
+    Pm = modulo(P, "poses")
+    blocos_s = blocos_da_sessao(pasta_s)
+    if Pm is None or not blocos_s:
+        return None
+    res = Pm.combinar([{k: b[k] for k in ("pose", "ecos", "teto")} for b in blocos_s],
+                      altura_mesa=float(blocos_s[0]["altura_mesa"] or 0.75))
+    out = {"sessao": os.path.basename(pasta_s), "atualizado": time.strftime("%Y-%m-%d %H:%M:%S"),
+           "poses_medidas": [{"id": b["pose"]["id"], "disparos": b["disparos"],
+                              "pasta": os.path.relpath(b["pasta"], pasta_s)} for b in blocos_s],
+           "total_disparos": sum(b["disparos"] for b in blocos_s), "resultado": res}
+    try:
+        out["modelo3d"] = modelo3d_da_sessao(P, res, blocos_s, pasta_s)
+    except Exception as e:  # noqa: BLE001 — sem teto ou sem paredes não há 3D; o resto vale
+        out["modelo3d"] = {"erro": str(e)[:200]}
+    gravar_json(os.path.join(pasta_s, "sessao.json"), out)
+    return out
+
+
+def _pistas_da_parede(w):
+    pistas = []
+    for x in (w.get("sustentacao") or [])[:4]:
+        e = x.get("eco") or {}
+        if e.get("r") is None:
+            continue
+        txt = f"{x.get('pose')}: {e.get('tipo') or 'eco'} em {_fmt(e['r'])} m"
+        if e.get("apoio") is not None:
+            txt += f" (em {e['apoio']} disparos)"
+        pistas.append(txt)
+    if w.get("nota"):
+        pistas.append(w["nota"])
+    return pistas
+
+
+def modelo3d_da_sessao(P, res, blocos_s, pasta_s):
+    """O resultado das várias posições vira a cena 3D: paredes no referencial da P1 com categoria (medida, inferida,
+    sem cobertura), faixa de incerteza e as poses que as sustentam; todas as posições do celular desenhadas."""
+    M = modulo(P, "modelo3d")
+    teto = res.get("teto") or {}
+    if not teto.get("acima_da_mesa_m"):
+        raise ValueError("as poses não confirmaram o teto: sem ele não há modelo 3D")
+    paredes = []
+    for w in res.get("paredes") or []:
+        conf = CONF_DA_CATEGORIA.get(w.get("categoria"), "baixa")
+        if conf == "alta" and (w.get("incerteza_m") or 0) > 0.05:
+            conf = "media"
+        paredes.append({"angulo_graus": w["angulo_graus"], "distancia_m": w.get("distancia_m"), "confianca": conf,
+                        "categoria": w.get("categoria"), "incerteza_m": w.get("incerteza_m"),
+                        "pistas": _pistas_da_parede(w)})
+    abertas = [a for a in res.get("ambiguidades") or [] if not a.get("resolvida")]
+    med_res = res.get("medidas") or {}
+    n = len(res.get("poses") or [])
+    if abertas:
+        nota = (f"{n} posição(ões) do celular: {len(abertas)} ambiguidade(s) de espelho segue(m) aberta(s) "
+                "(esquerda e direita podem estar trocadas onde a parede diz 'lado incerto'); a próxima posição "
+                "pedida separa.")
+    else:
+        nota = f"{n} posições do celular, no referencial da P1: as paredes têm direção completa."
+    objetos = []
+    for o in res.get("objetos") or []:
+        x, y = o["posicao"]
+        r = math.hypot(x, y)
+        objetos.append({"x": x, "y": y, "distancia_m": round(r, 2),
+                        "rotulo": f"{o.get('categoria', 'objeto')} · {M.num(r, 1)} m"})
+    med = {"quando": time.strftime("%Y-%m-%d %H:%M:%S"), "altura_mesa": float(blocos_s[0]["altura_mesa"] or 0.75),
+           "teto": {"r": teto["acima_da_mesa_m"], "confianca": teto.get("confianca", "media"),
+                    "pistas": [f"visto em {', '.join(teto.get('poses') or [])}"] if teto.get("poses") else None},
+           "duas_medicoes": {"paredes": paredes, "giro_graus": 0.0, "area_m2": med_res.get("area_m2"),
+                             "volume_m3": med_res.get("volume_m3"), "area_vale_com_espelho": True},
+           "poses": res.get("poses"), "espelho_possivel": bool(abertas), "objetos": objetos, "nota_direcao": nota,
+           "notas_3d": [f"Sessão {os.path.basename(pasta_s)}: {sum(b['disparos'] for b in blocos_s)} disparos em "
+                        f"{n} posição(ões); paredes e objetos no referencial da P1."]}
+    c = M.cena(med, titulo="Sala em 3D (várias posições)")
+    caminhos = M.salvar(c, pasta_s)
+    return {"caminhos": caminhos, "resumo": M.resumo(c)}
+
+
+def resumo_sessao(sess):
+    """O que a resposta da capacidade leva da sessão: poses, paredes, ambiguidades abertas e a próxima posição."""
+    if not sess:
+        return None
+    if sess.get("erro"):
+        return {"erro": sess["erro"]}
+    res = sess.get("resultado") or {}
+    out = {"sessao": sess.get("sessao"), "poses": [p["id"] for p in sess.get("poses_medidas") or []],
+           "total_disparos": sess.get("total_disparos"),
+           "teto_m": (res.get("teto") or {}).get("acima_da_mesa_m"),
+           "paredes": [{k: w.get(k) for k in ("id", "lado", "angulo_graus", "distancia_m", "categoria", "incerteza_m")}
+                       for w in res.get("paredes") or []],
+           "ambiguidades_abertas": [{"id": a["id"], "motivo": a.get("motivo")}
+                                    for a in res.get("ambiguidades") or [] if not a.get("resolvida")],
+           "medidas": res.get("medidas"), "proxima_posicao": res.get("proxima_posicao")}
+    if (sess.get("modelo3d") or {}).get("caminhos"):
+        out["modelo3d"] = sess["modelo3d"]["caminhos"]["html"]
+    return out
+
+
+def relatorio_sessao(P, a):
+    """acao=sessao: recalcula a junção das poses da sessão (a dada, ou a mais recente) e diz a próxima posição."""
+    if a.get("sessao"):
+        pasta_s = os.path.join(raiz(P), "".join(ch for ch in str(a["sessao"]) if ch.isalnum() or ch in "-_"))
+    else:
+        ult = _ultima_pasta(P)
+        pasta_s = os.path.dirname(ult) if ult else None
+    if not pasta_s or not os.path.isdir(pasta_s):
+        return {"erro": "nenhuma sessão de varredura encontrada"}
+    sess = sessao(P, pasta_s)
+    if sess is None:
+        return {"erro": "a sessão ainda não tem pose medida até o fim (estados.json)", "pasta": pasta_s}
+    out = resumo_sessao(sess)
+    out["pasta"] = pasta_s
+    return out
+
+
 def ler_disparos(pasta):
     regs = [ler_json(a) for a in glob.glob(os.path.join(pasta, "disparo-*.json"))]
     return sorted([r for r in regs if r], key=lambda r: r.get("tentativa", 0))
@@ -627,25 +811,48 @@ def _fmt(v, casas=2):
     return "—" if v is None else (f"{v:.{casas}f}".replace(".", ",") if isinstance(v, (int, float)) else str(v))
 
 
-def tabela_md(pedido, estados, regs):
-    """Tabela das previsões individuais e acumuladas (metros) e dos disparos inválidos."""
-    cab = "| # | disparo | teto | A | B | C | D | área m² | explica | veredito |"
+def tabela_md(pedido, estados, regs, final=None):
+    """Tabela das previsões individuais e acumuladas (metros), das faixas e dos disparos inválidos."""
+    cab = "| # | disparo | teto | frente | trás | lado 1 | lado 2 | área m² | concordância | veredito |"
     linhas = [f"# Varredura {pedido['sessao']} · posição {pedido['pose']['id']}", "",
-              f"Velocidade do som {pedido['c_m_s']} m/s ({pedido.get('temperatura_c')} °C, "
-              f"{pedido.get('temperatura_de')}); volume {pedido.get('volume')} do máximo; sinal {pedido.get('modo')}.",
+              f"Velocidade do som {_fmt(pedido['c_m_s'])} m/s ({_fmt(pedido.get('temperatura_c'), 1)} °C, "
+              f"{pedido.get('temperatura_de')}); volume {_fmt(pedido.get('volume'), 1)} do máximo; "
+              f"sinal {pedido.get('modo')}.", "",
+              "Paredes pela direção do eco: frente é para onde o topo do celular aponta; os lados vão em ordem de "
+              "distância (numa posição só, esquerda e direita se espelham). Concordância: quanto a melhor sala-caixa "
+              "explica do que se ouviu e se ouve do que ela prevê (o veredito usa este número; não é probabilidade).",
               ""]
-    for titulo, lista in (("Individual (só aquele disparo)", estados["individuais"]),
-                          ("Acumulada (disparos 1…k, mediana dos ecos associados)", estados["acumulados"]),
-                          ("Acumulada pela média simples (comparativo B)", estados["acumulados_media"])):
+    ind = estados["individuais"]
+    secoes = (("Individual (só aquele disparo)", [resumo(o) for o in ind]),
+              ("Acumulada: ecos associados entre os disparos 1…k, mediana (C)", [resumo(o) for o in
+                                                                                  estados["acumulados"]]),
+              ("Acumulada: média simples das previsões 1…k, sem associação (B)",
+               [media_das_previsoes(ind[:k]) for k in range(1, len(ind) + 1)] if len(ind) >= 2 else []),
+              ("Acumulada: ecos associados, média em vez de mediana (estimador)",
+               [resumo(o) for o in estados.get("acumulados_media") or []]))
+    for titulo, lista in secoes:
         if not lista:
             continue
         linhas += [f"## {titulo}", "", cab, "|" + "---|" * 10]
-        for k, out in enumerate(lista, 1):
-            s = resumo(out)
-            linhas.append(f"| {k} | {estados['ids'][k - 1]} | {_fmt(s['teto_m'])} | " +
-                          " | ".join(_fmt(s[v]) for v in VAGAS) +
-                          f" | {_fmt(s['area_m2'], 1)} | {_fmt(s['explica'])} | {_fmt(s['veredito'])} |")
+        for k, s in enumerate(lista, 1):
+            linhas.append(f"| {k} | {estados['ids'][k - 1]} | {_fmt(s.get('teto_m'))} | " +
+                          " | ".join(_fmt(s.get(d)) for d in DIRECOES) +
+                          f" | {_fmt(s.get('area_m2'), 1)} | {_fmt(s.get('concordancia'))} | "
+                          f"{_fmt(s.get('veredito'))} |")
         linhas.append("")
+    mv = ((estados.get("acumulados") or [{}])[-1] or {}).get("movimento")
+    if mv:
+        linhas += ["## O que mudou entre os disparos", "", f"{mv.get('conclusao') or mv.get('nivel')}.", ""]
+    sist = next((((r.get("faixas") or {}).get("sistema")) for r in regs if r.get("valido") and
+                 (r.get("faixas") or {}).get("sistema")), None)
+    if sist:
+        linhas += ["## Faixas de frequência (1º disparo válido)", "", "| faixa | som direto acima do ruído (dB) | "
+                   "ganho relativo (dB) | situação |", "|---|---|---|---|"]
+        for nome, f in sorted(sist.items()):
+            linhas.append(f"| {nome} kHz | {_fmt(f.get('snr_direto_db'), 1)} | {_fmt(f.get('ganho_direto_db'), 1)} | "
+                          f"{f.get('faixa')} |")
+        linhas += ["", "Faixa insuficiente: o aparelho quase não toca ou não ouve ali; um eco ausente nela não quer "
+                       "dizer nada.", ""]
     ruins = [r for r in regs if not r.get("valido")]
     if ruins:
         linhas += ["## Disparos inválidos", ""] + [f"- {r['id']}: {'; '.join(r.get('motivos') or [])}" for r in ruins]
@@ -843,12 +1050,15 @@ def relatorio(P, pasta, pedido=None):
         out["tabela"] = linhas
     final = ler_json(os.path.join(pasta, "final.json"))
     if final:
-        out.update({k: final[k] for k in ("comparacao", "efeito_ultimo", "avisos") if final.get(k)})
+        out.update({k: final[k] for k in ("comparacao", "estimadores", "efeito_ultimo", "avisos") if final.get(k)})
         if final.get("modelo3d"):
             out["modelo3d"] = final["modelo3d"]
         mv = ((estados.get("acumulados") or [{}])[-1] or {}).get("movimento")
         if mv:
             out["movimento"] = mv
+    sess = ler_json(os.path.join(os.path.dirname(pasta), "sessao.json"))
+    if sess and out.get("fase") == "fim":
+        out["sessao"] = resumo_sessao(sess)
     out["condicoes"] = {k: pedido.get(k) for k in ("modo", "volume", "c_m_s", "temperatura_c", "temperatura_de",
                                                    "altura_mesa", "aviso_volume") if pedido.get(k) is not None}
     if out.get("fase") not in ("fim", "parado", "erro"):
@@ -912,12 +1122,15 @@ def _erros(linha, gab):
     if linha.get("teto_m") is not None and (gab.get("teto_acima_do_celular_m") or 0) > 0:
         out["teto"] = round(linha["teto_m"] - gab["teto_acima_do_celular_m"], 3)
     par = gab.get("paredes") or {}
-    vagas = {v: linha.get(v) for v in VAGAS if linha.get(v) is not None}
-    # A (kappa ≈ cos φ ≥ 0) olha para a frente do topo; B, para trás; C e D, para os lados
-    for v, lado in (("A", "frente"), ("B", "fundo")):
-        if v in vagas and par.get(lado) is not None:
-            out[lado] = round(vagas[v] - par[lado], 3)
-    lados = [vagas[v] for v in ("C", "D") if v in vagas]
+    if any(ch in linha for ch in DIRECOES):  # pela direção (S12: a âncora A pode estar atrás)
+        frente, fundo = linha.get("frente"), linha.get("fundo")
+        lados = [linha[ch] for ch in ("lado_1", "lado_2") if linha.get(ch) is not None]
+    else:  # linha antiga, sem direção: A à frente, B atrás, C e D nos lados
+        frente, fundo = linha.get("A"), linha.get("B")
+        lados = [linha[v] for v in ("C", "D") if linha.get(v) is not None]
+    for x, lado in ((frente, "frente"), (fundo, "fundo")):
+        if x is not None and par.get(lado) is not None:
+            out[lado] = round(x - par[lado], 3)
     reais = [par[x] for x in ("esquerda", "direita") if par.get(x) is not None]
     if lados and reais:
         if len(lados) == 2 and len(reais) == 2:
@@ -943,14 +1156,21 @@ def avaliar(P, a):
     estados = ler_json(os.path.join(pasta, "estados.json"))
     if not estados or not estados.get("individuais"):
         return {"erro": "a varredura ainda não tem previsões gravadas", "pasta": pasta}
-    ind = [_erros(resumo(o), gab) for o in estados["individuais"]]
+    individuais = estados["individuais"]
+    ind = [_erros(resumo(o), gab) for o in individuais]
     acu = [_erros(resumo(o), gab) for o in estados.get("acumulados") or []]
-    med = [_erros(resumo(o), gab) for o in estados.get("acumulados_media") or []]
-    out = {"pasta": pasta, "gabarito": gab, "erros_m": {"individual": ind, "acumulado": acu, "media": med},
+    med = [_erros(media_das_previsoes(individuais[:k]), gab) for k in range(1, len(individuais) + 1)]
+    assoc = [_erros(resumo(o), gab) for o in estados.get("acumulados_media") or []]
+    out = {"pasta": pasta, "gabarito": gab,
+           "erros_m": {"individual": ind, "acumulado": acu, "media_simples": med, "media_associada": assoc},
            "nota_lados": "numa posição só, esquerda e direita são atribuídas pela menor diferença"}
     if ind:
-        out["comparacao_cm"] = {"A_primeiro_disparo": _cm(ind[0]), "B_media_simples": _cm(med[-1]) if med else None,
+        out["comparacao_cm"] = {"A_primeiro_disparo": _cm(ind[0]), "B_media_simples": _cm(med[-1]),
                                 "C_mediana_associada": _cm(acu[-1]) if acu else None}
+        pond = (ler_json(os.path.join(pasta, "final.json"), {}).get("estimadores") or {}).get("ponderada")
+        out["estimadores_cm"] = {"mediana": _cm(acu[-1]) if acu else None,
+                                 "media_associada": _cm(assoc[-1]) if assoc else None,
+                                 "ponderada": _cm(_erros(pond, gab)) if pond else None}
     if len(acu) >= 2:
         out["ultimo_disparo"] = _efeito_com_gabarito(ind, acu)
         out["concordaram_e_erraram"] = _concordaram_e_erraram(estados, gab)

@@ -22,7 +22,9 @@ quanto acerta e como tirar dela a maior precisão. O código fica em `controle-i
 | `{acao:"ultima"}` | A última medição guardada (só números). |
 | `{acao:"analisar", arquivo:"…wav"}` | Reanalisa um WAV gravado com o mesmo sinal (`guardar_audio:true` mantém o da medição). |
 | `{acao:"modelo3d"}` | Modelo 3D da última medição (ou `medicao:"arquivo"`): página HTML que gira com o dedo e funciona sem internet, mais OBJ e JSON. O `medir` já gera o modelo sozinho. |
-| `{acao:"varredura", pose:{id:"P1"}}` | 5 disparos na mesma posição. Dá a previsão de cada disparo sozinho e a acumulada depois de cada captura. Roda num processo próprio; a resposta chega em até `esperar_s` (120 s), e o resto sai em `{acao:"estado"}`. Veja "Varredura" abaixo. |
+| `{acao:"varredura", pose:{id:"P1"}}` | 5 disparos na mesma posição (`disparos` até 15). Dá a previsão de cada disparo sozinho e a acumulada depois de cada captura. Roda num processo próprio; a resposta chega em até `esperar_s` (120 s), e o resto sai em `{acao:"estado"}`. Veja "Varredura" abaixo. |
+| `{acao:"varredura", pose:{id:"P2", x:0.5, y:0, giro_graus:0}}` | A mesma varredura noutra posição da mesma sessão. x e y em metros e giro em graus, sempre no referencial da P1: +y para onde o topo apontava na P1, +x à direita, giro anti-horário visto de cima. |
+| `{acao:"sessao"}` | Junta todas as posições da sessão (a mais recente, ou `sessao:"…"`): paredes com categoria, incerteza e sustentação, ambiguidades abertas, a **próxima posição** a pedir e o 3D com todas as posições. |
 | `{acao:"calibrar", parede_m:3.2}` | Grava o fundo, faz 5 disparos iguais e 1 a meia amplitude. Mede atraso, faixas, folga e ganho automático. Com `parede_m`, compara com a trena. |
 | `{acao:"parar"}`, `{acao:"refazer"}`, `{acao:"avaliar", gabarito:{…}}` | Parar interrompe a varredura (o volume volta). Refazer recalcula os estados a partir dos arquivos e confere. Avaliar compara com a trena, sempre depois da previsão gravada. |
 
@@ -39,6 +41,18 @@ Para a melhor medição:
 - celular deitado, tela para cima, longe da borda da mesa;
 - ninguém mexendo na mesa durante a medição;
 - sala o mais quieta possível.
+
+**Roteiro curto de coleta** (no Termux, `bash ~/controle-ir/capacidades/sala/coleta.sh`, ou pelo conector):
+
+1. `testar`, sem som.
+2. `calibrar`, com a trena do centro do celular até a parede à frente do topo (`parede_m`).
+3. `varredura` na P1. Avise quem estiver na sala.
+4. `sessao`: ela diz o que ficou ambíguo e onde pôr o celular. Marque o lugar com fita, ponha o celular lá e faça a
+   `varredura` com a pose real (x, y, giro).
+5. Repita até não sobrar ambiguidade.
+6. Só no fim, `avaliar` com a trena: a previsão já está gravada.
+
+O modo original continua igual: `{acao:"medir"}`, uma medição só.
 
 ## Como funciona
 
@@ -85,10 +99,15 @@ Para a melhor medição:
    - o giro da sala é a média circular de 4α;
    - cada parede é o eco horizontal mais perto em cada uma das quatro direções.
 
-## Varredura de 5 disparos (em construção)
+## Varredura de 5 disparos
 
-O pedido completo está em [sala-pedido-varredura.md](sala-pedido-varredura.md). O que falta está em
-[HANDOFF-sala.md](HANDOFF-sala.md).
+O pedido completo está em [sala-pedido-varredura.md](sala-pedido-varredura.md). São três módulos:
+
+- `varredura.py`: aquisição, estados, comparação e sessão;
+- `disparos.py`: fusão, faixas, mudanças e resolução (só numpy);
+- `poses.py`: várias posições (Python puro).
+
+### Aquisição
 
 - **Um só processo toca e grava.** `principal.py --trabalho` roda destacado, com a trava `sonar.trava`, que também
   barra o `medir`. Antes de mexer no volume e antes de cada disparo, ele confere `~/.controle-ir/PARAR` e o pedido
@@ -103,29 +122,179 @@ O pedido completo está em [sala-pedido-varredura.md](sala-pedido-varredura.md).
 - **Validade de cada disparo.** Erro do gravador, amostras perdidas, saturação, mudança de fonte/canais/taxa, atraso
   fora de 0,45–0,95 s ou a mais de 20 ms da mediana dos anteriores, som direto com menos de 15 dB de SNR. Disparo
   inválido fica registrado e é refeito com **id novo**, até 2 a mais.
-- **Previsões.** Depois de cada disparo válido saem duas:
-  - a **individual**, só com aquele disparo;
-  - a **acumulada**, com os disparos 1…k fundidos (`disparos.fundir`, ainda por escrever).
+- **Início do sinal na gravação.** Sai do bloco de varredura mais nítido (pico do pente ÷ mediana). Assim, um
+  aparelho que não toca ultrassom não perde as outras bandas (regressão S13).
+- **Controle.** `disparos` vai até 15. O mesmo total de disparos de três posições, feito numa posição só, mostra
+  quanto vem de mudar de lugar e quanto vem só de repetir.
 
-  Cada uma traz teto, paredes, medidas, objetos, `encaixe`, candidatos de sala-caixa (`explica`, `cobertura`,
-  `concordancia`) e o veredito: "explica", "ambíguo" ou "nenhum modelo explica bem". Os limiares foram calibrados em
-  cenas sintéticas e **não são probabilidade**.
+### Previsões
+
+Depois de cada disparo válido saem duas:
+
+- a **individual**, só com aquele disparo;
+- a **acumulada**, com os ecos dos disparos 1…k associados e fundidos pela mediana (`disparos.fundir`).
+
+Cada uma traz teto, paredes, medidas, objetos, `encaixe`, candidatos de sala-caixa (`explica`, `cobertura`,
+`concordancia`) e o veredito: "explica", "ambíguo" ou "nenhum modelo explica bem". Os limiares foram calibrados em
+cenas sintéticas e **não são probabilidade**.
+
+As paredes saem **pela direção**, não pelo rótulo A–D (regressão S12):
+
+- **frente** é para onde o topo do celular aponta, e **trás** o oposto;
+- os **lados** vão em ordem de distância (lado 1 é o mais perto). Numa posição só, esquerda e direita se espelham.
+
+O rótulo A é a hipótese mais forte e pode trocar de um disparo para outro; a direção não troca.
+
 - **Reprodutível.** `acao=refazer` recalcula os estados 1…k só com os arquivos guardados e confere com o que foi
   gravado na hora.
 - **Gabarito só depois.** `acao=avaliar` recebe a trena depois das previsões gravadas e diz, por grandeza, se o
-  último disparo corrigiu, reforçou o mesmo erro ou não acrescentou informação.
-- **Comparação.** A (1º disparo, o algoritmo atual), B (média simples), C (mediana com associação entre disparos) e
-  C ponderada.
+  último disparo corrigiu, reforçou o mesmo erro ou não acrescentou informação. Também mostra onde os disparos
+  concordaram e mesmo assim erraram.
+- **Comparação** (`final.json` e `tabela.md`):
+
+  | | O quê |
+  |---|---|
+  | A | o 1º disparo sozinho (o algoritmo atual) |
+  | B | a média simples das previsões de cada disparo, sem associar os ecos |
+  | C | os ecos associados entre os disparos e fundidos pela mediana |
+  | D | várias posições (`acao=sessao`, abaixo) |
+
+  Sobre a mesma associação saem também três estimadores: a mediana, a média e a média ponderada pela qualidade do
+  eco.
+
+### Associação e fusão dos ecos (`disparos.fundir`)
+
+1. **Trilhas.** O 1º disparo abre uma trilha por eco. Nos seguintes, cada retorno entra na trilha mais perto, **só
+   pela distância e pela incerteza**: a porta é 3σ da trilha, entre 1,5 e 3 cm.
+   - Amplitude parecida nunca associa.
+   - A direção (kappa) só veta: quando os dois têm direção confiável e diferem mais de 0,35.
+   - Cada trilha aceita um retorno por disparo. Dois picos a 3 cm no mesmo disparo viram duas trilhas.
+2. **Estatística robusta.** Cada trilha tem n, média, mediana, média ponderada (pelo nível e pela confiança da
+   direção), MAD e os atípicos.
+   - Atípico é |x − mediana| > 3,5 × 1,4826 × MAD, e nunca menos que 6 mm.
+   - O atípico diz se é "tardio" ou "adiantado". Quando fica em ≈ k vezes a mediana, diz que pode ser o eco de
+     ordem k (ida e volta k vezes).
+3. **O que entra.** Entram as trilhas vistas na maioria dos disparos (apoio ≥ ⌈n/2⌉).
+   - As outras ficam em `trilhas`, com `nos_ecos:false` e o motivo, para inspeção.
+   - Cada eco fundido traz `apoio`, `n`, `mad_m`, as três estimativas, `atipicos` e `repetivel` (visto em todos).
+4. **Retorno tardio.** Às vezes uma trilha falta num disparo, e esse disparo tem um retorno solto em ≈ k vezes a
+   distância dela.
+   - O retorno é marcado: "pode ser o eco de ordem k dela, não um refletor novo".
+   - A trilha mostra como ficaria a estatística se fosse o mesmo retorno.
+5. **Determinística.** `fundir(d[:4])` dá sempre o estado 4, com ou sem o 5º disparo depois.
+
+O gabarito do dono, com c = 343 m/s e chegadas de 11,60, 11,64, 11,68, 11,72 e 23,20 ms:
+
+| Estimador | Resultado |
+|---|---|
+| mediana | 11,68 ms → **2,003 m** |
+| MAD | 0,04 ms |
+| média simples | 13,968 ms → 2,396 m (puxada pelo retorno tardio) |
+| o retorno de 23,20 ms | atípico, "tardio: ≈ 2× a mediana (pode ser o eco de ordem 2)", inspecionável |
+
+Um 2º pico tardio que aparece nos 5 disparos não é descartado: vira a sua própria trilha (5 de 5), a 2ª hipótese de
+reflexão.
+
+### Resposta por faixa de frequência (`disparos.analisar_faixas`)
+
+Cada disparo é analisado também por subfaixa:
+
+- no bloco au: 2–5, 5–9, 9–14 e 14–20,5 kHz, mais a banda inteira;
+- no bloco us: 16–20,5 kHz.
+
+Para cada alto-falante, microfone e janela de distância (0,45–1, 1–2, 2–3, 3–4,5, 4,5–6 e 6–8,5 m), a análise dá:
+
+- a chegada;
+- a energia relativa ao som direto;
+- o ruído e o SNR;
+- a qualidade.
+
+A seção `sistema` traz o ganho do som direto e o ruído por faixa.
+
+Faixa com o som direto a menos de 10 dB do ruído sai como **"faixa insuficiente"**: o aparelho não toca ou não ouve
+ali, e um eco ausente nela não quer dizer nada.
+
+A resposta compacta (caixas de 1 cm, float16, ~200 kB) fica em `disparo-<id>.npz`, para reanálise.
+
+### O que mudou entre os disparos (`disparos.mudancas`)
+
+A parte estável é a mediana dos disparos, caixa a caixa (1 cm), em cada faixa útil. O resíduo de cada disparo é
+medido contra um modelo de ruído: o fundo daquele disparo mais 0,7 dB de variação normal. Depois é somado nos quatro
+canais e suavizado em 3 cm.
+
+| Nível | Quando |
+|---|---|
+| nada detectável | Nenhuma mudança acima do limiar. **Não quer dizer sala vazia**: quem fica parado entra na parte estável, e a respiração (milímetros) não aparece entre disparos. |
+| algo mudou | Mudança num disparo só, ou que mudou e ficou no mesmo lugar (porta, móvel, alguém que parou). Diz entre quais disparos mudou. |
+| movimento perto de X m | Mudança que varia de um disparo para o outro, ou que muda de lugar (quem anda). Pessoa, ventilador ou cortina: o sonar não diz o quê. |
+| o celular se mexeu | Os ecos mudaram em 4 lugares ou mais ao mesmo tempo, espalhados por 1 m ou mais. |
+| interferência de banda larga | O fundo de um disparo subiu 6 dB ou mais na maioria das faixas (porta, água, conversa). Esse disparo fica fora da comparação. |
+
+Na sala simulada (8 cenários × 5 sementes), os 40 casos saíram certos. Não houve falso alarme nem com a sala parada
+nem com a pessoa parada.
+
+| Cenário | Conclusão |
+|---|---|
+| sala parada | nada detectável |
+| pessoa parada a 1,5 m | nada detectável |
+| pessoa andando de 1,2 a 2,2 m | movimento perto de 1,3 m |
+| celular escorregou 2 cm no 4º disparo | o celular se mexeu (disparos 4 e 5) |
+| porta que abre a 1,7 m no 3º disparo | algo mudou, entre o disparo 2 e o 3, e ficou |
+| ventilador a 1,1 m | movimento perto de 1,1 m |
+| água correndo noutro cômodo (ruído contínuo) | nada detectável, com a sensibilidade pior |
+| barulho só no 3º disparo | interferência de banda larga no disparo 3 |
+
+Testes de movimento com gente de verdade só com participantes cientes.
+
+### Resolução (`disparos.resolucao`)
+
+Qual é a menor separação, em distância ao celular, entre dois refletores iguais que cada banda distingue? Saem
+quatro números por banda:
+
+- o limite c/2B;
+- a separação teórica (critério de Sparrow);
+- um ensaio de bancada simulado: dois ecos com fases sorteadas e ruído (SNR 40 dB), a mesma deconvolução e o
+  detector de picos. Só conta quando saem **dois picos distintos**, um perto de cada eco;
+- o mesmo ensaio com o detector da varredura, que soma os 4 canais e suaviza pela largura dos 14 cm entre os
+  microfones.
+
+| Banda | c/2B | Teórica | Ensaio, detector fino | Ensaio, detector da varredura |
+|---|---|---|---|---|
+| au 2–20,5 kHz | 0,9 cm | 1,25 cm | **2 cm** | 10 cm |
+| au 14–20,5 kHz | 2,6 cm | 4,25 cm | 5 cm | 12 cm |
+| au 9–14 kHz | 3,4 cm | 5 cm | 8 cm | 12 cm |
+| au 5–9 kHz | 4,3 cm | 7 cm | 10 cm | 12 cm |
+| us 16–20,5 kHz | 3,8 cm | 9 cm | 15 cm | 15 cm |
+| au 2–5 kHz | 5,7 cm | 9,75 cm | 15 cm | 15 cm |
+
+Para a pia, a separação é **em distância ao celular**: duas peças à mesma distância não se separam em banda
+nenhuma.
+
+- Ponha o celular de frente para a torneira, a 40–60 cm, de modo que cuba, bancada e torneira fiquem a distâncias
+  diferentes.
+- Leia a resposta por canal no `.npz` (detector fino, 2 cm na banda inteira).
+- O detector da varredura separa só a partir de ~10 cm.
+
+### Várias posições (sessão)
+
+<!-- POSES: preencher com o poses.py final -->
+
+### Registros e coleta
+
 - **Registros.** Ficam em `~/.controle-ir/medicoes/sala/varreduras/<sessão>/<pose>/`:
   - `pedido.json`, `ruido.json`, `estado.json`, `final.json`;
-  - `disparo-<id>.json` (+ `.npz` quando houver o `disparos.py`);
+  - `disparo-<id>.json` e `disparo-<id>.npz` (a resposta por faixa);
   - `estados.json` e `tabela.md`;
-  - `modelo3d.html`/`.obj`/`.json`;
+  - `modelo3d.html`/`.obj`/`.json` da posição;
   - `avaliacao.json`.
+
+  Na pasta da sessão ficam `sessao.json` e o 3D com todas as posições.
 - **Coleta guiada no Termux.** `bash ~/controle-ir/capacidades/sala/coleta.sh [sessão]` faz testar → calibrar →
-  varredura por posição → avaliar.
+  varredura por posição → avaliar. Depois de cada posição, mostra as ambiguidades abertas e sugere a próxima
+  posição.
 
 **Calibração** (`acao=calibrar`) registra:
+
 - a fonte de áudio e os microfones;
 - os efeitos do Android na sessão do gravador: ganho automático, cancelamento de eco e supressão de ruído,
   disponíveis e ligados;
@@ -138,7 +307,9 @@ O pedido completo está em [sala-pedido-varredura.md](sala-pedido-varredura.md).
 
 Tudo vai para `~/.controle-ir/medicoes/sala/calibracao.json`.
 
-Até aqui, tudo foi testado **só em simulação** (`testes/test_sala_varredura.py`). Nada disso rodou no celular ainda.
+Até aqui, tudo foi testado **só em simulação** (`testes/test_sala_varredura.py`, `test_sala_disparos.py` e
+`test_sala_poses.py`). Uma simulação aprovada valida o algoritmo naquele cenário; a capacidade do telefone requer
+medição física.
 
 ## Junto com as outras capacidades
 
@@ -186,6 +357,13 @@ isso só o teto e a parede lateral entraram como medidos.
   porém, também pega quem fala e gesticula.
 - O microfone do POCO tem 14 cm de base: a direção vale como "frente/trás/lado" (±0,1–0,3 em kappa), não como
   ângulo fino.
+- **Quina ou parede?** Com o teto a 2,06 m, uma parede a 2,71 m tem a quina teto-parede em
+  √(2,71² + 2,06²) = 3,40 m. Um eco a 3,40 m pode ser essa quina ou uma parede a 3,40 m.
+  - Na sala simulada, os 5 disparos concordaram em "lado a 2,71 m" e erraram: a parede estava a 3,40 m.
+  - Repetir não corrige um erro de modelo. Uma 2ª posição sim, porque a quina e a parede mudam de distância de
+    jeitos diferentes.
+- **Repetir não é medir de novo.** 5 disparos no mesmo lugar tiram o ruído e os retornos soltos, mas não o
+  espelho esquerda/direita nem a confusão quina/parede. Para isso servem as várias posições.
 
 ## Como subir a precisão
 
@@ -222,10 +400,15 @@ isso só o teto e a parede lateral entraram como medidos.
 
 ## Regressões
 
-As regressões S9, S10 e S11 estão em [regressoes.md](regressoes.md):
+As regressões S9 a S13 estão em [regressoes.md](regressoes.md):
 
 - **S9**: a busca da latência ia só até 0,6 s;
 - **S10**: o ajuste usava o mesmo eco para duas paredes;
-- **S11**: a medição guardada perdia a fusão das duas medições, e o 3D saía espelhado.
+- **S11**: a medição guardada perdia a fusão das duas medições, e o 3D saía espelhado;
+- **S12**: a tabela da varredura comparava paredes pelo rótulo A–D, que troca de um disparo para outro, em vez
+  da direção;
+- **S13**: o início do sinal saía só do bloco de ultrassom; num aparelho que não toca ultrassom, as outras bandas
+  se perdiam.
 
-Os testes ficam em `testes/test_sala.py` e `testes/test_sala_varredura.py`.
+Os testes ficam em `testes/test_sala.py`, `testes/test_sala_varredura.py`, `testes/test_sala_disparos.py` e
+`testes/test_sala_poses.py`.

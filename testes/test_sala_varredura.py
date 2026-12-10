@@ -11,6 +11,7 @@ Rodar na raiz: python3 -m unittest testes.test_sala_varredura
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -31,10 +32,6 @@ import sala_simulada as SIM  # noqa: E402
 PAREDES = (2.9, 3.4, 3.2, 2.6)  # esquerda, direita, frente, trás a partir do celular (como no test_sala)
 H = 2.06
 OBJETOS = [((0.0, -0.5, 0.3), 0.15)]
-# a fusão entre disparos (disparos.fundir) ainda não foi escrita: sem ela não há estados acumulados. Estes testes
-# passam a rodar sozinhos quando o arquivo existir (ver docs/HANDOFF-sala.md).
-SEM_FUSAO = not (CAPS / "sala" / "disparos.py").exists()
-PRECISA_FUSAO = unittest.skipIf(SEM_FUSAO, "aguarda controle-ir/capacidades/sala/disparos.py (fusão dos disparos)")
 
 
 def _carregar(pasta):
@@ -87,6 +84,18 @@ class Sala:
                 "saturadas": [3, 0] if self.n in self.saturar else [0, 0], "t_rec_ms": agora, "t_play_ms": agora + 500,
                 "efeitos": {"agc": {"disponivel": True, "ativo": False}, "aec": {"disponivel": True, "ativo": False},
                             "ns": {"disponivel": True, "ativo": False}}}
+
+
+class SalaPose(Sala):
+    """A mesma sala, com o celular noutra pose do referencial da P1: (x, y) em metros e giro anti-horário."""
+
+    def __init__(self, E, x=0.0, y=0.0, giro=0.0, **kw):
+        super().__init__(E, yaw=giro, **kw)
+        altos = SIM._girar(SIM.ALTOS, giro) + np.array([x, y, 0.0])
+        mics = SIM._girar(SIM.MICS, giro) + np.array([x, y, 0.0])
+        objs = [(np.array(p, float), r) for p, r in OBJETOS]
+        self.irs = [[SIM.resposta(altos[s], mics[m], PAREDES, H, objetos=objs, semente=10 * s + m,
+                                  ganho_cima=(1.0, 0.6)[s]) for m in range(2)] for s in range(2)]
 
 
 class Base(unittest.TestCase):
@@ -264,7 +273,6 @@ class TestTrabalhador(Base):
 class TestVarredura(Base):
     """Cinco disparos na sala simulada: registros, estados, refazer, inválidos, avaliação e 3D."""
 
-    @PRECISA_FUSAO
     def test_cinco_individuais_e_cinco_acumuladas(self):
         sala = Sala(self.P.E)
         pedido, pasta = self.varrer(sala)
@@ -299,7 +307,6 @@ class TestVarredura(Base):
         r5 = self.V.refazer(self.P, {"sessao": "s1"})
         self.assertTrue(r5["reproduz"], r5)
 
-    @PRECISA_FUSAO
     def test_disparo_invalido_ganha_id_novo(self):
         sala = Sala(self.P.E, saturar={3}, atrasos={5: 0.74})  # 2º disparo satura; 4º perde a sincronia
         _, pasta = self.varrer(sala)
@@ -311,7 +318,6 @@ class TestVarredura(Base):
         self.assertIn("sincronia", " ".join(ruins["P1-d4"]))
         self.assertEqual(len(est["acumulados"]), 5)
 
-    @PRECISA_FUSAO
     def test_avaliar_so_depois_e_diz_o_que_o_ultimo_fez(self):
         _, pasta = self.varrer(Sala(self.P.E))
         self.assertFalse(os.path.exists(os.path.join(pasta, "avaliacao.json")))
@@ -348,11 +354,11 @@ class TestEfeitoDoUltimo(unittest.TestCase):
                self._out(2.06, 3.20)]
         r = self.V.efeito_ultimo(ind, acu)
         self.assertEqual(r["teto_m"], "não acrescentou informação")
-        self.assertEqual(r["A"], "não acrescentou informação")
+        self.assertEqual(r["frente"], "não acrescentou informação")  # sem kappa: A à frente (convenção antiga)
         acu[-1] = self._out(2.06, 3.10)
-        self.assertIn("afastou do 1º", self.V.efeito_ultimo(ind, acu)["A"])
+        self.assertIn("afastou do 1º", self.V.efeito_ultimo(ind, acu)["frente"])
         acu[-1] = self._out(2.06, 3.29)
-        self.assertIn("aproximou do 1º", self.V.efeito_ultimo(ind, acu)["A"])
+        self.assertIn("aproximou do 1º", self.V.efeito_ultimo(ind, acu)["frente"])
 
     def test_com_gabarito(self):
         V = self.V
@@ -369,6 +375,30 @@ class TestEfeitoDoUltimo(unittest.TestCase):
                                                              "direita": 3.4}}
         e = self.V._erros(linha, gab)
         self.assertEqual(e, {"teto": 0.04, "frente": 0.05, "fundo": -0.05, "esquerda": 0.1, "direita": 0.1})
+
+    @staticmethod
+    def _sala(a, b, c, d, ka):
+        """Previsão com as quatro paredes; a âncora A tem kappa `ka` (as outras seguem a caixa: −ka, ±sen)."""
+        s = round((1 - ka * ka) ** 0.5, 2)
+        return {"teto": {"r": 2.06}, "paredes": [
+            {"vaga": "A", "distancia_m": a, "kappa": ka, "confianca": "alta"},
+            {"vaga": "B", "distancia_m": b, "kappa": -ka, "confianca": "alta"},
+            {"vaga": "C", "distancia_m": c, "kappa": s, "confianca": "media"},
+            {"vaga": "D", "distancia_m": d, "kappa": -s, "confianca": "media"}]}
+
+    def test_ancora_atras_nao_vira_frente(self):
+        """S12: a vaga A é a hipótese mais forte (a âncora), não a parede da frente. Com kappa negativo ela está
+        atrás: a avaliação e o efeito do último disparo usam a direção, nunca o rótulo (que troca entre disparos)."""
+        gab = {"teto_acima_do_celular_m": 2.06, "paredes": {"frente": 3.2, "fundo": 2.6, "esquerda": 2.9,
+                                                             "direita": 3.4}}
+        atras = self._sala(2.60, 3.20, 2.90, 3.40, -0.95)   # âncora = parede de trás
+        frente = self._sala(3.20, 2.60, 2.90, 3.40, 0.95)   # a mesma sala, âncora = parede da frente
+        self.assertEqual(self.V._erros(self.V.resumo(atras), gab),
+                         {"teto": 0.0, "frente": 0.0, "fundo": 0.0, "esquerda": 0.0, "direita": 0.0})
+        r = self.V.efeito_ultimo([frente, frente], [frente, atras])
+        self.assertTrue(r, r)
+        for ch, v in r.items():
+            self.assertEqual(v, "não acrescentou informação", (ch, v))
 
     def test_concordaram_e_erraram(self):
         V = self.V
@@ -427,6 +457,68 @@ class TestModelo3D(Base):
         self.assertNotIn("__CENA__", html)
         self.assertAlmostEqual(r["pe_direito_m"], 2.064 + 0.75, delta=0.01)
         self.assertIn("erro", P.acao_modelo3d({}))  # nenhuma medição guardada ainda
+
+
+
+class TestSessao(Base):
+    """Várias posições na mesma sessão (poses.py): a P1 já diz o que ficou ambíguo e onde pôr o celular; a 2ª
+    posição, no lugar pedido, entra no mesmo referencial, e o 3D desenha as duas."""
+
+    def _pose_seguinte(self, pasta):
+        sess = self.V.ler_json(os.path.join(os.path.dirname(pasta), "sessao.json"))
+        self.assertIsNotNone(sess)
+        self.assertNotIn("erro", sess, sess)
+        return sess, (sess["resultado"] or {}).get("proxima_posicao")
+
+    def test_uma_posicao_diz_o_que_falta_e_onde_por_o_celular(self):
+        _, pasta = self.varrer(SalaPose(self.P.E), pose={"id": "P1"})
+        sess, prox = self._pose_seguinte(pasta)
+        self.assertEqual([p["id"] for p in sess["poses_medidas"]], ["P1"])
+        res = sess["resultado"]
+        self.assertAlmostEqual(res["teto"]["acima_da_mesa_m"], H, delta=0.03)
+        # numa posição só, esquerda e direita se espelham: a ambiguidade fica aberta e a próxima posição a separa
+        self.assertTrue([a for a in res["ambiguidades"] if not a.get("resolvida")])
+        self.assertIsNotNone(prox)
+        for k in ("id", "x", "y", "giro_graus", "instrucao"):
+            self.assertIn(k, prox)
+        self.assertNotEqual((prox["x"], prox["y"], prox["giro_graus"]), (0.0, 0.0, 0.0))
+        # a resposta da varredura e a acao=sessao levam o mesmo resumo
+        rel = self.V.relatorio(self.P, pasta)
+        self.assertEqual(rel["sessao"]["proxima_posicao"], prox)
+        with mock.patch.object(sys, "argv", ["principal.py"]), \
+                mock.patch.object(sys, "stdin", io.StringIO('{"acao": "sessao"}')), \
+                mock.patch.object(sys, "stdout", new_callable=io.StringIO) as saida:
+            self.P.main()
+        r = json.loads(saida.getvalue())
+        self.assertEqual(r.get("proxima_posicao"), prox, r)
+
+    def test_segunda_posicao_no_lugar_pedido_resolve_e_o_3d_tem_as_duas(self):
+        _, pasta1 = self.varrer(SalaPose(self.P.E), pose={"id": "P1"})
+        _, prox = self._pose_seguinte(pasta1)
+        pose2 = {"id": prox["id"], "x": prox["x"], "y": prox["y"], "giro_graus": prox["giro_graus"]}
+        gira = {"giro_graus": 10.0 + prox["giro_graus"], "inclinacao_graus": 1.0, "deitado": True}
+        with mock.patch.object(self.P, "orientacao", return_value=gira):
+            _, pasta2 = self.varrer(SalaPose(self.P.E, prox["x"], prox["y"], prox["giro_graus"]), pose=pose2)
+        sess, _ = self._pose_seguinte(pasta2)
+        self.assertEqual([p["id"] for p in sess["poses_medidas"]], ["P1", prox["id"]])
+        self.assertEqual(sess["total_disparos"], 10)
+        res = sess["resultado"]
+        espelhos = [a for a in res["ambiguidades"] if a.get("tipo") == "espelho"]
+        self.assertTrue(espelhos)
+        self.assertTrue(any(a.get("resolvida") for a in espelhos), espelhos)
+        # paredes medidas, no referencial da P1: cada uma perto de uma parede de verdade e na direção certa
+        verdade = {0.0: PAREDES[2], 180.0: PAREDES[3], 90.0: PAREDES[0], 270.0: PAREDES[1]}
+        medidas = [w for w in res["paredes"] if w.get("categoria") == "medida"]
+        self.assertGreaterEqual(len(medidas), 2, res["paredes"])
+        for w in medidas:
+            alfa = min(verdade, key=lambda a: abs(((w["angulo_graus"] - a + 180) % 360) - 180))
+            self.assertLess(abs(((w["angulo_graus"] - alfa + 180) % 360) - 180), 15, w)
+            self.assertAlmostEqual(w["distancia_m"], verdade[alfa], delta=0.06, msg=w)
+            self.assertTrue(w.get("sustentacao"), w)
+        html = Path(sess["modelo3d"]["caminhos"]["html"]).read_text("utf-8")
+        cena = json.loads(Path(sess["modelo3d"]["caminhos"]["cena"]).read_text("utf-8"))
+        self.assertEqual(len(cena["poses"]), 2)
+        self.assertNotIn("__CENA__", html)
 
 
 if __name__ == "__main__":

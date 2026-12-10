@@ -548,6 +548,8 @@ def main():
             out = V.refazer(_eu(), a)
         elif acao == "avaliar":
             out = V.avaliar(_eu(), a)
+        elif acao == "sessao":
+            out = V.relatorio_sessao(_eu(), a)
         elif acao == "modelo3d":
             out = acao_modelo3d(a)
         elif acao == "testar":
@@ -573,8 +575,8 @@ def main():
             out, _ = interpretar(r, float(a.get("altura_mesa", 0.75)), resumo_bluetooth(), int(a.get("nulo", 24)))
             out["ecos"] = resumo_ecos(r["ecos"])
         else:
-            out = {"erro": "acao deve ser medir, varredura, calibrar, estado, parar, refazer, avaliar, modelo3d, "
-                           "testar, ultima, combinar ou analisar"}
+            out = {"erro": "acao deve ser medir, varredura, calibrar, estado, parar, refazer, avaliar, sessao, "
+                           "modelo3d, testar, ultima, combinar ou analisar"}
     except Exception as e:  # noqa: BLE001 — SemShizuku e afins viram resposta clara
         out = {"erro": str(e)[:400]}
     print(json.dumps(out, ensure_ascii=False))

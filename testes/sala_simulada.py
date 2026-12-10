@@ -146,3 +146,52 @@ def simular(blocos, montar_sinal, paredes=(2.9, 3.4, 3.2, 2.6), h=2.06, yaw=0.0,
     if pessoa is not None:
         extra = pessoa_respirando(x, agenda, blocos, altos, mics, np.array(pessoa, float), c=c)
     return gravar(x, irs, latencia_s, ruido_dbfs, semente=semente, extra=extra), agenda, x
+
+
+# --------------------------------------------------------------------------- vários disparos numa cena que muda
+CENARIOS = ("sala_parada", "voluntario_parado", "voluntario_andando", "celular_mexeu", "porta_aberta", "ventilador",
+            "agua_correndo", "barulho")
+
+
+def cena_disparos(x, cenario="sala_parada", n=5, paredes=(2.9, 3.4, 3.2, 2.6), h=2.06, latencia_s=0.69, c=343.2,
+                  semente=0, ruido_dbfs=-75.0):
+    """Gravações de `n` disparos seguidos do mesmo sinal `x` numa cena que pode mudar entre eles (só os testes):
+    - sala_parada: nada muda (só o ruído e uma latência que varia 1 ms);
+    - voluntario_parado: uma pessoa parada a 1,5 m em todos os disparos (entra na parte estável);
+    - voluntario_andando: a pessoa anda ~25 cm entre um disparo e o outro (de 1,2 m a 2,2 m do celular);
+    - celular_mexeu: do 4º disparo em diante o celular escorregou 2 cm (na diagonal, na mesa);
+    - porta_aberta: um refletor forte (a folha da porta) aparece a 1,7 m do 3º disparo em diante e fica;
+    - ventilador: um refletor a 1,1 m que fica forte e fraco, alternando (a pá passa ou não na frente);
+    - agua_correndo: ruído de banda larga alto e contínuo em todos os disparos (torneira aberta noutro cômodo);
+    - barulho: ruído de banda larga forte só no 3º disparo (uma porta batendo, alguém falando).
+    Devolve (gravações, tempos em s). Pessoa e porta são refletores pontuais (nível de um corpo, não de parede)."""
+    if cenario not in CENARIOS:
+        raise ValueError(f"cenário deve ser um de {CENARIOS}")
+    rng = np.random.default_rng(semente)
+    pessoa = np.array([0.9, 1.2, 0.5])  # a ~1,5 m, na altura do peito acima da mesa
+    gravs, tempos = [], []
+    for k in range(n):
+        desloc = np.zeros(3)
+        objs, ruido = [], ruido_dbfs
+        if cenario == "voluntario_parado":
+            objs.append((pessoa, 0.35))
+        elif cenario == "voluntario_andando":
+            d = 1.2 + 0.25 * k
+            objs.append((np.array([0.6 * d, 0.8 * d, 0.5]), 0.35))
+        elif cenario == "celular_mexeu" and k >= 3:
+            desloc = np.array([0.014, 0.014, 0.0])
+        elif cenario == "porta_aberta" and k >= 2:
+            objs.append((np.array([-1.0, 1.25, 0.6]), 1.0))
+        elif cenario == "ventilador":
+            objs.append((np.array([0.8, -0.7, 0.3]), (0.6, 0.1)[k % 2]))  # pá na frente / entre as pás
+        if cenario == "agua_correndo":
+            ruido = -42.0
+        elif cenario == "barulho" and k == 2:
+            ruido = -38.0
+        altos, mics = ALTOS + desloc, MICS + desloc
+        irs = [[resposta(altos[s], mics[m], paredes, h, c=c, objetos=objs, semente=10 * s + m,
+                         ganho_cima=(1.0, 0.6)[s]) for m in range(2)] for s in range(2)]
+        lat = latencia_s + 0.001 * (k % 3)
+        gravs.append(gravar(x, irs, latencia_s=lat, ruido_dbfs=ruido, semente=1000 * semente + 17 + k))
+        tempos.append(round(1.05 * k + 0.02 * float(rng.uniform()), 3))
+    return gravs, tempos

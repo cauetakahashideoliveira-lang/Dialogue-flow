@@ -4,7 +4,8 @@
 # 1. confere tudo sem som (testar);
 # 2. calibra: fundo, 5 disparos iguais e 1 a meia amplitude; com a trena, compara com uma parede à frente do topo;
 # 3. faz uma varredura de 5 disparos em cada posição que você marcar (id, x, y em metros e giro em graus, sempre a
-#    partir da 1ª posição: +y é para onde o topo do celular apontava nela, giro anti-horário visto de cima);
+#    partir da 1ª posição: +y é para onde o topo do celular apontava nela, giro anti-horário visto de cima). Depois
+#    de cada posição, a sessão junta todas (acao=sessao) e sugere a próxima: a que mais separa o que ficou ambíguo;
 # 4. no fim, e só depois das previsões gravadas, pergunta as medidas da trena e compara (avaliar).
 # Parar a qualquer momento: Ctrl+C (o volume volta sozinho) ou crie ~/.controle-ir/PARAR.
 # Avise quem estiver na sala antes: o celular toca varreduras de som (volume até 70 %).
@@ -51,13 +52,15 @@ if [[ ! "$cal" =~ ^[nN] ]]; then
 fi
 
 n=1
+px=0; py=0; pg=0
 while :; do
   echo; echo "== Posição P$n"
   if [ "$n" -eq 1 ]; then x=0; y=0; g=0; echo "A 1ª posição é a origem (x=0, y=0, giro=0)."
   else
-    x="$(numero "x (m, + = à direita do celular NA 1ª POSIÇÃO)" 0)"
-    y="$(numero "y (m, + = para onde o topo apontava na 1ª posição)" 0)"
-    g="$(numero "giro (graus desde a 1ª posição, anti-horário visto de cima)" 0)"
+    echo "Informe onde o celular ficou DE VERDADE (Enter aceita a sugestão):"
+    x="$(numero "x (m, + = à direita do celular NA 1ª POSIÇÃO)" "$px")"
+    y="$(numero "y (m, + = para onde o topo apontava na 1ª posição)" "$py")"
+    g="$(numero "giro (graus desde a 1ª posição, anti-horário visto de cima)" "$pg")"
   fi
   read -r -p "Celular no lugar e parado? Enter para medir" _
   cap "{\"acao\":\"varredura\",\"sessao\":\"$SESSAO\",\"pose\":{\"id\":\"P$n\",\"x\":$x,\"y\":$y,\"giro_graus\":$g,\"fonte\":\"marca manual\"},\"esperar_s\":140}" >/dev/null
@@ -65,9 +68,26 @@ while :; do
   pasta="$(printf '{"acao":"estado","sessao":"%s","pose":{"id":"P%s"}}' "$SESSAO" "$n" | python3 "$AQUI/principal.py" |
     python3 -c 'import json,sys; print(json.load(sys.stdin).get("pasta") or "")')"
   [ -f "$pasta/tabela.md" ] && cat "$pasta/tabela.md"
+  prox="$(printf '{"acao":"sessao","sessao":"%s"}' "$SESSAO" | python3 "$AQUI/principal.py" | python3 -c '
+import json, sys
+o = json.load(sys.stdin)
+for a in o.get("ambiguidades_abertas") or []:
+    print("  ainda ambíguo:", a.get("motivo") or a.get("id"), file=sys.stderr)
+p = o.get("proxima_posicao") or {}
+print(p.get("x", 0), p.get("y", 0), p.get("giro_graus", 0), p.get("instrucao", ""), sep="\t")')"
+  IFS=$'\t' read -r px py pg pinstr <<< "$prox"
+  px="${px:-0}"; py="${py:-0}"; pg="${pg:-0}"
+  if [ -n "${pinstr:-}" ]; then
+    echo "Próxima posição sugerida (P$((n + 1))): $pinstr"
+    echo "  (x=$px m, y=$py m, giro=$pg°, no referencial da P1)"
+  else
+    echo "Nada ambíguo a separar com outra posição."; px=0; py=0; pg=0
+  fi
   read -r -p "Outra posição? (s/N) " mais; [[ "$mais" =~ ^[sS] ]] || break
   n=$((n + 1))
 done
+[ -f "$HOME/.controle-ir/medicoes/sala/varreduras/$SESSAO/modelo3d.html" ] &&
+  echo "Modelo 3D com todas as posições: ~/.controle-ir/medicoes/sala/varreduras/$SESSAO/modelo3d.html"
 
 echo; read -r -p "Agora (e só agora) quer comparar com a trena? (s/N) " av
 if [[ "$av" =~ ^[sS] ]]; then

@@ -167,6 +167,22 @@ class TestRegressoes(unittest.TestCase):
         self.assertNotAlmostEqual(E.achar_deslocamento(hs, onsets, max_atraso_s=0.6) / E.TAXA, 0.69, delta=0.01)
         self.assertAlmostEqual(E.achar_deslocamento(hs, onsets) / E.TAXA, 0.69, delta=0.002)
 
+    def test_aparelho_que_nao_toca_ultrassom_nao_perde_as_outras_bandas(self):
+        """S13 (10/12): o atraso da gravação saía só do 1º bloco (16–20,5 kHz). Num aparelho que não toca acima de
+        ~14 kHz esse bloco é só ruído, o atraso saía errado e TODAS as bandas se perdiam (não só a aguda). O atraso
+        vem do bloco de pente mais nítido; a banda que o aparelho não toca vira "faixa insuficiente"."""
+        x, agenda = E.montar_sinal(BLOCOS)
+        X = np.fft.rfft(x, axis=0)
+        X[np.fft.rfftfreq(len(x), 1.0 / E.TAXA) > 14000.0] = 0
+        surdo = np.fft.irfft(X, len(x), axis=0)  # o alto-falante não toca acima de 14 kHz
+        irs = [[SIM.resposta(SIM.ALTOS[s], SIM.MICS[m], PAREDES, H, semente=10 * s + m, ganho_cima=(1.0, 0.6)[s])
+                for m in range(2)] for s in range(2)]
+        y = SIM.gravar(surdo, irs, latencia_s=0.69)
+        r = E.analisar(y, agenda, blocos=BLOCOS, c=343.2)
+        self.assertAlmostEqual(r["deslocamento_s"], 0.69, delta=0.002)
+        teto = [e for e in r["bandas"]["au"]["ecos"] if abs(e["r"] - H) <= 0.01]
+        self.assertTrue(teto, r["bandas"]["au"]["ecos"][:6])
+
     def test_um_eco_nao_vira_duas_paredes(self):
         """S10 (10/12): o ajuste casava o mesmo eco com duas paredes (as duas laterais na mesma distância) e a sala
         simétrica ganhava pontos em dobro. Cada eco medido vale para um eco previsto só."""

@@ -150,7 +150,7 @@ def picos(v, minimo, prom, janela):
     return out
 
 
-def achar_deslocamento(hs, onsets, taxa=TAXA, max_atraso_s=MAX_ATRASO_S):
+def achar_deslocamento(hs, onsets, taxa=TAXA, max_atraso_s=MAX_ATRASO_S, com_nitidez=False):
     """Onde a agenda começa na gravação: pente das varreduras contra a energia das respostas.
     Procura até `max_atraso_s`: com 0,6 s a latência real do POCO (0,62–0,69 s) ficava de fora (S9)."""
     E = sum(np.abs(h) ** 2 for h in hs)
@@ -160,7 +160,27 @@ def achar_deslocamento(hs, onsets, taxa=TAXA, max_atraso_s=MAX_ATRASO_S):
     n = 1 << int(math.ceil(math.log2(2 * len(E))))
     corr = np.fft.irfft(np.fft.rfft(E, n) * np.conj(np.fft.rfft(pente, n)), n)
     lim = min(len(E) - smax, int(max_atraso_s * taxa) + 1)
-    return int(np.argmax(corr[:max(1, lim)]))
+    trecho = corr[:max(1, lim)]
+    o = int(np.argmax(trecho))
+    if com_nitidez:  # pico do pente sobre o típico: ~1 quando o bloco é só ruído, muito mais com o som direto
+        return o, float(trecho[o] / (np.median(np.abs(trecho)) + 1e-30))
+    return o
+
+
+def deslocamento_blocos(hs_de, agenda, blocos, taxa=TAXA, max_atraso_s=MAX_ATRASO_S):
+    """O atraso da agenda pelo bloco de varredura de pente mais nítido: (amostras, nitidez, índice do bloco).
+
+    `hs_de(ib)` dá as respostas (uma por microfone) do bloco ib. Regressão S13: o atraso saía só do 1º bloco
+    (16–20,5 kHz); num aparelho que não toca acima de ~14 kHz esse bloco é só ruído e todas as bandas se perdiam."""
+    melhor = None
+    for ib, b in enumerate(blocos):
+        onsets = [s for (j, _, s) in agenda if j == ib]
+        if b.get("tipo") != "var" or not onsets:
+            continue
+        o, nitidez = achar_deslocamento(hs_de(ib), onsets, taxa, max_atraso_s, com_nitidez=True)
+        if melhor is None or nitidez > melhor[1]:
+            melhor = (o, nitidez, ib)
+    return melhor
 
 
 def _segmentos(hs, agenda, o, ib, canal, pre, pos):
@@ -365,15 +385,25 @@ def movimento(hs, agenda, o, ib, b, taxa, c, l_mic=L_MIC, delta=0.0):
 def analisar(d, agenda, taxa=TAXA, blocos=BLOCOS_COMPLETO, c=343.2, l_mic=L_MIC, delta=0.0):
     """Gravação [amostras][mics] → ecos (distância, direção, nível), reverberação, movimento e qualidade."""
     nch = d.shape[1]
-    b0 = blocos[0]
-    h0 = [deconv_analitico(d[:, m], modelo(b0, taxa), b0["banda"], b0["janela"], taxa) for m in range(nch)]
-    o = achar_deslocamento(h0, [s for (j, cc, s) in agenda if j == 0], taxa)
-    out = {"deslocamento_s": round(o / taxa, 4), "canais": nch, "c": round(c, 1), "bandas": {}}
+    feitas = {}
+
+    def hs_de(ib):  # cada bloco é deconvoluído uma vez só (o atraso e a análise usam as mesmas respostas)
+        if ib not in feitas:
+            b = blocos[ib]
+            feitas[ib] = [deconv_analitico(d[:, m], modelo(b, taxa), b["banda"], b["janela"], taxa)
+                          for m in range(nch)]
+        return feitas[ib]
+    ref = deslocamento_blocos(hs_de, agenda, blocos, taxa)
+    if ref is None:  # sem bloco de varredura: o pente do 1º bloco, como antes
+        ref = (achar_deslocamento(hs_de(0), [s for (j, cc, s) in agenda if j == 0], taxa), None, 0)
+    o = ref[0]
+    out = {"deslocamento_s": round(o / taxa, 4), "deslocamento_de": blocos[ref[2]]["nome"],
+           "canais": nch, "c": round(c, 1), "bandas": {}}
     pre = int(0.004 * taxa)
     principal = None
     for ib, b in enumerate(blocos):
-        hs = h0 if ib == 0 else [deconv_analitico(d[:, m], modelo(b, taxa), b["banda"], b["janela"], taxa)
-                                 for m in range(nch)]
+        hs = hs_de(ib)
+        feitas.pop(ib, None)  # libera a memória do bloco depois de usado
         if b["tipo"] == "var":
             pos = int(min(0.35, b["periodo"] - b["dur"] - 0.02) * taxa)
             seg = {k: _segmentos(hs, agenda, o, ib, k, pre, pos) for k in (0, 1)}

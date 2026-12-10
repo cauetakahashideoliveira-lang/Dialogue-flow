@@ -53,8 +53,27 @@ instalados no celular:
 - a calibração;
 - a avaliação com gabarito, que só entra depois da previsão gravada.
 
-Falta a fusão entre disparos (`disparos.py`) e as várias posições (`poses.py`). O roteiro para continuar está em
-[HANDOFF-sala.md](HANDOFF-sala.md).
+**Versão 1.0.131 (10/12, madrugada), ainda não instalada no celular.** Completa a varredura. Tudo testado só em
+simulação:
+- **Fusão entre disparos** (`disparos.py`). Os ecos são associados pela distância e pela incerteza, nunca pela
+  amplitude, e o kappa só veta. A fusão usa mediana, MAD e atípicos, e o retorno tardio fica inspecionável. No
+  gabarito do dono, a mediana dá 2,003 m e a média simples 2,396 m. Um 2º pico que se repete nos 5 disparos vira a
+  sua própria trilha.
+- **Faixas.** A resposta é analisada por faixa de frequência, alto-falante, microfone e janela de distância, e
+  guardada em `.npz`. Faixa que o aparelho não alcança sai como "faixa insuficiente".
+- **O que mudou entre disparos.** Os níveis são "nada detectável" (nunca "sala vazia"), "algo mudou", "movimento",
+  "o celular se mexeu" e "interferência". A sala simulada acertou 40 de 40 cenários, sem falso alarme.
+- **Resolução** (ensaio simulado): 2 cm na banda inteira pelo detector fino e 10 cm pelo detector da varredura.
+- **Várias posições** (`poses.py`, `acao=sessao`). As posições ficam no referencial da P1. O espelho
+  esquerda/direita é guardado e resolvido, e cada superfície traz categoria, incerteza e as poses e ecos que a
+  sustentam. A sessão diz a **próxima posição** a pedir ao dono e gera o 3D com todas as posições.
+- **Regressões novas:**
+  - **S12**: as paredes passam a ser comparadas pela direção, não pelo rótulo A–D;
+  - **S13**: o início do sinal sai do bloco mais nítido, para um aparelho sem ultrassom não perder as outras bandas.
+- **Revisão cega A/B/C/D** por um avaliador independente: [sala-avaliacao.md](sala-avaliacao.md).
+
+Próximo passo: instalar a 1.0.131 e medir no celular (testar, calibrar, P1, a posição que a sessão pedir e, no fim,
+a trena). O roteiro está em [HANDOFF-sala.md](HANDOFF-sala.md).
 
 ## 26/11 noite — incidente "sessão nova sem as ferramentas do celular" e correção (Central 2026-11-26.5, celular 1.0.129)
 

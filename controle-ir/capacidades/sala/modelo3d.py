@@ -80,8 +80,10 @@ def paredes_do_celular(med):
     if len([p for p in duas.get("paredes") or [] if p.get("distancia_m")]) >= 3:
         return [{"n": _normal(p["angulo_graus"]), "d": p.get("distancia_m"), "vaga": None,
                  "confianca": p.get("confianca", "baixa") if p.get("distancia_m") else "nao_vista",
-                 "pistas": ["vista nas duas medições, com direção completa"] +
-                           (["a quina com o teto confirma"] if p.get("quina_teto_confirma") else [])}
+                 "pistas": p.get("pistas") or (["vista nas duas medições, com direção completa"] +
+                                               (["a quina com o teto confirma"] if p.get("quina_teto_confirma")
+                                                else [])),
+                 **{k: p[k] for k in ("categoria", "incerteza_m") if k in p}}
                 for p in duas["paredes"]], False
     lista = {p.get("vaga"): p for p in med.get("paredes") or []}
     a = lista.get("A")
@@ -134,8 +136,10 @@ def cena(med, titulo=None):
     paredes, espelho = paredes_do_celular(med)
     if not paredes:
         raise ValueError("a medição não tem paredes")
+    if "espelho_possivel" in med:  # várias posições (poses.py): o espelho só fica se alguma ambiguidade seguir aberta
+        espelho = bool(med["espelho_possivel"])
     duas = med.get("duas_medicoes") or {}
-    giro = 0.0 if espelho else float(duas.get("giro_graus") or 0.0)  # desta medição para a 1ª (a das paredes)
+    giro = 0.0 if espelho or med.get("poses") else float(duas.get("giro_graus") or 0.0)  # desta para a 1ª
     topo = _normal(giro)
     xv, yv, lados = _lados(paredes, topo)
     conhecidas = sorted(p["d"] for p in lados.values() if p.get("d"))
@@ -169,6 +173,14 @@ def cena(med, titulo=None):
            "pessoas": [], "objetos": [], "espelho_possivel": espelho}
     out["poses"] = [{"id": "P1", "pos": out["celular"]["pos"], "angulo_graus": out["celular"]["angulo_graus"],
                      "rotulo": "celular"}]
+    if med.get("poses"):  # várias posições, todas no referencial da P1 (o das paredes)
+        out["poses"] = []
+        for q in med["poses"]:
+            tq = _normal(float(q.get("giro_graus") or 0.0))
+            pos = sala((float(q.get("x") or 0.0), float(q.get("y") or 0.0)), mesa + float(q.get("z") or 0.0))
+            out["poses"].append({"id": q.get("id"), "pos": pos, "rotulo": q.get("id"),
+                                 "angulo_graus": round(math.degrees(math.atan2(-_dot(tq, xv), _dot(tq, yv))), 1)})
+        out["celular"] = {"pos": out["poses"][0]["pos"], "angulo_graus": out["poses"][0]["angulo_graus"]}
     extra = []
     # pessoas: o que se mexe. Quem está a menos de 0,8 m, atrás do celular, é quem o usa.
     mov = [m for m in ((med.get("pessoas") or {}).get("movimento") or []) if m.get("distancia_m")]
@@ -233,7 +245,7 @@ def _planta(c, med, d):
     duas = med.get("duas_medicoes") or {}
     m = med.get("medidas") or {}
     linha = {"rotulo": "Planta", "confianca": pior}
-    if not c["espelho_possivel"] and duas.get("area_m2"):
+    if duas.get("area_m2") and (not c["espelho_possivel"] or duas.get("area_vale_com_espelho")):
         linha.update(valor=f"≈ {num(duas['area_m2'], 0)} m²",
                      texto=f"{num(W, 1)} m de largura × {num(L, 1)} m de comprimento; volume ≈ "
                            f"{num(duas.get('volume_m3') or W * L * H, 0)} m³.")
@@ -293,7 +305,9 @@ def textos(c, med, d, extra=()):
                        "texto": "Tempo para o som cair 60 dB: quanto maior, mais dura e vazia a sala."})
     t["medidas"] = linhas
     notas = []
-    if c["espelho_possivel"]:
+    if med.get("nota_direcao"):
+        notas.append(med["nota_direcao"])
+    elif c["espelho_possivel"]:
         notas.append("Esquerda e direita podem estar trocadas: com uma medição só, os dois microfones em linha dão o "
                      "ângulo em relação ao comprimento do celular, não o lado. Girar o celular 90° no mesmo lugar e "
                      "medir de novo resolve.")

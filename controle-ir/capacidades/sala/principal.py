@@ -527,6 +527,49 @@ def acao_modelo3d(a):
             **m["resumo"], "dica": "abra a página no navegador do celular (funciona sem internet)"}
 
 
+def _versao():
+    """A versão do controle-ir instalada (para o registro da galeria), ou None."""
+    try:
+        with open(os.path.join(AQUI, "..", "..", "controle_ir", "__init__.py"), encoding="utf-8") as f:
+            for linha in f:
+                if linha.startswith("__version__"):
+                    return linha.split("=", 1)[1].strip().strip("\"'")
+    except OSError:
+        pass
+    return None
+
+
+def acao_galeria(a):
+    """galeria: o documento da sala para o artefato "Salas em 3D" (banco do artefato, coleção `salas`), da varredura
+    (sessao/pose) ou da última medição. Quem chama grava com db_write: op=set, path=salas/<id>, data=registro."""
+    ctx = {k: a[k] for k in ("nome", "id", "fonte", "origem") if a.get(k)}
+    ctx["versao"] = _versao()
+    if a.get("sessao") or a.get("pose"):
+        out = V.galeria(_eu(), a, ctx)
+    else:
+        try:
+            with open(ULTIMA) as f:
+                registro = json.load(f)
+        except (OSError, ValueError):
+            return {"erro": "nenhuma medição guardada ainda"}
+        duas = bool(registro.get("duas_medicoes"))
+        ctx.setdefault("origem", registro.get("origem") or (
+            "duas medições no mesmo lugar, com o celular girado" if duas else
+            f"uma medição ({registro.get('modo', 'completo')})"))
+        ctx.update({k: registro.get(k) for k in ("temperatura_c", "c_m_s", "modo") if registro.get(k) is not None})
+        ctx["poses"] = 1
+        ecos = registro.get("ecos") or []
+        teto = G.achar_teto(ecos) if ecos else None
+        if teto and hasattr(G, "candidatos"):
+            ctx["veredito"] = G.veredito(G.candidatos(ecos, teto, k=3))
+        c = M3.cena(registro, titulo=a.get("nome"))
+        out = {"registro": M3.registro_galeria(c, registro, ctx)}
+    if out.get("registro"):
+        out["dica"] = (f"grave no artefato Salas em 3D: db_write op=set path=salas/{out['registro']['id']} "
+                       "data=registro (cada rastreamento vira uma sala nova na galeria)")
+    return out
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--trabalho":  # o processo destacado da varredura/calibração
         V.trabalhar(_eu(), sys.argv[2])
@@ -550,6 +593,8 @@ def main():
             out = V.avaliar(_eu(), a)
         elif acao == "modelo3d":
             out = acao_modelo3d(a)
+        elif acao == "galeria":
+            out = acao_galeria(a)
         elif acao == "testar":
             out = testar()
         elif acao == "ultima":
@@ -574,7 +619,7 @@ def main():
             out["ecos"] = resumo_ecos(r["ecos"])
         else:
             out = {"erro": "acao deve ser medir, varredura, calibrar, estado, parar, refazer, avaliar, modelo3d, "
-                           "testar, ultima, combinar ou analisar"}
+                           "galeria, testar, ultima, combinar ou analisar"}
     except Exception as e:  # noqa: BLE001 — SemShizuku e afins viram resposta clara
         out = {"erro": str(e)[:400]}
     print(json.dumps(out, ensure_ascii=False))

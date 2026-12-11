@@ -1,7 +1,7 @@
 {
  "nome": "sala",
  "titulo": "Sonar da sala: tamanho do cômodo, teto, paredes, modelo 3D e quem se mexe (sem câmera)",
- "descricao": "Sonar da sala com o celular deitado na mesa, sem câmera: teto e pé-direito, paredes (distância, direção, confiança), área e volume, objetos, o que se mexe e modelo 3D (página HTML que gira e OBJ). acao=medir (padrão, o teste original: 1 captura, ~23 s de som). acao=varredura: 5 disparos por posição (pose), previsão de cada disparo e acumulada; roda em processo próprio e responde em até esperar_s (120 s); o resto em acao=estado. calibrar (fundo, atraso, faixas, ganho automático; parede_m = trena), parar, refazer (confere os estados), avaliar (gabarito só depois da previsão), modelo3d, testar (sem som), ultima, combinar, analisar. Volume até 70 %, nunca sobe sozinho. Girar ~90° no mesmo lugar e medir de novo resolve esquerda/direita. Bluetooth: só contagem. Áudio apagado, só números ficam.",
+ "descricao": "Sonar da sala com o celular deitado na mesa, sem câmera: teto e pé-direito, paredes (distância, direção, confiança), área e volume, objetos, o que se mexe e modelo 3D (página HTML que gira e OBJ). acao=medir (padrão, o teste original: 1 captura, ~23 s de som). acao=varredura: 5 disparos por posição (pose), previsão de cada disparo e acumulada; roda em processo próprio e responde em até esperar_s (120 s); o resto em acao=estado. calibrar (fundo, atraso, faixas, ganho automático; parede_m = trena), parar, refazer (confere os estados), avaliar (gabarito só depois da previsão), modelo3d, galeria (documento da sala para o artefato Salas em 3D: descrição completa, cena e confiança; grave com db_write em salas/<id>), testar (sem som), ultima, combinar, analisar. Volume até 70 %, nunca sobe sozinho. Girar ~90° no mesmo lugar e medir de novo resolve esquerda/direita. Bluetooth: só contagem. Áudio apagado, só números ficam.",
  "executar": "principal.py",
  "efeito": "leitura",
  "acessos": [
@@ -18,7 +18,7 @@
   "properties": {
    "acao": {
     "type": "string",
-    "description": "medir (padrão, teste original) | varredura | calibrar | estado | parar | refazer | avaliar | modelo3d | testar | ultima | combinar | analisar"
+    "description": "medir (padrão, teste original) | varredura | calibrar | estado | parar | refazer | avaliar | modelo3d | galeria | testar | ultima | combinar | analisar"
    },
    "modo": {
     "type": "string",
@@ -82,7 +82,7 @@
    },
    "sessao": {
     "type": "string",
-    "description": "varredura/estado/refazer/avaliar: id da sessão (padrão: a mais recente de até 2 h que ainda não tem esta pose, senão uma nova)"
+    "description": "varredura/estado/refazer/avaliar/modelo3d/galeria: id da sessão (padrão: a mais recente de até 2 h que ainda não tem esta pose, senão uma nova)"
    },
    "esperar_s": {
     "type": "number",
@@ -115,6 +115,22 @@
    "modelo3d": {
     "type": "boolean",
     "description": "medir: gerar o modelo 3D junto (padrão true)"
+   },
+   "nome": {
+    "type": "string",
+    "description": "galeria: nome da sala (ex.: 'Quarto 2'); entra no id do documento"
+   },
+   "id": {
+    "type": "string",
+    "description": "galeria: id do documento (padrão: data + nome; o mesmo id substitui)"
+   },
+   "fonte": {
+    "type": "string",
+    "description": "galeria: real (padrão) | simulação"
+   },
+   "origem": {
+    "type": "string",
+    "description": "galeria: de onde vieram os dados, em uma frase (padrão: a medição)"
    }
   },
   "additionalProperties": false

@@ -49,6 +49,11 @@ TETO_PRECISO_DB = 2.0    # direção confiável e |kappa| ≤ 0,05: alto-falante
 TETO_KAPPA_PRECISO = 0.05
 
 
+def _num(v, casas=2):
+    """Número para texto em português: 4.125 → "4,13" (as pistas vão para a resposta e para o memorial, S18)."""
+    return f"{v:.{casas}f}".replace(".", ",")
+
+
 def _escore_teto(ecos, i, forte, r_lim):
     """(escore, índice do duplo ou None, pistas) do eco i como teto."""
     e = ecos[i]
@@ -57,7 +62,7 @@ def _escore_teto(ecos, i, forte, r_lim):
     j = _perto(ecos, 2 * e["r"], 0.05, 0.0, tol_k=0.5, usados={i})
     if j is not None:
         s += TETO_DUPLO_DB
-        pistas.append(f"eco duplo teto-mesa-teto em {ecos[j]['r']:.2f} m (2 × {e['r']:.2f})")
+        pistas.append(f"eco duplo teto-mesa-teto em {_num(ecos[j]['r'])} m (2 × {_num(e['r'])})")
     elif 2 * e["r"] <= r_lim and e["nivel"] >= forte:
         s -= TETO_SEM_DUPLO_DB  # eco forte cujo duplo deveria aparecer e não aparece: parede, não teto
     cima = e.get("cima_db")
@@ -69,7 +74,7 @@ def _escore_teto(ecos, i, forte, r_lim):
         s += 1.0
         if abs(e["kappa"]) <= TETO_KAPPA_PRECISO:
             s += TETO_PRECISO_DB
-            pistas.append(f"direção exatamente para cima (kappa {e['kappa']:+.2f})")
+            pistas.append(f"direção exatamente para cima (kappa {_num(e['kappa'])})")
     return s, j, pistas
 
 
@@ -506,8 +511,11 @@ def veredito(cands, limiar=None, margem_min=None):
                    "uma sala-caixa (ruído, teto errado, ou a sala tem outra forma)")
     elif len(cands) > 1 and margem < margem_min:
         v = "ambíguo"
-        leitura = (f"duas salas-caixa concordam quase o mesmo ({c1:.0%} e {c2:.0%}): meça de outra posição para "
-                   "separar")
+        # a 2ª pode concordar MAIS que a 1ª (a ordem é a do ajuste, pelos pontos): dizer "quase o mesmo (95% e 100%)"
+        # confundia (S19)
+        leitura = ((f"outra sala-caixa concorda até mais que a escolhida ({c2:.0%} contra {c1:.0%})" if c2 > c1 else
+                    f"duas salas-caixa concordam quase o mesmo ({c1:.0%} e {c2:.0%})")
+                   + ": meça de outra posição para separar")
     else:
         v = "explica"
         leitura = f"a melhor sala-caixa {detalhe}; concordância {c1:.0%}, {margem:.0%} acima da 2ª"
@@ -542,8 +550,8 @@ def paredes(sala, ecos):
             if nome in ("parede " + n, "quina teto " + n):
                 e = ecos[i]
                 rot = "eco direto" if nome.startswith("parede") else "quina teto-parede"
-                kk = e["kappa"] if e.get("kappa") is not None else "?"
-                pistas.append(f"{rot} em {e['r']:.2f} m (kappa {kk}{'' if bom else ', direção incerta'})")
+                kk = _num(e["kappa"]) if e.get("kappa") is not None else "?"
+                pistas.append(f"{rot} em {_num(e['r'])} m (kappa {kk}{'' if bom else ', direção incerta'})")
                 bons += bom
             elif len(alvo) == 2 and n in alvo:
                 outros.append(nome + ("" if bom else " (só a distância)"))
@@ -589,7 +597,7 @@ def medidas(sala, lista, altura_mesa=0.75, rt60=None):
 
     ab, cd = eixo("A", "B"), eixo("C", "D")
     out = {"pe_direito_m": round(pe, 2), "teto_acima_do_celular_m": round(h, 3),
-           "eixo_AB_m": ab, "eixo_CD_m": cd, "nota_altura": f"pé-direito = teto acima do celular + mesa de {altura_mesa:.2f} m"}
+           "eixo_AB_m": ab, "eixo_CD_m": cd, "nota_altura": f"pé-direito = teto acima do celular + mesa de {_num(altura_mesa)} m"}
     if ab and cd and ab.get("estimativa") and cd.get("estimativa"):
         out["area_m2"] = {k: round(ab[k] * cd[k], 1) for k in ("minimo", "estimativa", "maximo")}
         out["volume_m3"] = {k: round(ab[k] * cd[k] * pe, 0) for k in ("minimo", "estimativa", "maximo")}

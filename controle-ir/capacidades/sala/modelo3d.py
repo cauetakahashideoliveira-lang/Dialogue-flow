@@ -11,6 +11,7 @@ import html
 import json
 import math
 import os
+import unicodedata
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 VISOR = os.path.join(AQUI, "visor3d.html")
@@ -18,7 +19,7 @@ MESA = (0.65, 0.5)              # tampo típico de carteira: largura × profundi
 SENTADO, EM_PE = 1.25, 1.65     # altura de quem aparece no desenho (o sonar não mede a altura)
 PEITO = 0.35                    # o eco de quem está sentado vem do tronco, ~35 cm acima do tampo
 LADOS = ("frente", "fundo", "esquerda", "direita")
-NOMES = {"frente": "Parede da frente", "fundo": "Fundo", "esquerda": "Parede da esquerda",
+NOMES = {"frente": "Parede da frente", "fundo": "Parede do fundo", "esquerda": "Parede da esquerda",
          "direita": "Parede da direita"}
 CONF = {"alta": "alta", "media": "média", "baixa": "baixa", "nao_vista": "não vista"}
 ORDEM_CONF = ("nao_vista", "baixa", "media", "alta")
@@ -422,6 +423,170 @@ def salvar(c, pasta, nome="modelo3d"):
     with open(caminhos["cena"], "w", encoding="utf-8") as f:
         json.dump({k: v for k, v in c.items() if k != "obj"}, f, ensure_ascii=False)
     return caminhos
+
+
+# Acerto medido nas 100 salas-caixa de teste com áudio simulado (testes/sala_cenas.py, sementes 8000–8099): parede a
+# ±5 cm e com a direção certa; teto a ±3 cm. É o que a descrição diz sobre "quanto confiar". Vale para o simulador:
+# refaça com medições de trena quando houver.
+ACERTO_PAREDE = {"alta": (53, 66), "media": (145, 188), "baixa": (40, 146)}
+ACERTO_TETO = {"alta": (50, 53), "media": (22, 25), "baixa": (10, 22)}
+CONF_TXT = {"alta": "confiança alta", "media": "confiança média", "baixa": "confiança baixa",
+            "nao_vista": "não vista"}
+
+
+def _pct(par):
+    return f"{round(100 * par[0] / par[1])}%"
+
+
+def _onde_celular(c, d):
+    """Onde o celular está na planta, em palavras."""
+    W, L = c["sala"]["largura"], c["sala"]["comprimento"]
+    x, y = d["esquerda"]["distancia"], d["fundo"]["distancia"]
+    partes = []
+    for frac, perto, longe in ((y / L, "fundo", "frente"), (x / W, "esquerda", "direita")):
+        if abs(frac - 0.5) <= 0.08:
+            partes.append(None)
+        else:
+            partes.append(perto if frac < 0.5 else longe)
+    a, b = partes
+    if a is None and b is None:
+        return "quase no centro da sala"
+    if a is None:
+        return f"no meio do comprimento, mais perto da parede da {b}"
+    nome_a = "do fundo" if a == "fundo" else "da frente"
+    if b is None:
+        return f"no meio da largura, mais perto {nome_a}"
+    return f"mais perto {nome_a} e da parede da {b}"
+
+
+def _mov_txt(p):
+    """Um ponto com movimento em palavras: "você (perto do celular)" ou "pessoa se mexendo a 2,2 m"."""
+    rot = str(p.get("rotulo") or "movimento")
+    if " · " in rot:
+        nome, dist = rot.split(" · ", 1)
+        return f"{nome} a {dist}"
+    return "você (perto do celular)" if rot == "você" else rot
+
+
+def _lista(itens):
+    """["a", "b", "c"] → "a, b e c"."""
+    itens = list(itens)
+    return " e ".join(itens) if len(itens) <= 2 else ", ".join(itens[:-1]) + " e " + itens[-1]
+
+
+def descrever(c, med, ctx=None):
+    """A sala em parágrafos curtos, do mais firme para o menos firme: tamanho, teto, cada parede vista do celular,
+    onde o celular está, o que há dentro, quanto confiar e o que firmaria a medição. Só diz o que a medição sustenta;
+    o incerto vem marcado como incerto. ctx (opcional): origem, disparos, poses, temperatura_c, c_m_s, veredito."""
+    ctx = ctx or {}
+    S, nb = c["sala"], "\u00a0"
+    W, L, H = S["largura"], S["comprimento"], S["altura"]
+    d = {p["lado"]: p for p in c["paredes"]}
+    confs = [p["confianca"] for p in c["paredes"]]
+    todas_altas = all(x == "alta" for x in confs)
+    quando = data_br(c.get("quando"))
+    como = ctx.get("origem") or "medição com o celular"
+    out = [f"{'Sala' if todas_altas else 'Sala de cerca de'} {num(W, 1)}{nb}×{nb}{num(L, 1)}{nb}m "
+           f"(≈{nb}{num(W * L, 0)}{nb}m²) e pé-direito de {num(H, 1)}{nb}m (volume ≈{nb}{num(W * L * H, 0)}{nb}m³). "
+           f"Levantada só com o som do celular deitado numa mesa, sem câmera"
+           + (f", em {quando}" if quando else "") + f": {como}."]
+    t = c["teto"]
+    pistas = (med.get("teto") or {}).get("pistas") or []
+    out.append(f"O teto está {num(t['acima_da_mesa'])}{nb}m acima do tampo, com {CONF_TXT.get(t['confianca'], t['confianca'])}"
+               + (f": {'; '.join(x[:1].lower() + x[1:] for x in pistas[:2])}" if pistas else "") + ". Com a mesa de "
+               f"{num(c['mesa']['altura'])}{nb}m (altura típica, não medida), o pé-direito fica em {num(H, 2)}{nb}m.")
+    linhas = []
+    for lado in LADOS:
+        p = d[lado]
+        nome = NOMES[lado]
+        if p["confianca"] == "nao_vista":
+            linhas.append(f"{nome}: não vista (desenhada a ≈{nb}{num(p['distancia'], 1)}{nb}m, a distância típica "
+                          "das outras)")
+            continue
+        faixa = f", ±{round(p['incerteza_m'] * 100)}{nb}cm" if p.get("incerteza_m") else ""
+        casas = 1 if p["confianca"] == "baixa" else 2
+        rot = "medida" if p["categoria"] == "medida" else "inferida pelo formato da sala"
+        linhas.append(f"{nome} a {num(p['distancia'], casas)}{nb}m do celular ({rot}, {CONF_TXT[p['confianca']]}{faixa})")
+    texto = "Vistas do celular, com a frente para onde aponta o topo dele: " + "; ".join(
+        x[:1].lower() + x[1:] for x in linhas) + "."
+    if c.get("espelho_possivel"):
+        texto += (" Esquerda e direita podem estar trocadas: numa posição só, o eco dá o ângulo com o comprimento do "
+                  "celular, não o lado.")
+    out.append(texto)
+    out.append(f"O celular está {_onde_celular(c, d)}: {num(d['esquerda']['distancia'], 1)}{nb}m da esquerda, "
+               f"{num(d['direita']['distancia'], 1)}{nb}m da direita, {num(d['fundo']['distancia'], 1)}{nb}m do fundo e "
+               f"{num(d['frente']['distancia'], 1)}{nb}m da frente.")
+    dentro = []
+    objs = c.get("objetos") or []
+    no_teto = [o for o in objs if o.get("no_teto")]
+    soltos = [o for o in objs if not o.get("no_teto")]
+    if soltos:
+        dentro.append(f"{len(soltos)} {'eco' if len(soltos) == 1 else 'ecos'} de objeto mais perto que as paredes "
+                      "(móveis, mochilas ou gente parada: o eco não diz o que é)")
+    if no_teto:
+        dentro.append(f"{len(no_teto)} no teto ou perto dele (luminária ou ventilador, provavelmente)")
+    pes = c.get("pessoas") or []
+    if pes:
+        dentro.append(f"{len(pes)} {'ponto' if len(pes) == 1 else 'pontos'} com movimento: "
+                      + _lista(_mov_txt(p) for p in pes[:4]))
+    out.append(("Dentro da sala: " + "; ".join(dentro) + ".") if dentro else
+               "Nenhum eco forte de objeto ou movimento mais perto que as paredes.")
+    v = ctx.get("veredito") or {}
+    conf = []
+    if t["confianca"] in ACERTO_TETO:
+        conf.append(f"o teto de {CONF_TXT[t['confianca']]} acertou {_pct(ACERTO_TETO[t['confianca']])} das vezes")
+    usadas = sorted({x for x in confs if x in ACERTO_PAREDE}, key=ORDEM_CONF.index, reverse=True)
+    conf += [f"paredes de {CONF_TXT[x]}, {_pct(ACERTO_PAREDE[x])}" for x in usadas]
+    texto = ("Quanto confiar: em salas simuladas com áudio (acerto = até 5 cm do valor certo), " + "; ".join(conf)
+             + ".")
+    if v.get("veredito"):
+        leitura = str(v.get("leitura") or "").strip().rstrip(".")
+        texto += f" Veredito desta medição: {v['veredito']}." + (f" {leitura[:1].upper()}{leitura[1:]}." if leitura else "")
+    p_acaso = (med.get("encaixe") or {}).get("p_acaso")
+    if p_acaso is not None and p_acaso > 0.1:
+        texto += (" No teste do acaso a sala inteira não se destacou de ecos sorteados: valem o teto e as paredes de "
+                  "confiança alta ou média.")
+    out.append(texto)
+    passos = []
+    if c.get("espelho_possivel"):
+        passos.append("girar o celular ~90° no mesmo lugar e medir de novo (separa esquerda de direita)")
+    if any(x in ("baixa", "nao_vista") for x in confs) or v.get("veredito") in ("ambíguo", "nenhum modelo explica bem"):
+        passos.append("medir de um segundo ponto, a ~1 m deste (cada parede tem de mudar de distância do jeito certo, o "
+                      "que separa parede de quina e eco de objeto)")
+    passos.append("conferir uma parede com a trena (calibra a distância)")
+    out.append("Para firmar: " + "; ".join(passos) + ".")
+    return out
+
+
+def _slug(texto, minusculas=True):
+    """Trecho de caminho do banco e do #endereço da página: só letras ASCII, dígitos e hífen ("Escritório 2" →
+    "escritorio-2")."""
+    t = unicodedata.normalize("NFKD", str(texto))
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    t = "".join(ch if ch.isascii() and ch.isalnum() else "-" for ch in (t.lower() if minusculas else t))
+    return "-".join(x for x in t.split("-") if x) or "sala"
+
+
+def registro_galeria(c, med, ctx=None):
+    """O documento de uma sala para a galeria "Salas em 3D" (banco do artefato, coleção `salas`): a cena, os textos,
+    a descrição, o OBJ (para copiar) e as condições. ctx: id, nome, origem, fonte ("real" ou "simulação"), disparos, poses,
+    temperatura_c, c_m_s, volume, modo, veredito, versao."""
+    ctx = ctx or {}
+    cena_ = {k: v for k, v in c.items() if k not in ("obj", "textos")}
+    quando = str(c.get("quando") or "")
+    slug = _slug(ctx.get("nome") or c.get("titulo") or "sala")
+    rid = _slug(ctx.get("id") or f"{quando.replace(':', '')[:15]}-{slug[:30]}", minusculas=False)
+    v = ctx.get("veredito") or {}
+    return {"id": rid, "nome": ctx.get("nome") or c.get("titulo") or "Sala", "quando": quando,
+            "fonte": ctx.get("fonte", "real"), "origem": ctx.get("origem") or "medição com o celular",
+            "cena": cena_, "textos": c.get("textos"), "descricao": descrever(c, med, ctx), "obj": c.get("obj"),
+            "qualidade": {"veredito": v.get("veredito"), "leitura": v.get("leitura"),
+                          "concordancia": v.get("concordancia"), "teto": c["teto"]["confianca"],
+                          "paredes": {p["lado"]: p["confianca"] for p in c["paredes"]},
+                          "p_acaso": (med.get("encaixe") or {}).get("p_acaso")},
+            "condicoes": {k: ctx.get(k) for k in ("disparos", "poses", "temperatura_c", "c_m_s", "volume", "modo")
+                          if ctx.get(k) is not None},
+            "versao": ctx.get("versao")}
 
 
 def resumo(c):

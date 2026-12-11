@@ -406,6 +406,11 @@ def _val(linha, chave):
     return None if not linha else linha.get(chave)
 
 
+def _n(v):
+    """Distância para texto em português (2.064 → "2,06")."""
+    return f"{v:.2f}".replace(".", ",")
+
+
 def efeito_ultimo(individuais, acumulados, tol=TOL_M):
     """Sem gabarito: o que a última captura fez com a estimativa acumulada, por grandeza (teto e cada lado).
     'não acrescentou' = mudou menos que tol; senão diz se afastou ou aproximou do que o 1º disparo sozinho dizia."""
@@ -418,15 +423,15 @@ def efeito_ultimo(individuais, acumulados, tol=TOL_M):
         if a is None and b is None:
             out[ch] = "sem estimativa"
         elif a is None:
-            out[ch] = f"apareceu agora ({b} m)"
+            out[ch] = f"apareceu agora ({_n(b)} m)"
         elif b is None:
-            out[ch] = f"sumiu (era {a} m)"
+            out[ch] = f"sumiu (era {_n(a)} m)"
         elif abs(b - a) < tol:
             out[ch] = "não acrescentou informação"
         elif p is not None and abs(b - p) > abs(a - p):
-            out[ch] = f"afastou do 1º disparo ({p} → {b} m): corrige o 1º se ele estava errado"
+            out[ch] = f"afastou do 1º disparo ({_n(p)} → {_n(b)} m): corrige o 1º se ele estava errado"
         else:
-            out[ch] = f"aproximou do 1º disparo ({p} m; {a} → {b} m): reforça o 1º, certo ou errado"
+            out[ch] = f"aproximou do 1º disparo ({_n(p)} m; {_n(a)} → {_n(b)} m): reforça o 1º, certo ou errado"
     return out
 
 
@@ -618,9 +623,8 @@ def finalizar(P, pedido, pasta, estados, validos, depois=None):
     return fim
 
 
-def modelo3d_da_varredura(P, pedido, out, pasta):
-    """A previsão final da posição vira a cena 3D (paredes 'medida' quando o eco direto se repete nos disparos)."""
-    M = modulo(P, "modelo3d")
+def _med_da_varredura(pedido, out):
+    """A previsão final da posição no formato de medição que o modelo3d lê (paredes com o apoio nos disparos)."""
     ecos = out.get("ecos_fundidos") or []
     paredes = copia(out.get("paredes") or [])
     for p in paredes:
@@ -637,9 +641,37 @@ def modelo3d_da_varredura(P, pedido, out, pasta):
            "encaixe": out.get("encaixe"),
            "notas_3d": [f"Varredura de {(out.get('fusao') or {}).get('disparos', 1)} disparos na posição "
                         f"{pedido['pose']['id']} (mediana dos ecos associados)."]}
-    c = M.cena(med, titulo="Sala em 3D (varredura)")
+    return med
+
+
+def modelo3d_da_varredura(P, pedido, out, pasta):
+    """A previsão final da posição vira a cena 3D (paredes 'medida' quando o eco direto se repete nos disparos)."""
+    M = modulo(P, "modelo3d")
+    c = M.cena(_med_da_varredura(pedido, out), titulo="Sala em 3D (varredura)")
     caminhos = M.salvar(c, pasta)
     return {"caminhos": caminhos, "resumo": M.resumo(c)}
+
+
+def galeria(P, a, ctx=None):
+    """O documento da sala para a galeria "Salas em 3D", a partir da previsão final (acumulada) de uma varredura."""
+    pasta = achar_pasta(P, a)
+    pedido = ler_json(os.path.join(pasta or "", "pedido.json")) if pasta else None
+    estados = ler_json(os.path.join(pasta or "", "estados.json"), {}) if pasta else {}
+    finais = (estados or {}).get("acumulados") or (estados or {}).get("individuais") or []
+    if not pedido or not finais:
+        return {"erro": "nenhuma varredura terminada para levar à galeria"}
+    out = finais[-1]
+    med = _med_da_varredura(pedido, out)
+    M = modulo(P, "modelo3d")
+    ctx = dict(ctx or {})
+    n = (out.get("fusao") or {}).get("disparos") or len(finais)
+    ctx.setdefault("origem", f"varredura de {n} disparos na posição {pedido['pose']['id']}, fundidos pela mediana "
+                             "dos ecos associados")
+    ctx.update({k: v for k, v in (("disparos", n), ("poses", 1), ("temperatura_c", pedido.get("temperatura_c")),
+                                  ("c_m_s", pedido.get("c_m_s")), ("volume", pedido.get("volume")),
+                                  ("modo", pedido.get("modo")), ("veredito", out.get("veredito"))) if v is not None})
+    c = M.cena(med, titulo=ctx.get("nome") or "Sala em 3D (varredura)")
+    return {"registro": M.registro_galeria(c, med, ctx), "pasta": pasta}
 
 
 def ler_disparos(pasta):

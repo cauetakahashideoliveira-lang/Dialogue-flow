@@ -244,6 +244,33 @@ class TestRegressoes(unittest.TestCase):
         quina = {"h": h, "paredes": {"A": (math.sqrt(3.40 ** 2 - h ** 2), -1.0), "B": None, "C": None, "D": None}}
         self.assertGreater(G.casar(direto, ecos)[0], G.casar(quina, ecos)[0])
 
+    def test_pistas_em_portugues_com_virgula(self):
+        """S18 (11/12): as pistas do teto e das paredes saíam com ponto decimal ("eco duplo em 4.12 m (2 × 2.06)",
+        "kappa 0.97") e iam assim para a resposta e para o memorial da galeria. Números em texto usam vírgula."""
+        import re
+        ecos = [{"r": 2.06, "kappa": 0.0, "confiavel": True, "nivel": -20.0, "cima_db": 4.0},
+                {"r": 4.12, "kappa": 0.05, "confiavel": False, "nivel": -24.0},
+                {"r": 2.60, "kappa": -0.97, "confiavel": True, "nivel": -18.0},
+                {"r": 3.20, "kappa": 0.98, "confiavel": True, "nivel": -21.0},
+                {"r": 2.90, "kappa": 0.03, "confiavel": True, "nivel": -19.0}]
+        teto = G.achar_teto(ecos)
+        sala = G.ajustar(ecos, teto)
+        textos = list(teto["pistas"]) + [x for p in G.paredes(sala, ecos) for x in p.get("pistas") or []]
+        textos.append(G.medidas(sala, G.paredes(sala, ecos), 0.75, None)["nota_altura"])
+        self.assertTrue(any("4,12 m (2 × 2,06)" in t for t in textos), textos)
+        for t in textos:
+            self.assertIsNone(re.search(r"\d\.\d", t), t)
+
+    def test_veredito_ambiguo_com_a_segunda_acima_da_primeira(self):
+        """S19 (11/12): a ordem das candidatas é a do ajuste (pontos), e a 2ª pode concordar mais que a 1ª. O veredito
+        "ambíguo" dizia "concordam quase o mesmo (95% e 100%)", que não faz sentido para quem lê."""
+        v = G.veredito([{"concordancia": 0.952, "explica": 0.95, "cobertura": 0.954}, {"concordancia": 1.0}])
+        self.assertEqual(v["veredito"], "ambíguo")
+        self.assertIn("até mais que a escolhida (100% contra 95%)", v["leitura"])
+        self.assertNotIn("quase o mesmo", v["leitura"])
+        v = G.veredito([{"concordancia": 0.95}, {"concordancia": 0.93}])
+        self.assertIn("quase o mesmo (95% e 93%)", v["leitura"])
+
 
 class TestGeometria(unittest.TestCase):
     def test_direcao_de_duas_medicoes(self):

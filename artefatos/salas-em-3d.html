@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salas em 3D</title>
+<meta name="claude:search" content="Arquivo de salas levantadas só com o som de um celular deitado na mesa, sem câmera. Cada rastreamento vira uma prancha azul com a maquete 3D da sala, que gira com o dedo, a medida de cada parede com a sua confiança e um memorial descritivo completo. Lembra uma cópia heliográfica de arquitetura. Também chamado de sonar de ambiente, ecolocalização, levantamento acústico ou planta 3D.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE técnico e preciso, como o arquivo de pranchas de um escritório de levantamento
+   IDEA o arquivo de cópias heliográficas: cada rastreamento é uma prancha azul com carimbo, maquete e memorial
+   PICTURE a maquete 3D da sala escolhida, grande, em traço branco sobre o azul, girável com o dedo
+   COLOUR azul cianótipo #0f3e7e fixo na prancha; papel branco (à noite #0b1a33) no memorial; vermelho #ff5b3a só no celular e na simulação
+   TYPE Barlow Condensed 600 em títulos, cotas e carimbo; Barlow 400 e 500 no texto
+   LAYOUT laptop: título e régua de salas no alto, maquete à esquerda, carimbo à direita, memorial abaixo; celular: título, salas, maquete, botões, carimbo */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1a33);--ink:light-dark(#0d1b33,#e9effa);--mut:light-dark(#4b5b76,#a9b8d2);--rule:light-dark(#c8d3e6,#26406b);--blue:#0f3e7e;--deep:#0b3369;--line:#f3f7ff;--lmut:#bccde8;--red:#ff5b3a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(26px,3.6vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.prancha{background:var(--blue);color:var(--line)}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:600;letter-spacing:-.01em}
+h1{font-size:clamp(34px,4.6vw,50px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+h2{font-size:clamp(26px,2.6vw,32px);line-height:1.05;margin:0 0 10px;text-wrap:balance}
+h3{font-size:21px;line-height:1.15;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+.topo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 32px;align-items:end}
+.topo p{color:var(--lmut);margin:0}
+.topo .nota{color:var(--line);margin-top:8px;font-weight:500}
+.conta{display:flex;gap:24px;text-align:right}
+.conta b{display:block;font:600 34px/1 "Barlow Condensed",Barlow,sans-serif}
+.conta span{font-size:14px;color:var(--lmut);white-space:nowrap}
+@media(max-width:700px){.topo{grid-template-columns:minmax(0,1fr)}.conta{text-align:left}}
+.regua{display:flex;align-items:center;gap:10px;margin:22px 0 14px}
+.salas{position:relative;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 10px;flex:1;scrollbar-width:thin}
+.sala{flex:none;scroll-snap-align:start;display:grid;grid-template-columns:64px minmax(0,1fr);grid-template-rows:auto auto auto;column-gap:12px;align-items:center;text-align:left;width:250px;min-height:84px;padding:8px 12px 8px 8px;border:1.5px solid color-mix(in srgb,var(--line) 40%,transparent);background:var(--deep);color:var(--line);font:inherit;cursor:pointer}
+.sala svg{grid-row:1/4;color:var(--line)}
+.sala .sn{font:600 19px/1.1 "Barlow Condensed",Barlow,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sala .sd,.sala .sm{font-size:14px;color:var(--lmut);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sala[aria-pressed=true]{border-color:var(--line);background:var(--line);color:var(--blue)}
+.sala[aria-pressed=true] svg,.sala[aria-pressed=true] .sd,.sala[aria-pressed=true] .sm{color:var(--blue)}
+.tag{color:var(--red);font-weight:600}
+button{font:inherit;font-size:15px;font-weight:500;min-height:44px;min-width:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:0;background:transparent;color:var(--line);cursor:pointer}
+button:hover{background:color-mix(in srgb,var(--line) 14%,transparent)}
+button[aria-pressed=true]{background:var(--line);color:var(--blue)}
+button:focus-visible{outline:3px solid var(--line);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button:disabled:hover{background:transparent}
+.salas .sala:hover{border-color:var(--line)}
+.plano{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+@media(max-width:900px){.plano{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+.fig{position:relative;aspect-ratio:4/3;max-height:74vh;min-height:320px;background:var(--deep);border:1px solid color-mix(in srgb,var(--line) 35%,transparent)}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.fig canvas:active{cursor:grabbing}
+.fig canvas:focus-visible{outline:3px solid var(--line);outline-offset:-3px}
+@media(max-width:600px){.fig{aspect-ratio:1/1}}
+.zoom{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{padding:0;width:44px;font-size:20px;line-height:1;background:var(--deep)}
+#estado{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
+#estado[hidden]{display:none}
+#estado div{max-width:40ch}
+#estado b{display:block;font:600 26px/1.1 "Barlow Condensed",Barlow,sans-serif;margin-bottom:8px}
+#estado span{color:var(--lmut)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:14px 0 0;padding:0;list-style:none;color:var(--lmut)}
+.leg li{display:flex;align-items:center;gap:8px}
+.leg svg{flex:none;color:var(--line)}
+figcaption{font-size:14px;color:var(--lmut);margin-top:10px;max-width:72ch}
+.carimbo{border:1.5px solid var(--line)}
+.carimbo>*{padding:12px 16px;border-bottom:1px solid color-mix(in srgb,var(--line) 35%,transparent)}
+.carimbo>:last-child{border-bottom:0}
+.carimbo h2{margin:0}
+.carimbo .sub{color:var(--lmut);font-size:15px;margin:4px 0 0}
+.achado{font:500 19px/1.3 Barlow,sans-serif}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.nums dt{font-size:14px;color:var(--lmut)}
+.nums dd{margin:0;font:600 30px/1.05 "Barlow Condensed",Barlow,sans-serif;white-space:nowrap}
+.nums dd small{font-size:17px;font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 0;text-align:left;border-bottom:1px solid color-mix(in srgb,currentColor 22%,transparent);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:500;font-size:14px;color:var(--lmut)}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:10px}
+td.k{white-space:nowrap;padding-left:12px}
+.pips{display:inline-flex;gap:3px;align-items:center;vertical-align:-1px}
+.pips i{display:inline-block;width:9px;height:9px;border:1.5px solid currentColor}
+.pips i.f{background:currentColor}
+.k small{font-size:13px;margin-left:6px}
+.verd{font-size:15px;color:var(--lmut)}
+.verd b{color:var(--line);font-weight:600}
+.memo{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:start}
+@media(max-width:860px){.memo{grid-template-columns:minmax(0,1fr)}}
+.memo h2{border-bottom:2px solid var(--ink);padding-bottom:8px}
+#desc p:first-child{font-size:19px;line-height:1.45}
+.med{list-style:none;margin:0;padding:0}
+.med li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.med .r{font-weight:600}
+.med .v{font:600 22px/1.1 "Barlow Condensed",Barlow,sans-serif;white-space:nowrap;text-align:right}
+.med .v small{font:500 14px Barlow,sans-serif;color:var(--mut);margin-left:6px}
+.med .t{grid-column:1/-1;font-size:15px;color:var(--mut)}
+.med .c{font-size:13px;color:var(--mut);white-space:nowrap}
+.med .c .pips{margin-right:6px}
+ul.notas{margin:0;padding-left:1.15em}
+ul.notas li{margin-bottom:8px;max-width:64ch}
+dl.cond2{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:0;font-size:15px}
+dl.cond2 dt{color:var(--mut)}
+dl.cond2 dd{margin:0}
+.memo button{border-color:var(--ink);color:var(--ink)}
+.memo button:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.memo button:focus-visible{outline-color:var(--ink)}
+.copia{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:18px}
+#aviso{font-size:14px;color:var(--mut)}
+details{margin-top:8px;font-size:14px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+pre{overflow:auto;max-height:240px;border:1px solid var(--rule);padding:10px;font-size:13px;margin:0}
+.passos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 32px;margin:0;padding:0;list-style:none;counter-reset:p}
+.passos li{counter-increment:p;font-size:15px;color:var(--lmut)}
+.passos li::before{content:counter(p);display:block;font:600 30px/1 "Barlow Condensed",Barlow,sans-serif;color:var(--line);margin-bottom:6px}
+.passos b{color:var(--line);font-weight:600}
+@media(max-width:760px){.passos{grid-template-columns:minmax(0,1fr)}}
+#amostras{display:none}
+.k0{color:var(--blue)}.k1{color:var(--line)}.k2{color:var(--lmut)}.k3{color:rgba(243,247,255,.17)}.k4{color:var(--deep)}.k5{color:#0e3a75}.k6{color:#3b74bf}.k7{color:#a8c0e2}.k8{color:var(--red)}.k9{color:#041a3d}
+</style>
+</head>
+<body>
+<section class="band prancha" aria-label="Pranchas"><div class="wrap">
+  <div class="topo">
+    <div>
+      <h1>Salas em 3D</h1>
+      <p>Cada rastreamento pelo som vira uma prancha: a maquete que gira, a medida de cada parede com a sua confiança e o memorial completo. Celular deitado na mesa, sem câmera.</p>
+      <p class="nota" id="nota" role="status" hidden></p>
+    </div>
+    <div class="conta" aria-live="polite"><div><b id="nsalas">–</b><span id="nrot">salas</span></div><div><b id="ultima">–</b><span>último rastreamento</span></div></div>
+  </div>
+  <div class="regua">
+    <button type="button" id="ant" aria-label="Sala anterior">‹</button>
+    <div class="salas" id="salas" role="group" aria-label="Salas guardadas" tabindex="-1"></div>
+    <button type="button" id="prox" aria-label="Próxima sala">›</button>
+  </div>
+  <div class="plano">
+    <figure>
+      <div class="fig" id="fig"><canvas id="tela" tabindex="0" role="img" aria-label="Maquete 3D da sala"></canvas>
+        <div class="zoom"><button type="button" id="mais" aria-label="Aproximar">+</button><button type="button" id="menos" aria-label="Afastar">−</button></div>
+        <div id="estado" role="status"><div><b id="est1">Abrindo o arquivo de salas</b><span id="est2">As pranchas chegam do banco desta página.</span></div></div>
+      </div>
+      <div class="bar">
+        <div class="seg" role="group" aria-label="Vista">
+          <button type="button" id="v3d" data-v aria-pressed="true">3D</button>
+          <button type="button" id="vcima" data-v aria-pressed="false">De cima</button>
+          <button type="button" id="vfrente" data-v aria-pressed="false">De frente</button>
+          <button type="button" id="vlado" data-v aria-pressed="false">De lado</button>
+        </div>
+        <div class="seg" role="group" aria-label="Mostrar na maquete">
+          <button type="button" data-t="pessoas" aria-pressed="true">Pessoas</button>
+          <button type="button" data-t="objetos" aria-pressed="true">Objetos</button>
+          <button type="button" data-t="cotas" aria-pressed="true">Cotas</button>
+        </div>
+      </div>
+      <ul class="leg">
+        <li><svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="4"/></svg>parede de confiança alta ou média</li>
+        <li><svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2" stroke-dasharray="7 5"/></svg>confiança baixa</li>
+        <li><svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2" stroke-dasharray="2 4"/></svg>não vista</li>
+        <li><svg width="26" height="12" aria-hidden="true"><rect x="1" y="1" width="24" height="10" fill="currentColor" opacity=".18"/><line x1="1" y1="6" x2="25" y2="6" stroke="currentColor" stroke-width="2"/></svg>faixa de incerteza</li>
+        <li><svg width="12" height="20" aria-hidden="true"><rect x="1" y="1" width="10" height="18" rx="2" fill="#ff5b3a" stroke="currentColor" stroke-width="1.5"/></svg>o celular</li>
+        <li><svg width="14" height="24" aria-hidden="true"><circle cx="7" cy="5" r="4" fill="currentColor"/><line x1="7" y1="12" x2="7" y2="18" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><line x1="7" y1="18" x2="7" y2="23" stroke="currentColor" stroke-width="2"/></svg>movimento</li>
+        <li><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="currentColor" opacity=".6"/></svg>eco de objeto</li>
+      </ul>
+      <figcaption>Grade de 1 m no chão. Arraste para girar; aproxime com dois dedos, com Ctrl e a roda do mouse ou com os botões; dois toques voltam à vista inicial. <span id="espelho"></span></figcaption>
+    </figure>
+    <aside class="carimbo" aria-label="Carimbo da prancha">
+      <div><h2 id="nome">Nenhuma sala aberta</h2><p class="sub" id="quando"></p></div>
+      <div class="achado" id="achado">A maquete e as medidas aparecem aqui assim que uma sala chega.</div>
+      <dl class="nums" id="nums"></dl>
+      <div><table><thead><tr><th>Superfície</th><th class="n">Do celular</th><th class="k">Confiança</th></tr></thead><tbody id="paredes"></tbody></table></div>
+      <div class="verd" id="verd" hidden></div>
+    </aside>
+  </div>
+</div></section>
+
+<section class="band" aria-label="Memorial"><div class="wrap memo">
+  <div>
+    <h2>Memorial descritivo</h2>
+    <div id="desc"><p>Ainda não há sala aberta.</p></div>
+    <div class="copia"><button type="button" id="cpdesc">Copiar o memorial</button><button type="button" id="cpobj">Copiar o modelo em OBJ</button><span id="aviso" role="status"></span></div>
+    <details id="det"><summary>Ver o texto do OBJ (metros, Y para cima)</summary><pre id="objtxt"></pre></details>
+  </div>
+  <div>
+    <h2>Medidas e pistas</h2>
+    <ul class="med" id="med"></ul>
+    <h3>Notas</h3>
+    <ul class="notas" id="notas"></ul>
+    <h3>Condições do rastreamento</h3>
+    <dl class="cond2" id="cond"></dl>
+  </div>
+</div></section>
+
+<section class="band prancha" aria-label="Como uma sala entra aqui"><div class="wrap">
+  <h2>Como uma sala entra no arquivo</h2>
+  <ol class="passos">
+    <li><b>Peça um rastreamento ao Claude</b>, com o celular deitado na mesa e a tela para cima. Diga o nome do cômodo.</li>
+    <li><b>O celular toca as varreduras</b> e ouve os ecos com os dois microfones; a capacidade sala monta teto, paredes, objetos e movimento.</li>
+    <li><b>O Claude grava a prancha aqui</b>, com a maquete e o memorial. O mesmo cômodo no mesmo dia substitui; para apagar ou renomear, peça a ele.</li>
+  </ol>
+</div></section>
+<div id="amostras"><i class="k0" data-c="bg"></i><i class="k1" data-c="ink"></i><i class="k2" data-c="mut"></i><i class="k3" data-c="faint"></i><i class="k4" data-c="plane"></i><i class="k5" data-c="floor"></i><i class="k6" data-c="wall"></i><i class="k7" data-c="desk"></i><i class="k8" data-c="y"></i><i class="k9" data-c="shade"></i></div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const NB = ' ';
+const fin = v => typeof v === 'number' && isFinite(v);
+const arr = v => Array.isArray(v) ? v : [];
+const fmt = (v, c = 1) => Number(v).toFixed(c).replace('.', ',');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
+const CONF = {alta: 'alta', media: 'média', baixa: 'baixa', nao_vista: 'não vista'};
+const NIVEL = {nao_vista: 0, baixa: 1, media: 2, alta: 3};
+const LADOS = ['frente', 'fundo', 'esquerda', 'direita'];
+const NOME_LADO = {frente: 'Parede da frente', fundo: 'Parede do fundo', esquerda: 'Parede da esquerda', direita: 'Parede da direita'};
+const pips = c => { const n = NIVEL[c] ?? 0; return `<span class="pips" aria-hidden="true">${[1, 2, 3].map(i => `<i${i <= n ? ' class="f"' : ''}></i>`).join('')}</span>`; };
+function data(q) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(q || ''));
+  return m ? {dia: `${m[3]}/${m[2]}/${m[1]}`, hora: m[4] ? `${m[4]}h${m[5]}` : ''} : {dia: '', hora: ''};
+}
+const ok2 = q => Array.isArray(q) && q.length >= 2 && fin(q[0]) && fin(q[1]);
+const ok3 = q => ok2(q) && q.length >= 3 && fin(q[2]);
+function valida(d) {
+  const c = d && d.cena, s = c && c.sala;
+  return !!(/^[A-Za-z0-9-]{1,120}$/.test(d.id) && s && fin(s.largura) && fin(s.comprimento) && fin(s.altura) && s.largura > 0.3 && s.comprimento > 0.3 && s.altura > 0.3 &&
+    s.largura < 80 && s.comprimento < 80 && s.altura < 30 && Array.isArray(c.paredes) && c.mesa && c.celular && ok3(c.celular.pos) &&
+    c.teto && fin(c.teto.acima_da_mesa));
+}
+function limpar(c) {
+  const m = c.mesa || {};
+  return {sala: c.sala, teto: c.teto, espelho_possivel: !!c.espelho_possivel,
+    mesa: {centro: ok2(m.centro) ? m.centro : c.celular.pos.slice(0, 2), largura: fin(m.largura) ? m.largura : 0.65,
+      profundidade: fin(m.profundidade) ? m.profundidade : 0.5, altura: fin(m.altura) ? m.altura : c.celular.pos[2]},
+    celular: {pos: c.celular.pos, angulo_graus: fin(c.celular.angulo_graus) ? c.celular.angulo_graus : 0},
+    paredes: arr(c.paredes).filter(p => p && LADOS.includes(p.lado) && fin(p.distancia)),
+    pessoas: arr(c.pessoas).filter(p => p && ok2(p.pos) && fin(p.altura)).map(p => ({...p, rotulo: String(p.rotulo ?? ''), arco: arr(p.arco).filter(ok2)})),
+    objetos: arr(c.objetos).filter(o => o && ok3(o.pos)).map(o => ({...o, rotulo: String(o.rotulo ?? '')})),
+    poses: arr(c.poses).filter(p => p && ok3(p.pos)).map(p => ({...p, rotulo: String(p.rotulo ?? p.id ?? ''), angulo_graus: fin(p.angulo_graus) ? p.angulo_graus : 0}))};
+}
+
+/* ---------------- a maquete (o mesmo desenho do visor offline da capacidade sala) ---------------- */
+const fig = $('fig'), cv = $('tela'), g = cv.getContext('2d');
+const FONTE = '"Barlow Condensed", Barlow, system-ui, sans-serif';
+const ESTILO = {alta: [3, []], media: [2.2, []], baixa: [1.6, [8, 6]], nao_vista: [1.4, [2, 5]]};
+const OPAC = {alta: 0.9, media: 0.75, baixa: 0.5, nao_vista: 0.3};
+const LUZ = [0.6, 0.45, 0.66];
+const VISTAS = {v3d: [-34, 30], vcima: [0, 89.5], vfrente: [0, 10], vlado: [-90, 10]};
+const cam = {y: VISTAS.v3d[0], p: VISTAS.v3d[1], z: 1};
+const ver = {pessoas: true, objetos: true, cotas: true};
+const reduz = matchMedia('(prefers-reduced-motion: reduce)');
+let C = null, W = 1, L = 1, H = 1, ALVO = [0, 0, 0], DIST = 1, conf = {}, PAREDES = [], CANTOS = [], OUTRAS = [];
+let w = 0, h = 0, dpr = 1, ajuste = {s: 1, cx: 0, cy: 0}, alvo = VISTAS.v3d, cor = {}, quadro = 0, anim = null, K = null;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const nivel = lado => NIVEL[(conf[lado] || {}).confianca] || 0;
+
+function cores() { for (const el of $('amostras').children) cor[el.dataset.c] = getComputedStyle(el).color; }
+function base(y = cam.y, p = cam.p) {
+  const a = y * Math.PI / 180, b = p * Math.PI / 180;
+  const d = [Math.cos(b) * Math.sin(a), -Math.cos(b) * Math.cos(a), Math.sin(b)];
+  return {o: [ALVO[0] + DIST * d[0], ALVO[1] + DIST * d[1], ALVO[2] + DIST * d[2]], f: [-d[0], -d[1], -d[2]],
+          r: [Math.cos(a), Math.sin(a), 0], u: [-Math.sin(a) * Math.sin(b), Math.cos(a) * Math.sin(b), Math.cos(b)]};
+}
+function cru(k, q) { const v = sub(q, k.o), z = dot(v, k.f), zz = Math.max(z, 0.1); return [dot(v, k.r) / zz, -dot(v, k.u) / zz, z]; }
+function enquadrar(y, p) {
+  const k = base(y, p);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const q of CANTOS) { const [a, b] = cru(k, q); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+  const m = w < 520 ? 26 : 48;
+  return {s: Math.max(1, Math.min((w - 2 * m) / Math.max(x1 - x0, 1e-6), (h - 2 * m) / Math.max(y1 - y0, 1e-6))), cx: (x0 + x1) / 2, cy: (y0 + y1) / 2};
+}
+function P(q) { const [a, b, z] = cru(K, q), s = ajuste.s * cam.z; return [w / 2 + s * (a - ajuste.cx), h / 2 + s * (b - ajuste.cy), z]; }
+const px = (m, z) => ajuste.s * cam.z * m / Math.max(z, 0.1);
+function caminho(pts) { g.beginPath(); pts.forEach((q, i) => { const s = P(q); if (i) g.lineTo(s[0], s[1]); else g.moveTo(s[0], s[1]); }); }
+function encher(pts, c, a = 1) { if (a <= 0) return; caminho(pts); g.closePath(); g.globalAlpha = a; g.fillStyle = c; g.fill(); g.globalAlpha = 1; }
+function tracar(pts, c, lw, dash = [], a = 1, fechar = false) {
+  caminho(pts); if (fechar) g.closePath();
+  g.globalAlpha = a; g.strokeStyle = c; g.lineWidth = lw; g.setLineDash(dash); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+}
+function circulo(x, y, z, r, n = 18) { const o = []; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; o.push([x + r * Math.cos(a), y + r * Math.sin(a), z]); } return o; }
+function chao() {
+  encher([[0, 0, 0], [W, 0, 0], [W, L, 0], [0, L, 0]], cor.floor);
+  for (let x = 1; x < W - 0.05; x++) tracar([[x, 0, 0], [x, L, 0]], cor.faint, 1);
+  for (let y = 1; y < L - 0.05; y++) tracar([[0, y, 0], [W, y, 0]], cor.faint, 1);
+}
+function parede(pa, atras) {
+  const c = (conf[pa.lado] || {}).confianca || 'nao_vista', [lw, dash] = ESTILO[c] || ESTILO.nao_vista;
+  if (atras) { encher(pa.q, cor.wall, OPAC[c] ?? 0.3); encher(pa.q, cor.shade, 0.3 - 0.3 * Math.max(0, dot(pa.n, LUZ))); }
+  tracar([pa.q[1], pa.q[2]], cor.mut, 1);
+  tracar([pa.q[0], pa.q[3]], cor.mut, 1);
+  tracar([pa.q[0], pa.q[1]], cor.ink, lw, dash);
+  tracar([pa.q[3], pa.q[2]], cor.ink, lw, dash);
+}
+function caixa(x0, y0, z0, x1, y1, z1, c, a = 1) {
+  const V = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+  const F = [[[0, 3, 2, 1], [0, 0, -1]], [[4, 5, 6, 7], [0, 0, 1]], [[0, 1, 5, 4], [0, -1, 0]], [[2, 3, 7, 6], [0, 1, 0]], [[3, 0, 4, 7], [-1, 0, 0]], [[1, 2, 6, 5], [1, 0, 0]]];
+  const m = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], e = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2];
+  for (const [f, n] of F) {
+    if (dot(sub(K.o, [m[0] + n[0] * e[0], m[1] + n[1] * e[1], m[2] + n[2] * e[2]]), n) <= 0) continue;
+    const pts = f.map(i => V[i]);
+    encher(pts, c, a);
+    if (n[2] <= 0) encher(pts, cor.shade, 0.12 + 0.2 * (1 - Math.max(0, dot(n, LUZ))));
+    tracar(pts, cor.ink, 0.8, [], 0.45 * a, true);
+  }
+}
+function celular(pos, ang) {
+  const t = ang * Math.PI / 180, u = [-Math.sin(t), Math.cos(t)], v = [u[1], -u[0]];
+  const [x, y, z] = pos, pt = (s, r) => [x + u[0] * s + v[0] * r, y + u[1] * s + v[1] * r, z + 0.01];
+  const topo = [pt(-0.083, -0.038), pt(-0.083, 0.038), pt(0.083, 0.038), pt(0.083, -0.038)];
+  encher(topo, cor.y); tracar(topo, cor.ink, 1.3, [], 1, true);
+  tracar([pt(0.064, -0.012), pt(0.064, 0.012)], cor.ink, 1.3);
+}
+function mesa() {
+  const m = C.mesa, [cx, cy] = m.centro, a = m.altura, lx = m.largura / 2, ly = m.profundidade / 2;
+  const lw = Math.max(1.5, px(0.035, P([cx, cy, a / 2])[2]));
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) tracar([[cx + sx * (lx - 0.04), cy + sy * (ly - 0.04), 0], [cx + sx * (lx - 0.04), cy + sy * (ly - 0.04), a - 0.03]], cor.desk, lw);
+  caixa(cx - lx, cy - ly, a - 0.03, cx + lx, cy + ly, a, cor.desk);
+  celular(C.celular.pos, C.celular.angulo_graus);
+}
+function pose(p) { tracar([[p.pos[0], p.pos[1], 0], [p.pos[0], p.pos[1], p.pos[2]]], cor.ink, 1, [2, 3], 0.5); celular(p.pos, p.angulo_graus); }
+function pessoa(p) {
+  const [x, y] = p.pos, alt = p.altura, quadril = alt < 1.4 ? 0.46 : 0.86;
+  const a = P([x, y, 0]), b = P([x, y, quadril]), c = P([x, y, quadril + 0.16]), d = P([x, y, alt - 0.34]), e = P([x, y, alt - 0.11]);
+  g.globalAlpha = p.fraco ? 0.5 : 1; g.strokeStyle = cor.ink; g.fillStyle = cor.ink; g.lineCap = 'round';
+  g.lineWidth = Math.max(2, px(0.08, b[2])); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+  g.lineWidth = Math.max(5, px(0.32, d[2])); g.beginPath(); g.moveTo(c[0], c[1]); g.lineTo(d[0], d[1]); g.stroke();
+  g.beginPath(); g.arc(e[0], e[1], Math.max(3, px(0.105, e[2])), 0, 2 * Math.PI); g.fill();
+  g.lineCap = 'butt'; g.globalAlpha = 1;
+}
+function objeto(o) {
+  const [x, y, z] = o.pos;
+  if (o.no_teto) {
+    const lo = [[x - 0.25, y - 0.25, H - 0.1], [x + 0.25, y - 0.25, H - 0.1], [x + 0.25, y + 0.25, H - 0.1], [x - 0.25, y + 0.25, H - 0.1]];
+    tracar(lo, cor.ink, 1.3, [4, 3], 0.9, true);
+    for (const q of lo) tracar([q, [q[0], q[1], H]], cor.ink, 1, [3, 3], 0.6);
+    return;
+  }
+  tracar([[x, y, 0], [x, y, z - 0.12]], cor.ink, 1, [2, 3], 0.45);
+  caixa(x - 0.12, y - 0.12, z - 0.12, x + 0.12, y + 0.12, z + 0.12, cor.mut, 0.75);
+}
+function marcas() {
+  for (const p of C.paredes) {
+    const e = p.incerteza_m;
+    if (!fin(e) || !e || p.confianca === 'nao_vista') continue;
+    const q = {fundo: [[0, -e], [W, -e], [W, e], [0, e]], frente: [[0, L - e], [W, L - e], [W, L + e], [0, L + e]],
+      esquerda: [[-e, 0], [e, 0], [e, L], [-e, L]], direita: [[W - e, 0], [W + e, 0], [W + e, L], [W - e, L]]}[p.lado];
+    if (q) encher(q.map(v => [v[0], v[1], 0.003]), cor.ink, 0.12);
+  }
+  const m = C.mesa, [cx, cy] = m.centro, lx = m.largura / 2, ly = m.profundidade / 2;
+  encher([[cx - lx, cy - ly, 0.002], [cx + lx, cy - ly, 0.002], [cx + lx, cy + ly, 0.002], [cx - lx, cy + ly, 0.002]], cor.shade, 0.35);
+  if (ver.objetos) for (const o of C.objetos) if (!o.no_teto) encher(circulo(o.pos[0], o.pos[1], 0.002, 0.1, 10), cor.shade, 0.35);
+  if (!ver.pessoas) return;
+  for (const p of C.pessoas) {
+    encher(circulo(p.pos[0], p.pos[1], 0.002, 0.26), cor.shade, 0.3);
+    if (p.arco.length < 2) continue;
+    const pts = p.arco.map(q => [q[0], q[1], 0.004]), meio = P(pts[pts.length >> 1]);
+    g.lineCap = 'round'; tracar(pts, cor.ink, Math.max(7, px(0.32, meio[2])), [], 0.16); g.lineCap = 'butt';
+  }
+}
+function cota(a, b, t, pri, lista) {
+  const s = P(a), e = P(b), n = Math.hypot(e[0] - s[0], e[1] - s[1]);
+  if (n < 60) return;
+  tracar([a, b], cor.ink, 1.2, [], 0.9);
+  const nx = -(e[1] - s[1]) / n * 5, ny = (e[0] - s[0]) / n * 5;
+  g.beginPath(); for (const q of [s, e]) { g.moveTo(q[0] - nx, q[1] - ny); g.lineTo(q[0] + nx, q[1] + ny); }
+  g.lineWidth = 1.5; g.strokeStyle = cor.ink; g.stroke();
+  lista.push({t, q: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], pri, b: true});
+}
+const quase = (lados, v) => (lados.every(l => nivel(l) === 3) ? '' : '≈ ') + fmt(v, 1) + ' m';
+function cotas(lista) {
+  const [x, y, a] = C.celular.pos, z = a + 0.012;
+  const fim = {esquerda: [0, y, z], direita: [W, y, z], fundo: [x, 0, z], frente: [x, L, z]};
+  for (const lado in fim) {
+    const p = conf[lado], q = fim[lado];
+    if (!p) continue;
+    tracar([[x, y, z], q], cor.ink, 1.2, [2, 4], 0.8);
+    const s = P(q); g.beginPath(); g.arc(s[0], s[1], 2.5, 0, 2 * Math.PI); g.fillStyle = cor.ink; g.fill();
+    const t = p.confianca === 'nao_vista' ? '?' : (p.confianca === 'alta' ? '' : '≈ ') + fmt(p.distancia, p.confianca === 'baixa' ? 1 : 2) + ' m';
+    lista.push({t, q: [(x + q[0]) / 2, (y + q[1]) / 2, z], pri: 3, b: true});
+  }
+  const t0 = P([x, y, a]), t1 = P([x, y, H]);
+  if (Math.hypot(t1[0] - t0[0], t1[1] - t0[1]) > 30) {
+    tracar([[x, y, a + 0.02], [x, y, H]], cor.ink, 1.2, [2, 4], 0.8);
+    lista.push({t: fmt(C.teto.acima_da_mesa, 2) + ' m', q: [x, y, (a + H) / 2], pri: 2, b: true});
+  }
+  if (w < 520) return;
+  const yN = K.o[1] < L / 2 ? 0 : L, xN = K.o[0] < W / 2 ? 0 : W, oy = yN ? 0.5 : -0.5, ox = xN ? 0.5 : -0.5;
+  cota([0, yN + oy, 0], [W, yN + oy, 0], quase(['esquerda', 'direita'], W), 6, lista);
+  cota([xN + ox, 0, 0], [xN + ox, L, 0], quase(['fundo', 'frente'], L), 6, lista);
+  if (cam.p < 70) cota([xN + ox, yN + oy, 0], [xN + ox, yN + oy, H], '≈ ' + fmt(H, 1) + ' m', 6, lista);
+}
+function rotular(lista) {
+  lista.sort((a, b) => a.pri - b.pri);
+  const feitos = [];
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
+  for (const r of lista) {
+    if (!r.t) continue;
+    const tam = r.pri >= 7 ? 14 : 15;
+    g.font = `${r.b ? 600 : 500} ${tam}px ${FONTE}`;
+    const lw = g.measureText(r.t).width, s = P(r.q), x = s[0] - lw / 2, y = s[1] + (r.dy || 0) + 5;
+    let ok = null;
+    for (const [dx, dy] of [[0, 0], [0, -18], [0, 18], [lw / 2 + 12, 0], [-lw / 2 - 12, 0]]) {
+      const b = [x + dx - 3, y + dy - tam, x + dx + lw + 3, y + dy + 4];
+      if (b[0] < 2 || b[2] > w - 2 || b[1] < 2 || b[3] > h - 2) continue;
+      if (feitos.some(f => b[0] < f[2] && b[2] > f[0] && b[1] < f[3] && b[3] > f[1])) continue;
+      ok = [dx, dy, b]; break;
+    }
+    if (!ok) continue;
+    feitos.push(ok[2]);
+    g.lineWidth = 4; g.strokeStyle = cor.plane; g.strokeText(r.t, x + ok[0], y + ok[1]);
+    g.fillStyle = r.m ? cor.mut : cor.ink; g.fillText(r.t, x + ok[0], y + ok[1]);
+  }
+}
+function desenhar() {
+  if (!w || !h) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  if (!C) return;
+  K = base();
+  g.lineJoin = 'round'; g.lineCap = 'butt';
+  const tras = [], diante = [];
+  for (const pa of PAREDES) (dot(sub(K.o, pa.q[0]), pa.n) > 0 ? tras : diante).push(pa);
+  const prof = pa => P([(pa.q[0][0] + pa.q[2][0]) / 2, (pa.q[0][1] + pa.q[2][1]) / 2, H / 2])[2];
+  chao();
+  marcas();
+  tras.sort((a, b) => prof(b) - prof(a)).forEach(pa => parede(pa, true));
+  const itens = [{z: P([C.mesa.centro[0], C.mesa.centro[1], C.mesa.altura])[2], f: mesa}];
+  for (const p of OUTRAS) itens.push({z: P(p.pos)[2], f: () => pose(p)});
+  if (ver.pessoas) for (const p of C.pessoas) itens.push({z: P([p.pos[0], p.pos[1], p.altura / 2])[2], f: () => pessoa(p)});
+  if (ver.objetos) for (const o of C.objetos) itens.push({z: P(o.pos)[2], f: () => objeto(o)});
+  itens.sort((a, b) => b.z - a.z).forEach(i => i.f());
+  diante.forEach(pa => parede(pa, false));
+  const lista = [{t: OUTRAS.length ? String(C.poses[0].id || 'P1') : 'celular', q: C.celular.pos, pri: 0, dy: 20}];
+  for (const p of OUTRAS) lista.push({t: p.rotulo, q: p.pos, pri: 0, dy: 20});
+  for (const pa of tras) lista.push({t: pa.lado, q: [(pa.q[2][0] + pa.q[3][0]) / 2 - pa.n[0] * 0.4, (pa.q[2][1] + pa.q[3][1]) / 2 - pa.n[1] * 0.4, H], pri: 5, m: true});
+  for (const pa of diante) lista.push({t: pa.lado, q: [0.75 * pa.q[0][0] + 0.25 * pa.q[1][0] - pa.n[0] * 0.35, 0.75 * pa.q[0][1] + 0.25 * pa.q[1][1] - pa.n[1] * 0.35, 0], pri: 5, m: true});
+  if (ver.pessoas) for (const p of C.pessoas) lista.push({t: p.rotulo, q: [p.pos[0], p.pos[1], p.altura + 0.1], pri: p.rotulo === 'você' ? 1 : 4, dy: -6});
+  if (ver.objetos) for (const o of C.objetos) lista.push({t: o.rotulo, q: o.pos, pri: 7, m: true, dy: -12});
+  if (ver.cotas) cotas(lista);
+  rotular(lista);
+}
+function pedir() { if (!quadro) quadro = requestAnimationFrame(passo); }
+function passo(t) { quadro = 0; if (anim) anim(t); desenhar(); if (anim) pedir(); }
+function marcar(id) { for (const b of document.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', String(b.id === id)); }
+function ir(id) {
+  if (!C) return;
+  marcar(id);
+  const [y1, p1] = VISTAS[id], y0 = cam.y, p0 = cam.p, z0 = cam.z, dy = ((y1 - y0) % 360 + 540) % 360 - 180;
+  const a0 = {...ajuste}, a1 = enquadrar(y0 + dy, p1);
+  alvo = [y0 + dy, p1];
+  if (reduz.matches) { cam.y = y0 + dy; cam.p = p1; cam.z = 1; ajuste = a1; anim = null; pedir(); return; }
+  const t0 = performance.now();
+  anim = t => {
+    const k = Math.min(1, (t - t0) / 500), e = 1 - (1 - k) ** 3;
+    cam.y = y0 + dy * e; cam.p = p0 + (p1 - p0) * e; cam.z = z0 + (1 - z0) * e;
+    ajuste = {s: a0.s + (a1.s - a0.s) * e, cx: a0.cx + (a1.cx - a0.cx) * e, cy: a0.cy + (a1.cy - a0.cy) * e};
+    if (k >= 1) anim = null;
+  };
+  pedir();
+}
+function zoom(f) { cam.z = clamp(cam.z * f, 0.6, 4); pedir(); }
+function carregar(c) {
+  C = c; W = c.sala.largura; L = c.sala.comprimento; H = c.sala.altura;
+  ALVO = [W / 2, L / 2, H * 0.4]; DIST = 1.6 * Math.hypot(W, L, H);
+  conf = {}; for (const p of c.paredes) conf[p.lado] = p;
+  VISTAS.vlado = [nivel('direita') >= nivel('esquerda') ? -90 : 90, 10];
+  PAREDES = [
+    {lado: 'fundo', q: [[0, 0, 0], [W, 0, 0], [W, 0, H], [0, 0, H]], n: [0, 1, 0]},
+    {lado: 'direita', q: [[W, 0, 0], [W, L, 0], [W, L, H], [W, 0, H]], n: [-1, 0, 0]},
+    {lado: 'frente', q: [[W, L, 0], [0, L, 0], [0, L, H], [W, L, H]], n: [0, -1, 0]},
+    {lado: 'esquerda', q: [[0, L, 0], [0, 0, 0], [0, 0, H], [0, L, H]], n: [1, 0, 0]}];
+  CANTOS = []; for (const x of [0, W]) for (const y of [0, L]) for (const z of [0, H]) CANTOS.push([x, y, z]);
+  OUTRAS = c.poses.slice(1);
+  marcar('v3d'); alvo = VISTAS.v3d; cam.z = 1; cam.p = VISTAS.v3d[1]; cam.y = VISTAS.v3d[0];
+  if (w && h) ajuste = enquadrar(alvo[0], alvo[1]);
+  anim = null;
+  if (!reduz.matches) {
+    const y1 = VISTAS.v3d[0], y0 = y1 - 70, t0 = performance.now();
+    cam.y = y0;
+    anim = t => { const k = Math.min(1, (t - t0) / 1400), e = 1 - (1 - k) ** 3; cam.y = y0 + (y1 - y0) * e; if (k >= 1) anim = null; };
+  }
+  cv.setAttribute('aria-label', `Maquete 3D da sala: ${fmt(W)} por ${fmt(L)} m e ${fmt(H)} m de altura, com a mesa e o celular, ${c.pessoas.length} ponto(s) com movimento e ${c.objetos.length} eco(s) de objeto.`);
+  $('espelho').textContent = c.espelho_possivel ? 'Esquerda e direita podem estar trocadas: foi uma posição só, sem girar o celular.' : '';
+  pedir();
+}
+
+const toques = new Map();
+let pinca = 0, zPinca = 1;
+cv.addEventListener('pointerdown', e => {
+  try { cv.setPointerCapture(e.pointerId); } catch (err) { /* sem captura, segue */ }
+  toques.set(e.pointerId, [e.clientX, e.clientY]);
+  anim = null; alvo = null;
+  if (toques.size === 2) { const [a, b] = [...toques.values()]; pinca = Math.hypot(a[0] - b[0], a[1] - b[1]); zPinca = cam.z; }
+});
+cv.addEventListener('pointermove', e => {
+  const t = toques.get(e.pointerId);
+  if (!t) return;
+  const dx = e.clientX - t[0], dy = e.clientY - t[1];
+  toques.set(e.pointerId, [e.clientX, e.clientY]);
+  if (toques.size === 1) { cam.y -= dx * 0.4; cam.p = clamp(cam.p + dy * 0.3, 4, 89.5); marcar(null); }
+  else if (pinca) { const [a, b] = [...toques.values()]; cam.z = clamp(zPinca * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinca, 0.6, 4); }
+  pedir();
+});
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { toques.delete(e.pointerId); if (toques.size < 2) pinca = 0; });
+cv.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.004)); }, {passive: false});
+cv.addEventListener('dblclick', () => ir('v3d'));
+cv.addEventListener('keydown', e => {
+  const k = {ArrowLeft: [8, 0], ArrowRight: [-8, 0], ArrowUp: [0, -6], ArrowDown: [0, 6]}[e.key];
+  if (k) { anim = null; cam.y += k[0]; cam.p = clamp(cam.p + k[1], 4, 89.5); marcar(null); pedir(); e.preventDefault(); }
+  else if (e.key === '+' || e.key === '=') zoom(1.15);
+  else if (e.key === '-') zoom(1 / 1.15);
+  else if (e.key === '0' || e.key === 'Home') ir('v3d');
+});
+for (const b of document.querySelectorAll('[data-v]')) b.addEventListener('click', () => ir(b.id));
+for (const b of document.querySelectorAll('[data-t]')) b.addEventListener('click', () => {
+  ver[b.dataset.t] = !ver[b.dataset.t]; b.setAttribute('aria-pressed', String(ver[b.dataset.t])); pedir();
+});
+$('mais').addEventListener('click', () => zoom(1.25));
+$('menos').addEventListener('click', () => zoom(1 / 1.25));
+
+/* ---------------- o arquivo de salas (banco desta página: coleção salas) ---------------- */
+let salas = [], atual = null, versaoAtual = null;
+function estado(t1, t2) { $('estado').hidden = !t1; $('est1').textContent = t1 || ''; $('est2').textContent = t2 || ''; }
+function avisar(t1, t2) {
+  if (!salas.length) { estado(t1, t2); return; }
+  const n = $('nota'); n.hidden = !t1; n.textContent = t1 ? `${t1}: o que está na tela pode estar desatualizado.` : '';
+}
+function medidas(s) {
+  const c = s.cena, todas = LADOS.every(l => (c.paredes.find(p => p.lado === l) || {}).confianca === 'alta'), q = todas ? '' : '≈' + NB;
+  return {q, planta: `${q}${fmt(c.sala.largura)}${NB}×${NB}${fmt(c.sala.comprimento)}${NB}m`, area: c.sala.largura * c.sala.comprimento};
+}
+function plantinha(s) {
+  const c = s.cena, Wd = c.sala.largura, Ld = c.sala.comprimento, k = 50 / Math.max(Wd, Ld), x0 = (64 - Wd * k) / 2, y0 = (64 - Ld * k) / 2;
+  const X = x => (x0 + clamp(x, 0, Wd) * k).toFixed(1), Y = y => (y0 + (Ld - clamp(y, 0, Ld)) * k).toFixed(1);
+  const cf = {}; for (const p of arr(c.paredes)) if (p && LADOS.includes(p.lado)) cf[p.lado] = p.confianca;
+  const traco = l => ({alta: 'stroke-width="2.6"', media: 'stroke-width="2"', baixa: 'stroke-width="1.5" stroke-dasharray="4 3"'}[cf[l]] || 'stroke-width="1.2" stroke-dasharray="1.5 3"');
+  const seg = {frente: [0, Ld, Wd, Ld], fundo: [0, 0, Wd, 0], esquerda: [0, 0, 0, Ld], direita: [Wd, 0, Wd, Ld]};
+  const linhas = LADOS.map(l => { const [a, b, c2, d] = seg[l]; return `<line x1="${X(a)}" y1="${Y(b)}" x2="${X(c2)}" y2="${Y(d)}" stroke="currentColor" ${traco(l)}/>`; }).join('');
+  const [cx, cy] = c.celular.pos;
+  return `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><rect x="${X(0)}" y="${Y(Ld)}" width="${(Wd * k).toFixed(1)}" height="${(Ld * k).toFixed(1)}" fill="currentColor" opacity=".1"/>${linhas}<circle cx="${X(cx)}" cy="${Y(cy)}" r="3.2" fill="#ff5b3a"/></svg>`;
+}
+function regua() {
+  const foco = document.activeElement && document.activeElement.closest('.sala') ? document.activeElement.dataset.id : null;
+  $('salas').innerHTML = salas.map(s => {
+    const m = medidas(s), d = data(s.quando);
+    return `<button type="button" class="sala" data-id="${esc(s.id)}" aria-pressed="${s.id === atual}"${s.id === atual ? ' aria-current="true"' : ''}>${plantinha(s)}<span class="sn">${esc(s.nome || 'Sala')}</span><span class="sd">${esc(d.dia)}${d.hora ? ' às ' + esc(d.hora) : ''}</span><span class="sm">${esc(m.planta)}${s.fonte && s.fonte !== 'real' ? ' · <span class="tag">' + esc(s.fonte) + '</span>' : ''}</span></button>`;
+  }).join('');
+  if (foco) { const b = [...$('salas').children].find(x => x.dataset.id === foco); if (b) b.focus(); }
+  const n = salas.length;
+  $('nsalas').textContent = String(n); $('nrot').textContent = n === 1 ? 'sala' : 'salas';
+  $('ultima').textContent = n ? data(salas[0].quando).dia || '–' : '–';
+  $('ant').disabled = $('prox').disabled = n < 2;
+}
+function linhaParede(nome, p) {
+  if (!p) return `<tr><td>${esc(nome)}</td><td class="n">?</td><td class="k">${pips('nao_vista')}<small>não vista</small></td></tr>`;
+  const c = p.confianca, casas = c === 'baixa' ? 1 : 2;
+  const v = c === 'nao_vista' ? '?' : (c === 'alta' ? '' : '≈' + NB) + fmt(p.distancia, casas) + NB + 'm';
+  const faixa = fin(p.incerteza_m) && c !== 'nao_vista' ? ` ±${Math.round(p.incerteza_m * 100)}${NB}cm` : '';
+  const como = c === 'nao_vista' ? 'não vista' : (p.categoria === 'medida' ? 'medida' : 'inferida');
+  return `<tr><td>${esc(nome)}<br><small style="color:var(--lmut)">${esc(como)}${esc(faixa)}</small></td><td class="n">${esc(v)}</td><td class="k">${pips(c)}<small>${esc(CONF[c] || c)}</small></td></tr>`;
+}
+function mostrar(id, rolar) {
+  const s = salas.find(x => x.id === id);
+  if (!s) return;
+  const mudou = atual !== id || versaoAtual !== s._v;
+  atual = id; versaoAtual = s._v;
+  for (const b of $('salas').children) { const sim = b.dataset.id === id; b.setAttribute('aria-pressed', String(sim)); if (sim) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+  if (rolar) {
+    const r = $('salas'), b = [...r.children].find(x => x.dataset.id === id);
+    if (b && (b.offsetLeft < r.scrollLeft || b.offsetLeft + b.offsetWidth > r.scrollLeft + r.clientWidth)) r.scrollTo({left: b.offsetLeft - 2, behavior: reduz.matches ? 'auto' : 'smooth'});
+  }
+  if (!mudou) return;
+  const c = limpar(s.cena), m = medidas(s), d = data(s.quando), t = s.textos || {}, q = s.qualidade || {}, cd = s.condicoes || {};
+  estado('');
+  carregar(c);
+  $('nome').textContent = s.nome || 'Sala';
+  $('quando').textContent = [d.dia && `Rastreada em ${d.dia}${d.hora ? ' às ' + d.hora : ''}`, s.fonte && s.fonte !== 'real' ? `Dados de ${s.fonte}` : 'Medição real', s.origem]
+    .filter(Boolean).map(x => { const t = String(x).trim().replace(/\.$/, ''); return t.charAt(0).toUpperCase() + t.slice(1); }).join('. ') + '.';
+  $('achado').textContent = t.h1 || `${m.planta} de planta.`;
+  const pd = c.sala.altura, vol = m.area * pd;
+  $('nums').innerHTML = [['Planta', m.planta.replace(NB + 'm', ''), 'm'], ['Pé-direito', fmt(pd, 2), 'm'],
+    ['Área', m.q + fmt(m.area, 0), 'm²'], ['Volume', m.q + fmt(vol, 0), 'm³']]
+    .map(([a, v, u]) => `<div><dt>${a}</dt><dd>${esc(v)}<small>${NB}${u}</small></dd></div>`).join('');
+  const porLado = {}; for (const p of c.paredes) porLado[p.lado] = p;
+  const tc = c.teto.confianca || 'baixa';
+  $('paredes').innerHTML = `<tr><td>Teto, acima da mesa<br><small style="color:var(--lmut)">medido</small></td><td class="n">${esc(fmt(c.teto.acima_da_mesa, 2) + NB + 'm')}</td><td class="k">${pips(tc)}<small>${esc(CONF[tc] || tc)}</small></td></tr>` +
+    LADOS.map(l => linhaParede(NOME_LADO[l], porLado[l])).join('');
+  const verd = $('verd');
+  const leit = String(q.leitura || '').trim().replace(/\.$/, '');
+  if (q.veredito) { verd.hidden = false; verd.innerHTML = `<b>Veredito: ${esc(q.veredito)}.</b> ${leit ? esc(leit.charAt(0).toUpperCase() + leit.slice(1)) + '.' : ''}`; } else verd.hidden = true;
+  $('desc').innerHTML = arr(s.descricao).map(x => `<p>${esc(x)}</p>`).join('') || '<p>Sem memorial para esta sala.</p>';
+  $('med').innerHTML = arr(t.medidas).map(x => `<li><span class="r">${esc(x.rotulo)}</span><span class="v">${esc(x.valor)}${x.faixa ? `<small>${esc(x.faixa)}</small>` : ''}</span><span class="c">${pips(x.confianca)} confiança ${esc(CONF[x.confianca] || x.confianca || '')}</span><span class="t">${esc(x.texto || '')}</span></li>`).join('');
+  $('notas').innerHTML = arr(t.notas).map(x => `<li>${esc(x)}</li>`).join('') || '<li>Sem notas.</li>';
+  const linhas = [['Data', d.dia + (d.hora ? ' às ' + d.hora : '')], ['Origem', s.origem], ['Dados', s.fonte === 'real' || !s.fonte ? 'medição real' : s.fonte],
+    ['Disparos', fin(cd.disparos) ? String(cd.disparos) : ''], ['Posições do celular', fin(cd.poses) ? String(cd.poses) : ''],
+    ['Temperatura do ar', fin(cd.temperatura_c) ? fmt(cd.temperatura_c, 1) + NB + '°C' : ''], ['Velocidade do som', fin(cd.c_m_s) ? fmt(cd.c_m_s, 1) + NB + 'm/s' : ''],
+    ['Volume', fin(cd.volume) ? Math.round(cd.volume * (cd.volume <= 1 ? 100 : 1)) + (cd.volume <= 1 ? NB + '%' : '') : ''], ['Modo', {rapido: 'rápido', completo: 'completo', discreto: 'discreto'}[cd.modo] || cd.modo || ''],
+    ['Teste do acaso', fin(q.p_acaso) ? (q.p_acaso <= 0.1 ? 'a sala se destacou de ecos sorteados' : 'a sala não se destacou de ecos sorteados') : ''],
+    ['Versão do Controle IR', s.versao || '']];
+  $('cond').innerHTML = linhas.filter(([, v]) => v).map(([a, v]) => `<dt>${esc(a)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('objtxt').textContent = typeof s.obj === 'string' ? s.obj : '';
+  $('cpobj').disabled = typeof s.obj !== 'string' || !s.obj;
+  $('aviso').textContent = '';
+}
+function limparPrancha() {
+  $('nome').textContent = 'Nenhuma sala aberta'; $('quando').textContent = '';
+  $('achado').textContent = 'A maquete e as medidas aparecem aqui assim que uma sala chega.';
+  for (const id of ['nums', 'paredes', 'med', 'notas', 'cond']) $(id).innerHTML = '';
+  $('desc').innerHTML = '<p>Ainda não há sala aberta.</p>'; $('verd').hidden = true; $('objtxt').textContent = ''; $('espelho').textContent = '';
+}
+function escolher(passo) {
+  if (!salas.length) return;
+  const i = Math.max(0, salas.findIndex(s => s.id === atual)), j = (i + passo + salas.length) % salas.length;
+  location.hash = salas[j].id;
+}
+function receber(lista, cache) {
+  const boas = lista.filter(valida), ruins = lista.length - boas.length;
+  salas = boas;
+  if (!salas.length) {
+    C = null; atual = null; versaoAtual = null; regua(); pedir(); limparPrancha();
+    if (cache) return;
+    estado(ruins ? 'As salas guardadas chegaram incompletas' : 'Nenhuma sala no arquivo ainda',
+      ruins ? 'Peça ao Claude para gravar a prancha de novo.' : 'Peça ao Claude um rastreamento, com o celular deitado na mesa: a prancha aparece aqui sozinha.');
+    return;
+  }
+  const pedido = location.hash.slice(1);
+  const id = salas.some(s => s.id === pedido) ? pedido : salas.some(s => s.id === atual) ? atual : salas[0].id;
+  if (id !== atual) versaoAtual = null;
+  atual = id;
+  regua();
+  mostrar(id, true);
+}
+$('salas').addEventListener('click', e => { const b = e.target.closest('.sala'); if (b) location.hash = b.dataset.id; });
+$('salas').addEventListener('keydown', e => { const k = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (k) { e.preventDefault(); escolher(k); requestAnimationFrame(() => { const b = [...$('salas').children].find(x => x.dataset.id === atual); if (b) b.focus(); }); } });
+$('ant').addEventListener('click', () => escolher(-1));
+$('prox').addEventListener('click', () => escolher(1));
+addEventListener('hashchange', () => { const id = location.hash.slice(1); if (salas.some(s => s.id === id)) mostrar(id, true); });
+async function copiar(texto, ok) {
+  try { await navigator.clipboard.writeText(texto); $('aviso').textContent = ok; }
+  catch (err) { $('det').open = true; $('aviso').textContent = 'O navegador não deixou copiar: selecione o texto à mão.'; }
+}
+$('cpdesc').addEventListener('click', () => { const s = salas.find(x => x.id === atual); if (s) copiar([s.nome, ...arr(s.descricao)].join('\n\n'), 'Memorial copiado.'); });
+$('cpobj').addEventListener('click', () => { const s = salas.find(x => x.id === atual); if (s && s.obj) copiar(s.obj, 'Copiado. Cole num arquivo com a extensão .obj.'); });
+
+cores();
+const ro = new ResizeObserver(() => {
+  const r = fig.getBoundingClientRect();
+  w = Math.round(r.width); h = Math.round(r.height); dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  if (C) ajuste = alvo ? enquadrar(alvo[0], alvo[1]) : enquadrar(cam.y, cam.p);
+  desenhar(); if (anim) pedir();
+});
+ro.observe(fig);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(pedir);
+regua();
+let espera = setTimeout(() => avisar('O arquivo de salas ainda não respondeu', 'A página continua tentando; as pranchas aparecem assim que ele responder.'), 10000);
+const usar = window.claude && typeof window.claude.use === 'function' ? window.claude.use('db') : Promise.resolve(null);
+usar.then(db => {
+  if (!db) { clearTimeout(espera); estado('Abra esta página no claude.ai', 'As pranchas ficam no banco desta página e só aparecem para quem entrou com a conta.'); return; }
+  db.collection('salas').orderBy('quando', 'desc').limit(500).onSnapshot(snap => {
+    if (!snap.metadata.fromCache) { clearTimeout(espera); avisar(''); }
+    receber(snap.docs.map(d => { const x = d.data() || {}; return {...x, id: d.id, _v: x}; }), snap.metadata.fromCache);
+  }, err => { clearTimeout(espera); avisar('Não consegui ler as salas agora', `O banco respondeu com “${(err && err.code) || 'erro'}”. Tente abrir de novo mais tarde.`); });
+}).catch(() => { clearTimeout(espera); estado('Não consegui abrir o arquivo de salas', 'Tente abrir a página de novo mais tarde.'); });
+}
+</script>
+</body>
+</html>

@@ -297,6 +297,24 @@ class TestVarredura(Base):
         self.assertTrue(os.path.exists(rel["modelo3d"]["caminhos"]["html"]))
         self.assertFalse(list(Path(self.P.TMP).glob("*.wav")), "o áudio tem que ser apagado")
         self.assertIsNone(self.V.trava_ocupada(self.P))
+        # a mesma varredura vira uma sala da galeria "Salas em 3D" (documento do banco do artefato)
+        g = self.P.acao_galeria({"sessao": "s1", "pose": "P1", "nome": "Sala simulada", "fonte": "simulação"})
+        self.assertNotIn("erro", g, g)
+        reg = g["registro"]
+        self.assertTrue(reg["id"].endswith("-sala-simulada"), reg["id"])
+        self.assertIn(f"salas/{reg['id']}", g["dica"])
+        self.assertEqual((reg["fonte"], reg["condicoes"]["disparos"], reg["condicoes"]["poses"]), ("simulação", 5, 1))
+        self.assertIn("5 disparos", reg["origem"])
+        self.assertAlmostEqual(reg["cena"]["sala"]["altura"], H + 0.75, delta=0.03)
+        self.assertIn(reg["qualidade"]["veredito"], ("explica", "ambíguo", "nenhum modelo explica bem"))
+        self.assertEqual(set(reg["qualidade"]["paredes"]), {"frente", "fundo", "esquerda", "direita"})
+        self.assertNotIn("obj", reg["cena"])
+        texto = json.dumps(reg, ensure_ascii=False)
+        self.assertLess(len(texto), 60_000)  # cabe folgado num documento do banco
+        self.assertNotIn("NaN", texto)
+        self.assertGreaterEqual(len(reg["descricao"]), 6)
+        self.assertIn("Veredito desta medição", " ".join(reg["descricao"]))
+        self.assertIn("erro", self.P.acao_galeria({"sessao": "s1", "pose": "P9"}))
 
     def test_refazer_1_a_4_sem_o_quinto_da_o_mesmo(self):
         _, pasta = self.varrer(Sala(self.P.E))
@@ -358,8 +376,11 @@ class TestEfeitoDoUltimo(unittest.TestCase):
         self.assertEqual(r["frente"], "não acrescentou informação")
         acu[-1] = self._out(2.06, 3.10)
         self.assertIn("afastou do 1º", self.V.efeito_ultimo(ind, acu)["frente"])
+        # S18: números em texto com vírgula, não "(3.3 → 3.1 m)"
+        self.assertIn("(3,30 → 3,10 m)", self.V.efeito_ultimo(ind, acu)["frente"])
         acu[-1] = self._out(2.06, 3.29)
         self.assertIn("aproximou do 1º", self.V.efeito_ultimo(ind, acu)["frente"])
+        self.assertIn("(3,30 m; 3,20 → 3,29 m)", self.V.efeito_ultimo(ind, acu)["frente"])
 
     def test_parede_ancora_trocando_de_lado_nao_troca_frente_e_fundo(self):
         """S17 (11/12): a vaga A é a parede que prendeu a caixa; num disparo foi a de trás (2,60 m, kappa -0,95), no
@@ -472,6 +493,37 @@ class TestModelo3D(Base):
         self.assertNotIn("__CENA__", html)
         self.assertAlmostEqual(r["pe_direito_m"], 2.064 + 0.75, delta=0.01)
         self.assertIn("erro", P.acao_modelo3d({}))  # nenhuma medição guardada ainda
+
+    def test_registro_da_galeria_e_descricao(self):
+        """O documento da galeria e a descrição em texto: números da medição, confiança e o que é incerto."""
+        P = self.P
+        exemplo = CAPS / "sala" / "exemplos" / "sala-2026-12-10.json"
+        self.assertIn("erro", P.acao_galeria({}))  # nenhuma medição guardada ainda
+        with mock.patch.object(P, "ULTIMA", str(exemplo)):
+            g = P.acao_galeria({"nome": "Sala de aula", "fonte": "real", "origem": "duas gravações no mesmo lugar"})
+        reg = g["registro"]
+        self.assertEqual(reg["id"], "2026-12-10-sala-de-aula")
+        self.assertEqual((reg["nome"], reg["fonte"], reg["quando"]), ("Sala de aula", "real", "2026-12-10"))
+        self.assertEqual(reg["qualidade"]["teto"], "alta")
+        self.assertEqual(reg["qualidade"]["paredes"]["esquerda"], "alta")
+        self.assertEqual(reg["condicoes"]["temperatura_c"], 25.0)
+        d = reg["descricao"]
+        self.assertEqual(len(d), 7)
+        self.assertTrue(all(isinstance(x, str) and x.strip() for x in d))
+        tudo = " ".join(d)
+        for frase in ("sem câmera", "em 10/12/2026: duas gravações no mesmo lugar", "2,06\u00a0m acima do tampo",
+                      "confiança alta", "2,81\u00a0m", "podem estar trocadas", "você (perto do celular)",
+                      "acertou 94% das vezes", "girar o celular ~90°", "trena"):
+            self.assertIn(frase, tudo)
+        for ruim in ("None", "nan", "{", "}"):
+            self.assertNotIn(ruim, tudo)
+        # a parede de confiança baixa sai com uma casa só e marcada como inferida; a alta com duas e ± em cm
+        self.assertRegex(d[2], r"parede da frente a 2,8\u00a0m do celular \(inferida pelo formato da sala, confiança baixa")
+        self.assertRegex(d[2], r"parede da esquerda a 3,6\d\u00a0m do celular \(medida, confiança alta, ±\d+\u00a0cm\)")
+        self.assertIn("parede do fundo a 3,25", d[2])
+        # o id não muda entre chamadas (gravar de novo substitui a mesma sala na galeria)
+        with mock.patch.object(P, "ULTIMA", str(exemplo)):
+            self.assertEqual(P.acao_galeria({"nome": "Sala de aula"})["registro"]["id"], reg["id"])
 
 
 if __name__ == "__main__":

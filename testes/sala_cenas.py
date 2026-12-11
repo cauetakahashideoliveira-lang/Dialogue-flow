@@ -40,6 +40,11 @@ TIPOS_FORA = ("em_l", "divisoria", "movel", "lixo")
 # ímpar = fora do catálogo (em L, divisória, móvel grande e lixo, em rodízio).
 SEMENTES_CALIBRACAO = range(1000, 1120)
 SEMENTES_TESTE = range(7000, 7120)
+# Salas-caixa com ÁUDIO simulado (testes/sala_simulada.py + eco.analisar): ecos que se misturam como no aparelho
+# (retornos a menos de ~8 cm viram um), kappa com o viés do afastamento lateral dos alto-falantes. Entram como
+# positivas na calibração (as cenas acima, sem áudio, são otimistas demais: só juntam retornos a menos de 1,2 cm).
+SEMENTES_AUDIO_CALIBRACAO = range(2000, 2100)
+SEMENTES_AUDIO_TESTE = range(8000, 8100)
 
 
 # --------------------------------------------------------------------------- geometria plana
@@ -503,6 +508,45 @@ def exemplo(semente):
     return {"semente": semente, "rotulo": c["rotulo"], "positivo": c["rotulo"] == "caixa", "cena": c, "ecos": e}
 
 
+def _modulo(nome, arquivo):
+    spec = importlib.util.spec_from_file_location(nome, arquivo)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+_ECO = []
+
+
+def sala_audio(semente):
+    """Uma sala-caixa com áudio simulado e os ecos que o eco.py tira dela (o mesmo formato de `exemplo`).
+
+    Paredes de 1,8 a 4 m, teto de 1,7 a 2,6 m acima da mesa, celular girado 0–90°. Blocos curtos (us e au, 2
+    repetições) para caber nos testes; a varredura usa blocos mais longos, com ecos um pouco mais limpos."""
+    if not _ECO:
+        sys.path.insert(0, str(AQUI))
+        _ECO.append(_modulo("cap_sala_eco_cenas", AQUI.parent / "controle-ir" / "capacidades" / "sala" / "eco.py"))
+        import sala_simulada
+        _ECO.append(sala_simulada)
+    E, SIM = _ECO
+    rng = random.Random(semente)
+    esq, dir_, frente, tras = (round(rng.uniform(1.8, 4.0), 2) for _ in range(4))
+    h = round(rng.uniform(1.7, 2.6), 2)
+    giro = round(rng.uniform(0.0, 90.0), 1)
+    blocos = [dict(E.BLOCOS_COMPLETO[0], dur=0.2, periodo=0.4, reps=2),
+              dict(E.BLOCOS_COMPLETO[1], dur=0.25, periodo=0.45, reps=2)]
+    d, agenda, _ = SIM.simular(blocos, E.montar_sinal, paredes=(esq, dir_, frente, tras), h=h, yaw=giro,
+                               semente=semente)
+    r = E.analisar(d, agenda, SIM.TAXA, blocos, 343.2)
+    # normal de cada parede no referencial do celular: n(α) = (−sen α, cos α), kappa = cos α
+    paredes = [{"lado": "frente", "angulo_graus": -giro, "D": frente},
+               {"lado": "tras", "angulo_graus": 180.0 - giro, "D": tras},
+               {"lado": "esquerda", "angulo_graus": 90.0 - giro, "D": esq},
+               {"lado": "direita", "angulo_graus": -90.0 - giro, "D": dir_}]
+    c = cena([], H=h, verdade={"H": h, "paredes": paredes, "giro_graus": giro}, rotulo="caixa_audio")
+    return {"semente": semente, "rotulo": "caixa_audio", "positivo": True, "cena": c, "ecos": r["ecos"]}
+
+
 def _geometria():
     spec = importlib.util.spec_from_file_location(
         "cap_sala_geometria_cenas", AQUI.parent / "controle-ir" / "capacidades" / "sala" / "geometria.py")
@@ -526,13 +570,13 @@ def certa(cand, verdade, tol_d=0.05, tol_k=0.35):
     return len(paredes) >= 2
 
 
-def avaliar(sementes, G=None):
+def avaliar(sementes, G=None, audio=()):
     """Para cada semente: rótulo, se é sala-caixa, as candidatas, a concordância da 1ª, a margem e se a 1ª está
-    certa (só nas salas-caixa)."""
+    certa (só nas salas-caixa). `audio`: sementes de salas-caixa com áudio simulado (`sala_audio`), avaliadas junto."""
     G = G or _geometria()
     out = []
-    for s in sementes:
-        ex = exemplo(s)
+    for s, ex in [(s, None) for s in sementes] + [(s, "audio") for s in audio]:
+        ex = exemplo(s) if ex is None else sala_audio(s)
         teto = G.achar_teto(ex["ecos"])
         cands = G.candidatos(ex["ecos"], teto) if teto else []
         v = G.veredito(cands, limiar=0.0, margem_min=0.0)
@@ -543,6 +587,23 @@ def avaliar(sementes, G=None):
     return out
 
 
+def contar_paredes(cand, verdade, tol_d=0.05, tol_k=0.35):
+    """(teto certo, paredes certas, paredes falsas) da candidata contra a verdade: cada parede dela casa com no
+    máximo uma de verdade (±tol_d, kappa ±tol_k); a que não casa é falsa."""
+    if not cand or "paredes" not in verdade:
+        return False, 0, 0
+    livres = [(w["D"], math.cos(math.radians(w["angulo_graus"]))) for w in verdade["paredes"]]
+    certas = falsas = 0
+    for d, k in (p for p in cand["paredes"].values() if p):
+        j = next((j for j, (D, kk) in enumerate(livres) if abs(d - D) <= tol_d and abs(k - kk) <= tol_k), None)
+        if j is None:
+            falsas += 1
+        else:
+            certas += 1
+            livres.pop(j)
+    return abs(cand["h"] - verdade["H"]) <= tol_d, certas, falsas
+
+
 def taxas(avaliados, limiar, margem_min=0.0):
     """Falsa aceitação: fora do catálogo que NÃO sai como "nenhum modelo explica bem". Falsa rejeição: sala-caixa
     que sai como "nenhum modelo explica bem". Nas salas-caixa aceitas: quantas saem "explica" com a sala certa,
@@ -550,14 +611,31 @@ def taxas(avaliados, limiar, margem_min=0.0):
     pos = [a for a in avaliados if a["positivo"]]
     neg = [a for a in avaliados if not a["positivo"]]
     aceitas = [a for a in pos if a["concordancia"] >= limiar]
-    por_tipo = {}
+    por_tipo, rejeitadas = {}, {}
     for a in neg:
         t = por_tipo.setdefault(a["rotulo"], [0, 0])
         t[0] += a["concordancia"] >= limiar
         t[1] += 1
+    for a in pos:
+        t = rejeitadas.setdefault(a["rotulo"], [0, 0])
+        t[0] += a["concordancia"] < limiar
+        t[1] += 1
+    paredes = {}
+    for a in pos:
+        teto, certas, falsas = contar_paredes(a["candidatos"][0] if a["candidatos"] else None,
+                                              a["exemplo"]["cena"]["verdade"])
+        t = paredes.setdefault(a["rotulo"], {"teto_certo": 0, "salas": 0, "paredes_certas": 0, "paredes_falsas": 0,
+                                             "paredes": 0})
+        t["teto_certo"] += teto
+        t["salas"] += 1
+        t["paredes_certas"] += certas
+        t["paredes_falsas"] += falsas
+        t["paredes"] += len(a["exemplo"]["cena"]["verdade"]["paredes"])
     return {"falsa_aceitacao": round(sum(a["concordancia"] >= limiar for a in neg) / max(1, len(neg)), 3),
             "falsa_rejeicao": round(sum(a["concordancia"] < limiar for a in pos) / max(1, len(pos)), 3),
             "aceitas_por_tipo": {k: f"{v[0]}/{v[1]}" for k, v in por_tipo.items()},
+            "rejeitadas_por_tipo": {k: f"{v[0]}/{v[1]}" for k, v in rejeitadas.items()},
+            "por_parede": paredes,
             "caixas": {"explica_certa": sum(a["margem"] >= margem_min and a["certa"] for a in aceitas),
                        "explica_errada": sum(a["margem"] >= margem_min and not a["certa"] for a in aceitas),
                        "ambigua": sum(a["margem"] < margem_min for a in aceitas),
@@ -575,12 +653,12 @@ def _melhor_corte(valores, custo):
     return round((melhores[0] + melhores[-1]) / 2, 2)
 
 
-def calibrar(sementes=SEMENTES_CALIBRACAO, G=None):
-    """Os dois limiares do veredito, só com o conjunto de calibração:
+def calibrar(sementes=SEMENTES_CALIBRACAO, G=None, audio=SEMENTES_AUDIO_CALIBRACAO):
+    """Os dois limiares do veredito, só com o conjunto de calibração (cenas sem áudio + salas-caixa com áudio):
     1. `limiar` da concordância: minimiza falsa aceitação + falsa rejeição (pesos iguais);
     2. `margem_min`: nas salas-caixa aceitas, minimiza "explica" com a sala errada + "ambíguo" com a sala certa.
     Devolve os dois (2 casas) e as taxas nesse mesmo conjunto."""
-    av = avaliar(sementes, G)
+    av = avaliar(sementes, G, audio)
 
     def custo_limiar(c):
         t = taxas(av, c)
@@ -592,7 +670,8 @@ def calibrar(sementes=SEMENTES_CALIBRACAO, G=None):
         return sum((a["margem"] >= m) != a["certa"] for a in aceitas)
     margem = max(0.0, _melhor_corte([a["margem"] for a in aceitas] or [0.0], custo_margem))
     return {"limiar": limiar, "margem_min": margem, **taxas(av, limiar, margem),
-            "sementes": [min(sementes), max(sementes)], "n": len(av)}
+            "sementes": [min(sementes), max(sementes)],
+            "sementes_audio": [min(audio), max(audio)] if audio else None, "n": len(av)}
 
 
 if __name__ == "__main__":
@@ -600,4 +679,4 @@ if __name__ == "__main__":
     r = calibrar(G=G)
     print("calibração:", r)
     if "--teste" in sys.argv:
-        print("teste:", taxas(avaliar(SEMENTES_TESTE, G), r["limiar"], r["margem_min"]))
+        print("teste:", taxas(avaliar(SEMENTES_TESTE, G, SEMENTES_AUDIO_TESTE), r["limiar"], r["margem_min"]))

@@ -187,6 +187,63 @@ class TestRegressoes(unittest.TestCase):
         laterais = [sala["paredes"][n] for n in ("C", "D") if sala["paredes"][n]]
         self.assertFalse(len(laterais) == 2 and abs(laterais[0][0] - laterais[1][0]) < 0.05, laterais)
 
+    def test_busca_acha_a_caixa_fora_das_3_hipoteses_mais_fortes(self):
+        """S12 (11/12): a busca só combinava as 3 hipóteses mais fortes de cada vaga e, no empate, a quina teto-parede
+        vinha antes do eco direto do mesmo eco: a parede verdadeira ficava de fora (2,71 m no lugar de 3,40 m) e a
+        caixa saía errada em metade das salas-caixa sintéticas. Cenas em que só a subida coordenada acha a sala."""
+        import sala_cenas as SC
+        for semente in (3008, 3010, 3016, 3018):
+            ex = SC.exemplo(semente)
+            sala = G.ajustar(ex["ecos"], G.achar_teto(ex["ecos"]))
+            self.assertTrue(SC.certa(sala, ex["cena"]["verdade"]), (semente, sala and sala["paredes"]))
+
+    def test_cobertura_junta_previsoes_mais_perto_que_a_resolucao(self):
+        """S13 (11/12): duas previsões fortes a 5 cm uma da outra saem como um eco só no detector (os 4 pares se
+        espalham ±8 cm); a cobertura cobrava as duas e punia a sala certa. O grupo conta como visto."""
+        sala = {"h": 2.0, "paredes": {"A": (3.0, 1.0), "B": (2.5, -1.0), "C": (2.95, 0.0), "D": None}}
+        ecos = [{"r": r, "kappa": 0.0 if k is None else k, "confiavel": k is not None, "nivel": -20.0}
+                for nome, r, k, _ in G.prever(sala) if nome != "parede C"]  # a parede C some no eco da A
+        _, pares, _ = G.casar(sala, ecos)
+        _, cobertura, _, _, _ = G._quanto_explica(dict(sala, pares=pares), ecos, G._piso(ecos))
+        self.assertEqual(cobertura, 1.0)
+
+    def test_teto_com_direcao_incerta_ainda_e_teto(self):
+        """S14 (11/12): o eco do teto com kappa ruidoso (direção sem confiança) ficava de fora, e o "duplo" era o eco
+        mais perto de 2r mesmo vindo da frente."""
+        ecos = [{"r": 2.10, "kappa": 0.55, "confiavel": False, "nivel": -19.0, "cima_db": 4.0},
+                {"r": 2.60, "kappa": -0.95, "confiavel": True, "nivel": -18.0, "cima_db": -1.0},
+                {"r": 3.20, "kappa": 0.97, "confiavel": True, "nivel": -21.0, "cima_db": 0.0},
+                {"r": 4.17, "kappa": 0.90, "confiavel": True, "nivel": -22.0},   # mais perto de 2 × 2,10, de frente
+                {"r": 4.22, "kappa": 0.05, "confiavel": False, "nivel": -26.0}]  # o duplo de verdade
+        t = G.achar_teto(ecos)
+        self.assertAlmostEqual(t["r"], 2.10, delta=0.005)
+        self.assertEqual(ecos[t["i_duplo"]]["r"], 4.22)
+
+    def test_teto_nao_perde_para_parede_lateral_com_duplo_por_acaso(self):
+        """S15 (11/12): o eco duplo teto-mesa-teto valia +6 dB. Ele some em parte das salas e, com ~4 ecos por metro
+        depois de 4 m, uma parede lateral (kappa perto de 0) acha um "duplo" por acaso em 2r: o teto certo perdia em
+        44 de 150 salas com áudio simulado. Esta é uma delas (paredes 3,38/3,34/2,72/2,79 m, teto 1,95 m): o teto
+        saía em 3,34 m, a parede direita."""
+        ecos = [{"r": r, "kappa": k, "confiavel": c, "nivel": n, "cima_db": cima} for r, k, c, n, cima in (
+            (1.952, 0.0, True, -18.0, 3.0), (2.791, -0.63, False, -18.7, -1.8), (3.031, -0.91, True, -26.4, -3.4),
+            (3.343, 0.14, True, -16.7, 1.6), (3.900, -0.07, True, -19.2, -0.4), (4.355, -1.0, False, -22.1, -2.9),
+            (4.754, 0.4, False, -18.7, 4.4), (5.160, 0.56, False, -24.6, 4.7), (5.435, 1.0, False, -24.2, -0.6),
+            (5.582, -1.0, False, -25.8, 3.7), (5.905, -0.65, False, -26.5, 1.9), (6.090, 0.11, False, -24.9, 0.4),
+            (6.508, -0.84, True, -25.3, -4.0), (6.710, -0.14, True, -24.9, 2.0), (6.984, -0.65, False, -26.6, -2.7))]
+        t = G.achar_teto(ecos)
+        self.assertAlmostEqual(t["r"], 1.952, delta=0.005)
+        self.assertEqual(t["confianca"], "alta")
+
+    def test_eco_sem_direcao_vale_o_mesmo_como_parede_ou_quina(self):
+        """S16 (11/12): um eco de direção incerta valia 0,5 como parede e 0,8 como quina teto-parede; a caixa
+        preferia a parede em √(r² − h²), perto demais (na sala simulada girada 90°, um eixo saía 5,6 m, não 6,3 m)."""
+        h = 2.06
+        ecos = [{"r": h, "kappa": 0.0, "confiavel": True, "nivel": -20.0, "cima_db": 4.0},
+                {"r": 3.40, "kappa": -0.99, "confiavel": False, "nivel": -21.0}]
+        direto = {"h": h, "paredes": {"A": (3.40, -1.0), "B": None, "C": None, "D": None}}
+        quina = {"h": h, "paredes": {"A": (math.sqrt(3.40 ** 2 - h ** 2), -1.0), "B": None, "C": None, "D": None}}
+        self.assertGreater(G.casar(direto, ecos)[0], G.casar(quina, ecos)[0])
+
 
 class TestGeometria(unittest.TestCase):
     def test_direcao_de_duas_medicoes(self):

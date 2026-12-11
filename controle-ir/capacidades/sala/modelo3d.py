@@ -73,6 +73,19 @@ def _girar(p, graus):
     return (p[0] * c - p[1] * s, p[0] * s + p[1] * c)
 
 
+def lados_por_kappa(ka):
+    """{vaga: lado físico} de uma sala-caixa cuja vaga A tem kappa ka (as outras: -ka, √(1-ka²), -√(1-ka²)).
+    frente = a de kappa maior (para onde o topo do celular aponta), fundo = a oposta; das duas laterais, a de kappa
+    maior é a esquerda. Numa posição só, esquerda e direita são uma convenção (o espelho não se separa), mas a mesma
+    em todos os disparos. As vagas não servem de rótulo: A é a parede que prendeu a caixa e muda entre disparos
+    (regressão S17). O empate (sala a 45°) fica com a ordem A, B, C, D. varredura.lados_por_kappa é a mesma regra."""
+    ka = max(-1.0, min(1.0, float(ka)))
+    s = math.sqrt(max(0.0, 1 - ka * ka))
+    kappas = {"A": ka, "B": -ka, "C": s, "D": -s}
+    ordem = sorted("ABCD", key=lambda v: -kappas[v])
+    return {ordem[0]: "frente", ordem[1]: "esquerda", ordem[2]: "direita", ordem[3]: "fundo"}
+
+
 def paredes_do_celular(med):
     """Paredes no referencial do celular (na fusão, o da 1ª medição): [{n, d, confianca, pistas, vaga}] e se
     esquerda e direita podem estar trocadas."""
@@ -89,8 +102,12 @@ def paredes_do_celular(med):
         return [], True
     ka = max(-1.0, min(1.0, float(a.get("kappa", 0.0))))
     s = math.sqrt(max(0.0, 1 - ka * ka))
-    # kappas cos φ, -cos φ, sen φ, -sen φ (geometria._vagas); o lado de C é a convenção do espelho
+    # kappas cos φ, -cos φ, sen φ, -sen φ (geometria._vagas). O espelho segue `lados_por_kappa`: a lateral de kappa
+    # maior fica à esquerda, em qualquer disparo, seja qual for a parede que prendeu a caixa (regressão S17)
     normais = {"A": (s, ka), "B": (-s, -ka), "C": (-ka, s), "D": (ka, -s)}
+    esq = next(v for v, lado in lados_por_kappa(ka).items() if lado == "esquerda")
+    if normais[esq][0] > 0:
+        normais = {v: (-x, y) for v, (x, y) in normais.items()}
     return [{"n": normais[v], "d": (lista.get(v) or {}).get("distancia_m"), "vaga": v,
              "confianca": (lista.get(v) or {}).get("confianca", "nao_vista"),
              "pistas": (lista.get(v) or {}).get("pistas") or []} for v in "ABCD"], True

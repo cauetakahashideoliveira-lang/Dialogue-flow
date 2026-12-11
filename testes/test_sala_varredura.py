@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import os
 import sys
 import tempfile
@@ -31,10 +32,16 @@ import sala_simulada as SIM  # noqa: E402
 PAREDES = (2.9, 3.4, 3.2, 2.6)  # esquerda, direita, frente, trás a partir do celular (como no test_sala)
 H = 2.06
 OBJETOS = [((0.0, -0.5, 0.3), 0.15)]
-# a fusão entre disparos (disparos.fundir) ainda não foi escrita: sem ela não há estados acumulados. Estes testes
-# passam a rodar sozinhos quando o arquivo existir (ver docs/HANDOFF-sala.md).
+# sem a fusão entre disparos (disparos.fundir) não há estados acumulados: estes testes só pulam num pacote sem ela
 SEM_FUSAO = not (CAPS / "sala" / "disparos.py").exists()
 PRECISA_FUSAO = unittest.skipIf(SEM_FUSAO, "aguarda controle-ir/capacidades/sala/disparos.py (fusão dos disparos)")
+
+
+def _carregar_modulo(nome):
+    spec = importlib.util.spec_from_file_location("cap_sala_" + nome + "_teste", CAPS / "sala" / (nome + ".py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
 
 
 def _carregar(pasta):
@@ -340,7 +347,7 @@ class TestEfeitoDoUltimo(unittest.TestCase):
 
     @staticmethod
     def _out(teto, a):
-        return {"teto": {"r": teto}, "paredes": [{"vaga": "A", "distancia_m": a, "confianca": "alta"}]}
+        return {"teto": {"r": teto}, "paredes": [{"vaga": "A", "distancia_m": a, "kappa": 0.98, "confianca": "alta"}]}
 
     def test_sem_gabarito(self):
         ind = [self._out(2.10, 3.30)] + [self._out(2.06, 3.20)] * 4
@@ -348,11 +355,49 @@ class TestEfeitoDoUltimo(unittest.TestCase):
                self._out(2.06, 3.20)]
         r = self.V.efeito_ultimo(ind, acu)
         self.assertEqual(r["teto_m"], "não acrescentou informação")
-        self.assertEqual(r["A"], "não acrescentou informação")
+        self.assertEqual(r["frente"], "não acrescentou informação")
         acu[-1] = self._out(2.06, 3.10)
-        self.assertIn("afastou do 1º", self.V.efeito_ultimo(ind, acu)["A"])
+        self.assertIn("afastou do 1º", self.V.efeito_ultimo(ind, acu)["frente"])
         acu[-1] = self._out(2.06, 3.29)
-        self.assertIn("aproximou do 1º", self.V.efeito_ultimo(ind, acu)["A"])
+        self.assertIn("aproximou do 1º", self.V.efeito_ultimo(ind, acu)["frente"])
+
+    def test_parede_ancora_trocando_de_lado_nao_troca_frente_e_fundo(self):
+        """S17 (11/12): a vaga A é a parede que prendeu a caixa; num disparo foi a de trás (2,60 m, kappa -0,95), no
+        outro a da frente (3,20 m, kappa 0,95). A tabela e o erro contra a trena liam A como frente: 60 cm de "erro"
+        e "afastou do 1º disparo" sem nada ter mudado na sala."""
+        V = self.V
+
+        def sala(ka, a, b, c, d):
+            s = (1 - ka * ka) ** 0.5
+            return {"teto": {"r": 2.06}, "paredes": [
+                {"vaga": "A", "distancia_m": a, "kappa": round(ka, 2), "confianca": "alta"},
+                {"vaga": "B", "distancia_m": b, "kappa": round(-ka, 2), "confianca": "alta"},
+                {"vaga": "C", "distancia_m": c, "kappa": round(s, 2), "confianca": "media"},
+                {"vaga": "D", "distancia_m": d, "kappa": round(-s, 2), "confianca": "media"}]}
+        presa_atras = sala(-0.95, 2.60, 3.20, 2.90, 3.40)   # A = fundo; a lateral de kappa +0,31 é C (2,90 m)
+        presa_na_frente = sala(0.95, 3.20, 2.60, 2.90, 3.40)  # A = frente; a mesma lateral de kappa +0,31 é C
+        for out in (presa_atras, presa_na_frente):
+            linha = V.resumo(out)
+            self.assertEqual((linha["frente"], linha["fundo"], linha["esquerda"], linha["direita"]),
+                             (3.20, 2.60, 2.90, 3.40))
+        r = V.efeito_ultimo([presa_atras], [presa_atras, presa_na_frente])
+        for lado in ("frente", "fundo", "esquerda", "direita"):
+            self.assertEqual(r[lado], "não acrescentou informação", lado)
+        gab = {"teto_acima_do_celular_m": 2.06, "paredes": {"frente": 3.2, "fundo": 2.6}}
+        self.assertEqual(V._erros(V.resumo(presa_atras), gab), {"teto": 0.0, "frente": 0.0, "fundo": 0.0})
+
+    def test_lados_iguais_no_modelo3d_e_na_tabela(self):
+        """A tabela da varredura e o modelo 3D usam a mesma regra de lado (S17), para qualquer giro da sala."""
+        M = _carregar_modulo("modelo3d")
+        for graus in range(-180, 181, 5):
+            ka = round(math.cos(math.radians(graus)), 2)
+            self.assertEqual(self.V.lados_por_kappa(ka), M.lados_por_kappa(ka), ka)
+            med = {"paredes": [{"vaga": v, "distancia_m": 2.0 + i, "kappa": k, "confianca": "alta"} for i, (v, k) in
+                               enumerate(zip("ABCD", (ka, -ka, (1 - ka * ka) ** 0.5, -(1 - ka * ka) ** 0.5)))]}
+            paredes, _ = M.paredes_do_celular(med)
+            _, _, lados = M._lados(paredes)
+            self.assertEqual({lado: p["vaga"] for lado, p in lados.items()},
+                             {lado: v for v, lado in self.V.lados_por_kappa(ka).items()}, ka)
 
     def test_com_gabarito(self):
         V = self.V
@@ -364,7 +409,7 @@ class TestEfeitoDoUltimo(unittest.TestCase):
         self.assertIn("piorou", V._efeito_com_gabarito(ind, [{"teto": 0.02}, {"teto": -0.05}])["teto"])
 
     def test_erros_por_lado(self):
-        linha = {"teto_m": 2.10, "A": 3.25, "B": 2.55, "C": 3.0, "D": 3.5}
+        linha = {"teto_m": 2.10, "frente": 3.25, "fundo": 2.55, "esquerda": 3.0, "direita": 3.5}
         gab = {"teto_acima_do_celular_m": 2.06, "paredes": {"frente": 3.2, "fundo": 2.6, "esquerda": 2.9,
                                                              "direita": 3.4}}
         e = self.V._erros(linha, gab)

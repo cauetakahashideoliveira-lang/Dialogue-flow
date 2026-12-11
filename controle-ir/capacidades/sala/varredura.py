@@ -42,7 +42,7 @@ RUIDO_S = 2.0                # gravação do fundo, sem som
 FAIXAS_RUIDO = ((2000, 5000), (5000, 9000), (9000, 14000), (14000, 20500), (16000, 20500))
 TOL_M = 0.02                 # mudança menor que isso entre dois estados não conta como informação nova
 ESPERA_MAX_S = 140           # a Central corta a chamada em 170 s
-VAGAS = ("A", "B", "C", "D")
+LADOS = ("frente", "fundo", "esquerda", "direita")
 _MODS = {}
 
 
@@ -282,17 +282,41 @@ def prever(P, bandas, principal, rt60, mov, altura, bt, nulo):
     return copia(out)
 
 
+def lados_por_kappa(ka):
+    """{vaga: lado físico} de uma sala-caixa cuja vaga A tem kappa ka: a mesma regra de modelo3d.lados_por_kappa
+    (frente = kappa maior, fundo = a oposta, esquerda = a lateral de kappa maior; numa posição só, esquerda e direita
+    são convenção, a mesma em todos os disparos)."""
+    ka = max(-1.0, min(1.0, float(ka)))
+    s = math.sqrt(max(0.0, 1 - ka * ka))
+    kappas = {"A": ka, "B": -ka, "C": s, "D": -s}
+    ordem = sorted("ABCD", key=lambda v: -kappas[v])
+    return {ordem[0]: "frente", ordem[1]: "esquerda", ordem[2]: "direita", ordem[3]: "fundo"}
+
+
+def lados_fisicos(paredes):
+    """{lado: parede da geometria} pelo lado físico. As vagas A–D não servem de rótulo entre disparos: A é a parede
+    que prendeu a caixa e pode ser a de trás num disparo e a da frente no outro (regressão S17: a tabela e o erro
+    contra a trena trocavam frente e fundo)."""
+    por = {p.get("vaga"): p for p in paredes or [] if p.get("vaga")}
+    a = por.get("A") or {}
+    if a.get("kappa") is None:
+        return {}
+    return {lado: por.get(v) or {"vaga": v, "distancia_m": None, "confianca": "nao_vista"}
+            for v, lado in lados_por_kappa(a["kappa"]).items()}
+
+
 def resumo(out):
-    """Linha da tabela: teto, cada vaga de parede, área, escore e veredito."""
+    """Linha da tabela: teto, cada parede pelo lado físico (frente, fundo, esquerda, direita), área, escore e
+    veredito."""
     if not out:
         return None
-    par = {p["vaga"]: p for p in out.get("paredes") or []}
+    lados = lados_fisicos(out.get("paredes"))
     med = out.get("medidas") or {}
     c0 = (out.get("candidatos") or [{}])[0]
     v = out.get("veredito") or {}
     linha = {"teto_m": (out.get("teto") or {}).get("r")}
-    for n in VAGAS:
-        p = par.get(n) or {}
+    for n in LADOS:
+        p = lados.get(n) or {}
         linha[n] = p.get("distancia_m")
         linha["conf_" + n] = p.get("confianca", "nao_vista")
     linha.update({"area_m2": (med.get("area_m2") or {}).get("estimativa"),
@@ -383,13 +407,13 @@ def _val(linha, chave):
 
 
 def efeito_ultimo(individuais, acumulados, tol=TOL_M):
-    """Sem gabarito: o que a última captura fez com a estimativa acumulada, por grandeza (teto e cada vaga).
+    """Sem gabarito: o que a última captura fez com a estimativa acumulada, por grandeza (teto e cada lado).
     'não acrescentou' = mudou menos que tol; senão diz se afastou ou aproximou do que o 1º disparo sozinho dizia."""
     if len(acumulados) < 2 or not individuais:
         return None
     p1, ant, fim = resumo(individuais[0]), resumo(acumulados[-2]), resumo(acumulados[-1])
     out = {}
-    for ch in ("teto_m",) + VAGAS:
+    for ch in ("teto_m",) + LADOS:
         a, b, p = _val(ant, ch), _val(fim, ch), _val(p1, ch)
         if a is None and b is None:
             out[ch] = "sem estimativa"
@@ -629,7 +653,7 @@ def _fmt(v, casas=2):
 
 def tabela_md(pedido, estados, regs):
     """Tabela das previsões individuais e acumuladas (metros) e dos disparos inválidos."""
-    cab = "| # | disparo | teto | A | B | C | D | área m² | explica | veredito |"
+    cab = "| # | disparo | teto | frente | fundo | esquerda | direita | área m² | explica | veredito |"
     linhas = [f"# Varredura {pedido['sessao']} · posição {pedido['pose']['id']}", "",
               f"Velocidade do som {pedido['c_m_s']} m/s ({pedido.get('temperatura_c')} °C, "
               f"{pedido.get('temperatura_de')}); volume {pedido.get('volume')} do máximo; sinal {pedido.get('modo')}.",
@@ -643,9 +667,11 @@ def tabela_md(pedido, estados, regs):
         for k, out in enumerate(lista, 1):
             s = resumo(out)
             linhas.append(f"| {k} | {estados['ids'][k - 1]} | {_fmt(s['teto_m'])} | " +
-                          " | ".join(_fmt(s[v]) for v in VAGAS) +
+                          " | ".join(_fmt(s[v]) for v in LADOS) +
                           f" | {_fmt(s['area_m2'], 1)} | {_fmt(s['explica'])} | {_fmt(s['veredito'])} |")
         linhas.append("")
+    linhas += ["Frente = parede para onde o topo do celular aponta. Numa posição só, esquerda e direita podem estar "
+               "trocadas (o eco não separa o espelho); a convenção é a mesma em todos os disparos.", ""]
     ruins = [r for r in regs if not r.get("valido")]
     if ruins:
         linhas += ["## Disparos inválidos", ""] + [f"- {r['id']}: {'; '.join(r.get('motivos') or [])}" for r in ruins]
@@ -905,19 +931,18 @@ def refazer(P, a):
 
 # --------------------------------------------------------------------------- avaliação com gabarito (depois)
 def _erros(linha, gab):
-    """Erro (m) do teto e de cada parede contra o gabarito medido à trena. Frente/fundo pela direção do kappa; os
-    lados, sem direção numa medição só, pela atribuição de menor erro (dito no resultado)."""
+    """Erro (m) do teto e de cada parede contra o gabarito medido à trena. Frente e fundo pelo lado físico (a linha
+    de `resumo`, regressão S17); as laterais, sem espelho numa medição só, pela atribuição de menor erro (dito no
+    resultado)."""
     out = {}
     gab = dict(gab, paredes={k: v for k, v in (gab.get("paredes") or {}).items() if v and v > 0})  # 0 = sem trena
     if linha.get("teto_m") is not None and (gab.get("teto_acima_do_celular_m") or 0) > 0:
         out["teto"] = round(linha["teto_m"] - gab["teto_acima_do_celular_m"], 3)
     par = gab.get("paredes") or {}
-    vagas = {v: linha.get(v) for v in VAGAS if linha.get(v) is not None}
-    # A (kappa ≈ cos φ ≥ 0) olha para a frente do topo; B, para trás; C e D, para os lados
-    for v, lado in (("A", "frente"), ("B", "fundo")):
-        if v in vagas and par.get(lado) is not None:
-            out[lado] = round(vagas[v] - par[lado], 3)
-    lados = [vagas[v] for v in ("C", "D") if v in vagas]
+    for lado in ("frente", "fundo"):
+        if linha.get(lado) is not None and par.get(lado) is not None:
+            out[lado] = round(linha[lado] - par[lado], 3)
+    lados = [linha[v] for v in ("esquerda", "direita") if linha.get(v) is not None]
     reais = [par[x] for x in ("esquerda", "direita") if par.get(x) is not None]
     if lados and reais:
         if len(lados) == 2 and len(reais) == 2:

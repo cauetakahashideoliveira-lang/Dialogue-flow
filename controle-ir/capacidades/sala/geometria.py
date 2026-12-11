@@ -37,9 +37,46 @@ def _perto(ecos, r, tol, kappa=None, tol_k=TOL_K, usados=()):
 
 
 # --------------------------------------------------------------------------- teto
+# Pesos do escore do teto (dB somados ao nível do eco). Medidos em 150 salas-caixa simuladas com áudio
+# (testes/sala_cenas.py, `salas_audio`): o eco duplo teto-mesa-teto só aparece em parte delas (some no meio de
+# outros ecos perto de 2h) e, com ~4 ecos por metro entre 4 e 8 m, um eco qualquer acha um "duplo" por acaso em 2r.
+# Com +6 dB para o duplo, o teto certo perdia para uma parede lateral em 44 de 150 (regressão S15).
+TETO_DUPLO_DB = 3.0      # o eco duplo em 2r
+TETO_SEM_DUPLO_DB = 1.5  # eco forte cujo duplo deveria aparecer e não aparece
+TETO_PRECISO_DB = 2.0    # direção confiável e |kappa| ≤ 0,05: alto-falantes e microfones estão no plano da mesa, o
+                         # teto fica à mesma distância de todos; uma parede lateral pega ±0,1–0,2 do afastamento
+                         # lateral deles
+TETO_KAPPA_PRECISO = 0.05
+
+
+def _escore_teto(ecos, i, forte, r_lim):
+    """(escore, índice do duplo ou None, pistas) do eco i como teto."""
+    e = ecos[i]
+    s, pistas = e["nivel"], []
+    # o duplo: o eco mais perto de 2r com direção compatível, não só o mais perto (S14)
+    j = _perto(ecos, 2 * e["r"], 0.05, 0.0, tol_k=0.5, usados={i})
+    if j is not None:
+        s += TETO_DUPLO_DB
+        pistas.append(f"eco duplo teto-mesa-teto em {ecos[j]['r']:.2f} m (2 × {e['r']:.2f})")
+    elif 2 * e["r"] <= r_lim and e["nivel"] >= forte:
+        s -= TETO_SEM_DUPLO_DB  # eco forte cujo duplo deveria aparecer e não aparece: parede, não teto
+    cima = e.get("cima_db")
+    if cima is not None:
+        s += 0.4 * max(-5.0, min(10.0, cima))
+        if cima >= 2.0:
+            pistas.append(f"{cima:.0f} dB mais forte no alto-falante de cima (virado para o teto)")
+    if e.get("confiavel"):
+        s += 1.0
+        if abs(e["kappa"]) <= TETO_KAPPA_PRECISO:
+            s += TETO_PRECISO_DB
+            pistas.append(f"direção exatamente para cima (kappa {e['kappa']:+.2f})")
+    return s, j, pistas
+
+
 def achar_teto(ecos, r_min=1.2, r_max=4.5, r_lim=8.4):
-    """O teto: eco quase sem kappa (em cima), com o eco duplo teto-mesa-teto em 2r e mais forte no alto-falante de
-    cima (o fone, virado para o teto). Devolve {r, confianca, pistas, i, i_duplo} ou None."""
+    """O teto: eco sem kappa (em cima, à mesma distância dos dois alto-falantes), com o eco duplo teto-mesa-teto em
+    2r e mais forte no alto-falante de cima (o fone, virado para o teto). Devolve {r, confianca, pistas, i, i_duplo,
+    margem_db} ou None."""
     if not ecos:
         return None
     niveis = sorted(e["nivel"] for e in ecos)
@@ -47,31 +84,27 @@ def achar_teto(ecos, r_min=1.2, r_max=4.5, r_lim=8.4):
     cands = []
     for i, e in enumerate(ecos):
         k = e.get("kappa")
-        if k is None or abs(k) > 0.35 or not (r_min <= e["r"] <= r_max):
+        # a direção só barra quando é confiável (regressão S14: o eco do teto com kappa ruidoso ficava de fora)
+        if k is None or (abs(k) > 0.35 and e.get("confiavel")) or not (r_min <= e["r"] <= r_max):
             continue
-        s, pistas = e["nivel"], []
-        j = _perto(ecos, 2 * e["r"], 0.05)
-        duplo = j is not None and (ecos[j].get("kappa") is None or abs(ecos[j]["kappa"]) <= 0.5)
-        if duplo:
-            s += 6.0
-            pistas.append(f"eco duplo teto-mesa-teto em {ecos[j]['r']:.2f} m (2 × {e['r']:.2f})")
-        elif 2 * e["r"] <= r_lim and e["nivel"] >= forte:
-            s -= 4.0  # eco forte cujo duplo deveria aparecer e não aparece: parede, não teto
-        cima = e.get("cima_db")
-        if cima is not None:
-            s += 0.4 * max(-5.0, min(10.0, cima))
-            if cima >= 2.0:
-                pistas.append(f"{cima:.0f} dB mais forte no alto-falante de cima (virado para o teto)")
-        if e.get("confiavel"):
-            s += 1.0
-        cands.append((s, i, j if duplo else None, pistas, cima))
+        s, j, pistas = _escore_teto(ecos, i, forte, r_lim)
+        cands.append((s, i, j, pistas, e.get("cima_db")))
     if not cands:
         return None
     cands.sort(key=lambda c: -c[0])
     s, i, j, pistas, cima = cands[0]
     margem = s - cands[1][0] if len(cands) > 1 else 10.0
-    sinais = (j is not None) + (cima is not None and cima >= 2.0) + (margem >= 3.0)
-    confianca = "alta" if j is not None and sinais >= 2 else ("media" if sinais >= 1 else "baixa")
+    preciso = bool(ecos[i].get("confiavel")) and abs(ecos[i]["kappa"]) <= TETO_KAPPA_PRECISO
+    sinais = (j is not None) + (cima is not None and cima >= 2.0) + (margem >= 3.0) + preciso
+    # alta pede uma pista forte (direção exata para cima, ou o fone bem mais alto: 14 dB na sala real de 10/12) e mais
+    # uma. Nas 100 salas de teste com áudio simulado (testes/sala_cenas.py, sementes 8000–8099), o teto saiu certo em
+    # 50 de 53 "alta", 22 de 25 "média" e 10 de 22 "baixa" (S15)
+    if (preciso or (cima is not None and cima >= 6.0)) and sinais >= 2:
+        confianca = "alta"
+    elif sinais >= 2 or preciso:
+        confianca = "media"
+    else:
+        confianca = "baixa"
     return {"r": ecos[i]["r"], "confianca": confianca, "pistas": pistas, "i": i, "i_duplo": j,
             "margem_db": round(margem, 1)}
 
@@ -84,13 +117,15 @@ def hipoteses(ecos, h, excluir=()):
     for i, e in enumerate(ecos):
         if i in excluir or e.get("kappa") is None:
             continue
+        conf = bool(e.get("confiavel"))
         if e["r"] >= R_MIN_PAREDE:
-            hs.append({"d": e["r"], "kappa": e["kappa"], "direto": i})
+            hs.append({"d": e["r"], "kappa": e["kappa"], "direto": i, "confiavel": conf})
         if h and e["r"] > h + 0.25:
             d = math.sqrt(e["r"] ** 2 - h ** 2)
             kw = e["kappa"] * e["r"] / d
-            if d >= R_MIN_PAREDE and abs(kw) <= 1.15:
-                hs.append({"d": round(d, 3), "kappa": max(-1.0, min(1.0, kw)), "quina": i})
+            # kappa sem confiança não barra a quina (regressão S14): a vaga dá a direção da parede
+            if d >= R_MIN_PAREDE and (abs(kw) <= 1.15 or not conf):
+                hs.append({"d": round(d, 3), "kappa": max(-1.0, min(1.0, kw)), "quina": i, "confiavel": conf})
     # a mesma parede vista pelos dois caminhos vira uma hipótese só
     juntas = []
     for hp in sorted(hs, key=lambda x: x["d"]):
@@ -98,6 +133,7 @@ def hipoteses(ecos, h, excluir=()):
                     and ("direto" in hp) != ("direto" in j) and ("quina" in hp) != ("quina" in j)), None)
         if par:
             par.update({k: v for k, v in hp.items() if k in ("direto", "quina")})
+            par["confiavel"] = bool(par.get("confiavel") or hp.get("confiavel"))
             if "direto" in hp:
                 par["d"], par["kappa"] = hp["d"], hp["kappa"]
         else:
@@ -148,10 +184,14 @@ def casar(sala, ecos, piso=None, ancoras=()):
             continue
         e = ecos[i]
         bom_k = bool(k is not None and e.get("kappa") is not None and e.get("confiavel") and abs(e["kappa"] - k) <= TOL_K)
-        if nome.startswith("parede") and not bom_k and not e.get("confiavel"):
-            fator = 0.5  # só a distância bate
+        if bom_k:
+            fator = 1.3
+        elif not e.get("confiavel"):
+            # só a distância bate, e vale o mesmo como parede ou como quina (regressão S16: valia 0,5 como parede e
+            # 0,8 como quina teto-parede, e a parede saía em √(r² − h²), perto demais)
+            fator = 0.65
         else:
-            fator = 1.3 if bom_k else 0.8
+            fator = 0.8  # previsão sem direção (vai-e-volta) num eco de direção confiável
         usados.add(i)
         pares.append((nome, i, bom_k))
         v = w * _peso(e, piso) * fator
@@ -166,44 +206,44 @@ def _vagas(ka):
     return {"A": ka, "B": -ka, "C": s, "D": -s}
 
 
-def ajustar(ecos, teto, n_ancoras=6, n_por_vaga=3):
-    """A melhor sala-caixa: 4 paredes perpendiculares (kappas cos φ, -cos φ, sen φ, -sen φ) presas nos ecos."""
+def _ordem_hipotese(hp):
+    """Mais forte primeiro; na mesma força, o eco direto antes da quina teto-parede (regressão S12: o mesmo eco
+    dava as duas hipóteses com força igual, a quina, mais perto, vinha antes e a parede verdadeira ficava fora das
+    opções da vaga)."""
+    return (-hp["forca"], 0 if "direto" in hp else 1, hp["d"])
+
+
+TOL_VAGA, TOL_VAGA_INCERTA = 0.3, 0.7  # kappa da hipótese x kappa da vaga: direção confiável / sem confiança
+
+
+def _opcoes(hs, anc, vagas, n_por_vaga):
+    """As hipóteses de cada vaga (B, C, D) compatíveis com a âncora, as mais fortes primeiro, mais "nenhuma". Um eco
+    sem direção confiável tem kappa ruidoso: cabe numa faixa mais larga (regressão S14)."""
+    opcoes = {}
+    for n in ("B", "C", "D"):
+        c = [hp for hp in hs if hp is not anc and abs(hp["kappa"] - vagas[n]) <=
+             (TOL_VAGA if hp.get("confiavel", True) else TOL_VAGA_INCERTA)]
+        opcoes[n] = [None] + sorted(c, key=_ordem_hipotese)[:n_por_vaga]
+    return opcoes
+
+
+N_ANCORAS, N_INICIAL, N_MAX, RODADAS = 8, 3, 10, 3
+
+
+def ajustar(ecos, teto, n_ancoras=N_ANCORAS, n_por_vaga=N_INICIAL):
+    """A melhor sala-caixa: 4 paredes perpendiculares (kappas cos φ, -cos φ, sen φ, -sen φ) presas nos ecos.
+    A busca é a de `_caixas` (todas as combinações das 3 hipóteses mais fortes de cada vaga e depois subida
+    coordenada, vaga por vaga, entre as 10 mais fortes); a escolhida é a de mais pontos."""
     if not teto:
         return None
-    h = teto["r"]
-    excluir = {teto["i"]} | ({teto["i_duplo"]} if teto.get("i_duplo") is not None else set())
-    hs = hipoteses(ecos, h, excluir)
-    vazio = {"h": h, "paredes": {n: None for n in ORDEM}, "pontos": 0.0, "apoio": 0.0, "pares": []}
-    if not hs:
-        return vazio
-    piso = _piso(ecos)
-    for hp in hs:
-        hp["forca"] = _forca(hp, ecos, piso)
-        hp["ancora"] = hp.get("direto", hp.get("quina"))
-    ancoras = sorted(hs, key=lambda x: -x["forca"])[:n_ancoras]
+    vazio = {"h": teto["r"], "paredes": {n: None for n in ORDEM}, "pontos": 0.0, "apoio": 0.0, "pares": []}
     melhor = None
-    for anc in ancoras:
-        vagas = _vagas(anc["kappa"])
-        opcoes = {}
-        for n in ("B", "C", "D"):
-            c = [hp for hp in hs if hp is not anc and abs(hp["kappa"] - vagas[n]) <= 0.3]
-            opcoes[n] = [None] + sorted(c, key=lambda x: -x["forca"])[:n_por_vaga]
-        for b in opcoes["B"]:
-            for c in opcoes["C"]:
-                for d in opcoes["D"]:
-                    esc = [x for x in (anc, b, c, d) if x is not None]
-                    if len({x["ancora"] for x in esc}) < len(esc):
-                        continue  # um eco não pode ser duas paredes (regressão S10)
-                    sala = {"h": h, "paredes": {"A": (anc["d"], vagas["A"])}}
-                    for n, x in (("B", b), ("C", c), ("D", d)):
-                        sala["paredes"][n] = (x["d"], vagas[n]) if x else None
-                    pontos, pares, apoio = casar(sala, ecos, piso, {x["ancora"] for x in esc})
-                    if melhor is None or pontos > melhor["pontos"]:
-                        tipos = {n: ("direto" if "direto" in x else "quina") for n, x in
-                                 zip(("A", "B", "C", "D"), (anc, b, c, d)) if x is not None}
-                        melhor = {**sala, "pontos": round(pontos, 3), "apoio": round(apoio, 3), "pares": pares,
-                                  "ancora": tipos}
-    return melhor or vazio
+    for s in _caixas(ecos, teto, n_ancoras, n_por_vaga):
+        if melhor is None or s["_bruto"] > melhor["pontos"]:
+            melhor = s
+    if melhor is None:
+        return vazio
+    return {k: v for k, v in melhor.items() if k != "_bruto"}
 
 
 def teste_nulo(ecos, teto, n=24, semente=7):
@@ -233,12 +273,17 @@ def teste_nulo(ecos, teto, n=24, semente=7):
 # --------------------------------------------------------------------------- candidatos e veredito
 # Não há catálogo de plantas: os "candidatos" são as melhores salas-caixa distintas montadas a partir dos próprios ecos.
 # explica, cobertura e concordancia são frações (0–1) e `pontos` é um escore: nenhum deles é probabilidade.
-# Os limiares do veredito foram calibrados em cenas sintéticas SEPARADAS das de teste (testes/sala_cenas.py,
-# `calibrar`): o conjunto, as sementes e as taxas estão lá. Valem para o gerador sintético; com medições reais
-# (trena como gabarito) eles têm de ser refeitos.
-LIMIAR_CONCORDANCIA = 0.83  # calibrado: sementes 1000–1119 (60 caixas; 15 em L, 15 divisória, 15 móvel, 15 lixo)
-MARGEM_AMBIGUA = 0.11       # calibrado nas mesmas sementes (só as salas-caixa aceitas)
+# Os limiares do veredito foram calibrados em exemplos SEPARADOS dos de teste (testes/sala_cenas.py, `calibrar`):
+# cenas sem áudio (sementes 1000–1119: 60 caixas; 15 em L, 15 divisória, 15 móvel, 15 lixo) e 100 salas-caixa com
+# áudio simulado (sementes 2000–2099). Valem para os simuladores; com medições reais (trena) têm de ser refeitos.
+# No teste (sementes 7000–7119 e 8000–8099, rodado uma vez): ecos de lixo aceitos 2/15; salas-caixa recusadas 18/160.
+# Uma posição só NÃO separa a caixa de uma sala em L, com divisória ou com um móvel grande: 39 de 45 passaram. A forma
+# se separa com mais posições (poses.py).
+LIMIAR_CONCORDANCIA = 0.77  # concordância mínima: abaixo disso os ecos não formam sala (ruído, ou outra forma)
+MARGEM_AMBIGUA = 0.07       # 1ª − 2ª candidata abaixo disso: ambíguo (calibrado só nas salas-caixa aceitas)
 PESO_FORTE = 0.5           # previsões com peso >= isto (paredes, teto, quinas, duplo) entram na `cobertura`
+RES_DETECTOR_M = 0.10      # o eco.py soma os 4 pares alto-falante→microfone: cada eco se espalha até ±8 cm conforme a
+                           # direção, e retornos mais perto que ~10 cm saem como um eco só (medido na sala simulada)
 
 
 def _contam(ecos):
@@ -288,8 +333,13 @@ def _explicados(sala, ecos):
     return usados
 
 
-def _caixas(ecos, teto, n_ancoras=6, n_por_vaga=3):
-    """Todas as salas-caixa que `ajustar` avalia, na mesma ordem, com o escore bruto (para desempatar igual a ele)."""
+def _caixas(ecos, teto, n_ancoras=N_ANCORAS, n_por_vaga=N_INICIAL, n_max=N_MAX, rodadas=RODADAS):
+    """Todas as salas-caixa avaliadas, na ordem em que foram avaliadas, com o escore bruto.
+
+    Para cada âncora (as n_ancoras hipóteses mais fortes): todas as combinações das n_por_vaga hipóteses mais fortes
+    de B, C e D (ou nenhuma) e, a partir da melhor, subida coordenada: troca uma vaga por vez por qualquer uma das
+    n_max mais fortes enquanto o escore sobe (até `rodadas` voltas). O corte fixo em 3 deixava a sala verdadeira de
+    fora em metade das salas-caixa sintéticas (regressão S12)."""
     h = teto["r"]
     excluir = {teto[c] for c in ("i", "i_duplo") if teto.get(c) is not None}
     hs = hipoteses(ecos, h, excluir)
@@ -300,26 +350,49 @@ def _caixas(ecos, teto, n_ancoras=6, n_por_vaga=3):
         hp["forca"] = _forca(hp, ecos, piso)
         hp["ancora"] = hp.get("direto", hp.get("quina"))
     out = []
-    for anc in sorted(hs, key=lambda x: -x["forca"])[:n_ancoras]:
+    for anc in sorted(hs, key=_ordem_hipotese)[:n_ancoras]:
         vagas = _vagas(anc["kappa"])
-        opcoes = {}
-        for n in ("B", "C", "D"):
-            c = [hp for hp in hs if hp is not anc and abs(hp["kappa"] - vagas[n]) <= 0.3]
-            opcoes[n] = [None] + sorted(c, key=lambda x: -x["forca"])[:n_por_vaga]
-        for b in opcoes["B"]:
-            for c in opcoes["C"]:
-                for d in opcoes["D"]:
-                    esc = [x for x in (anc, b, c, d) if x is not None]
-                    if len({x["ancora"] for x in esc}) < len(esc):
-                        continue
-                    sala = {"h": h, "paredes": {"A": (anc["d"], vagas["A"])}}
-                    for n, x in (("B", b), ("C", c), ("D", d)):
-                        sala["paredes"][n] = (x["d"], vagas[n]) if x else None
-                    pontos, pares, apoio = casar(sala, ecos, piso, {x["ancora"] for x in esc})
-                    tipos = {n: ("direto" if "direto" in x else "quina") for n, x in
-                             zip(ORDEM, (anc, b, c, d)) if x is not None}
-                    out.append({**sala, "pontos": round(pontos, 3), "apoio": round(apoio, 3), "pares": pares,
-                                "ancora": tipos, "_bruto": pontos})
+        todas = _opcoes(hs, anc, vagas, max(n_max, n_por_vaga))
+        vistas = {}
+
+        def avaliar(b, c, d):
+            chave = tuple(None if x is None else id(x) for x in (b, c, d))
+            if chave in vistas:
+                return vistas[chave]
+            esc = [x for x in (anc, b, c, d) if x is not None]
+            if len({x["ancora"] for x in esc}) < len(esc):
+                vistas[chave] = None  # um eco não pode ser duas paredes (regressão S10)
+                return None
+            sala = {"h": h, "paredes": {"A": (anc["d"], vagas["A"])}}
+            for n, x in (("B", b), ("C", c), ("D", d)):
+                sala["paredes"][n] = (x["d"], vagas[n]) if x else None
+            pontos, pares, apoio = casar(sala, ecos, piso, {x["ancora"] for x in esc})
+            tipos = {n: ("direto" if "direto" in x else "quina") for n, x in zip(ORDEM, (anc, b, c, d)) if x is not None}
+            cx = {**sala, "pontos": round(pontos, 3), "apoio": round(apoio, 3), "pares": pares, "ancora": tipos,
+                  "_bruto": pontos}
+            vistas[chave] = cx
+            out.append(cx)
+            return cx
+
+        melhor, escolha = None, None
+        ini = {n: todas[n][:n_por_vaga + 1] for n in ("B", "C", "D")}
+        for b in ini["B"]:
+            for c in ini["C"]:
+                for d in ini["D"]:
+                    cx = avaliar(b, c, d)
+                    if cx and (melhor is None or cx["_bruto"] > melhor["_bruto"]):
+                        melhor, escolha = cx, [b, c, d]
+        for _ in range(rodadas if melhor else 0):
+            subiu = False
+            for k, n in enumerate(("B", "C", "D")):
+                for x in todas[n]:
+                    tentativa = list(escolha)
+                    tentativa[k] = x
+                    cx = avaliar(*tentativa)
+                    if cx and cx["_bruto"] > melhor["_bruto"] + 1e-9:
+                        melhor, escolha, subiu = cx, tentativa, True
+            if not subiu:
+                break
     return out
 
 
@@ -348,8 +421,16 @@ def _quanto_explica(sala, ecos, piso):
     explica = sum(_peso(ecos[i], piso) for i in conta if i in usados) / total if total else 0.0
     fortes = [p for p in prever(sala) if p[3] >= PESO_FORTE and 0.45 <= p[1] <= 8.5]
     vistos = {nome for nome, _, _ in sala["pares"]}
-    peso_f = sum(p[3] for p in fortes)
-    cobertura = sum(p[3] for p in fortes if p[0] in vistos) / peso_f if peso_f else 0.0
+    # previsões mais perto que a resolução do detector viram um retorno só (regressão S13): o grupo conta como
+    # visto se qualquer uma delas casou, com o peso da mais forte
+    grupos = []
+    for p in sorted(fortes, key=lambda p: p[1]):
+        if grupos and p[1] - grupos[-1][-1][1] <= RES_DETECTOR_M:
+            grupos[-1].append(p)
+        else:
+            grupos.append([p])
+    peso_f = sum(max(p[3] for p in g) for g in grupos)
+    cobertura = sum(max(p[3] for p in g) for g in grupos if any(p[0] in vistos for p in g)) / peso_f if peso_f else 0.0
     conc = 2 * explica * cobertura / (explica + cobertura) if explica + cobertura else 0.0
     nao = sorted((i for i in conta if i not in usados), key=lambda i: -_peso(ecos[i], piso))
     return explica, cobertura, conc, nao, len(_contam(ecos)) - len(conta)
@@ -421,8 +502,8 @@ def veredito(cands, limiar=None, margem_min=None):
         cob is not None else f"concordância {c1:.0%}"
     if c1 < limiar:
         v = "nenhum modelo explica bem"
-        leitura = (f"a melhor sala-caixa {detalhe} (concordância {c1:.0%}, limiar {limiar:.0%}): a sala pode ter "
-                   "outra forma (em L, divisória, móvel grande), o teto pode estar errado ou os ecos são ruído")
+        leitura = (f"a melhor sala-caixa {detalhe} (concordância {c1:.0%}, limiar {limiar:.0%}): os ecos não formam "
+                   "uma sala-caixa (ruído, teto errado, ou a sala tem outra forma)")
     elif len(cands) > 1 and margem < margem_min:
         v = "ambíguo"
         leitura = (f"duas salas-caixa concordam quase o mesmo ({c1:.0%} e {c2:.0%}): meça de outra posição para "
@@ -431,7 +512,9 @@ def veredito(cands, limiar=None, margem_min=None):
         v = "explica"
         leitura = f"a melhor sala-caixa {detalhe}; concordância {c1:.0%}, {margem:.0%} acima da 2ª"
     return {"veredito": v, "concordancia": c1, "segunda": c2 if len(cands) > 1 else None, "margem": margem,
-            "explica": e1, "cobertura": cob, "limiar": limiar, "margem_min": margem_min, "leitura": leitura}
+            "explica": e1, "cobertura": cob, "limiar": limiar, "margem_min": margem_min, "leitura": leitura,
+            "limite": "uma posição só não separa uma sala-caixa de uma sala em L, com divisória ou com móvel grande "
+                      "(na simulação, 39 de 45 dessas passaram como caixa); mais posições separam"}
 
 
 def _onde(k):

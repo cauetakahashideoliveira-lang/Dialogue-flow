@@ -15,7 +15,9 @@ Previsões numa pose p de giro g, com o teto h = H − z acima dela (ida e volta
 - refletor pontual Q: r = |Q − p|, kappa = (Q − p)·t(g)/r (Q na altura do celular: a altura não é medida).
 
 Ordem: teto (consenso das poses), paredes como uma sala-caixa (a que mais ecos explica, cada eco com uma superfície
-só), depois os refletores pontuais nos ecos que sobram. Uma pose só não separa esquerda de direita (kappa é um
+só), depois os refletores pontuais nos ecos que sobram. O teto vale se o alto-falante de cima favorece o eco ou se a
+geometria decide: o eco fica na mesma distância em poses que nenhuma parede deixaria iguais. Se nenhum dos dois
+decide, o candidato vira a ambiguidade "teto ou parede" e a próxima posição anda para separar (regressão S21). Uma pose só não separa esquerda de direita (kappa é um
 cosseno): cada eco gera duas hipóteses, α = g ± arccos(kappa). Outra pose resolve quando as previsões das duas diferem
 mais que `resolucao_m` e os ecos confirmam uma e negam a outra.
 
@@ -44,6 +46,7 @@ N_ANCORAS = 8          # hipóteses mais fortes que servem de âncora da caixa
 N_POR_VAGA = 1         # hipóteses livres por direção da caixa (além de "nenhuma" e das votadas)
 N_VOTADAS = 2          # paredes votadas com a direção exata da caixa: as de mais pontos e as mais perto
 CIMA_DB_TETO = 1.0     # dB: o eco do teto chega mais forte no alto-falante de cima (média nas poses que o veem)
+TETO_FAIXA = (1.2, 4.5)  # m acima da mesa da pose que propõe: a mesma faixa do geometria.achar_teto (S22)
 MAX_OBJETOS = 12
 PESO_TIPO = {"direto": 1.0, "quina teto": 0.8}
 ORDEM_CONF = {"baixa": 1, "media": 2, "alta": 3}
@@ -51,6 +54,9 @@ PADRAO_INCERTEZA = {"xy_m": 0.01, "z_m": 0.01, "giro_graus": 3.0}
 GRADE_M = (-1.0, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0)
 GIROS_GRADE = (90.0, -90.0)
 EXPLORAR_M = (0.25, 0.5)  # m: passos para andar de lado quando nada ficou ambíguo e a sala não está determinada
+MAX_POSES_EXPLORAR = 5    # andar para explorar a sala até esta posição (P5); depois, só para separar ambiguidades
+PASSO_PAREDE_GRAUS = 1.0  # direções de parede testadas contra um candidato a teto (teto ou parede?)
+PASSOS_TETO = ((0.25, 0.0), (-0.25, 0.0), (0.0, 0.25), (0.0, -0.25), (0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5))
 REFERENCIAL = ("o da 1ª pose: origem no centro do celular da P1 sobre a mesa, +y = topo do celular na P1, +x = "
                "direita dele, z para cima (0 = tampo da mesa da P1), giro anti-horário visto de cima; metros e graus")
 LADOS = ((0.0, "frente"), (90.0, "esquerda"), (180.0, "fundo"), (-90.0, "direita"))
@@ -375,11 +381,75 @@ def _de_cima(e):
     return not isinstance(e["cima_db"], (int, float)) or e["cima_db"] >= CIMA_DB_TETO
 
 
+def _paredes_compativeis(ctx, sup):
+    """Direções α (graus, de PASSO_PAREDE_GRAUS em PASSO_PAREDE_GRAUS) de uma parede vertical que, sozinha, explicaria
+    os ecos `sup` [(pose, eco)] de um candidato a teto: a mesma D = r + n(α)·p em todas as poses (dentro de 3σ do eco e
+    da pose, nunca menos que TOL_MIN) e o kappa dos ecos confiáveis. O teto fica na mesma distância em qualquer lugar da
+    mesa; uma parede só fica quando o celular anda ao longo dela. Vazio: nenhuma parede faz isso, e o eco vem de cima."""
+    out = []
+    for i in range(int(round(360.0 / PASSO_PAREDE_GRAUS))):
+        a = math.radians(-180.0 + i * PASSO_PAREDE_GRAUS)
+        s, c = math.sin(a), math.cos(a)
+        Ds, ok = [], True
+        for k, e in sup:
+            p = ctx["ps"][k]
+            if e["conf"] and abs(math.cos(a - p["g"]) - e["k"]) > TOL_K + 3.0 * abs(math.sin(a - p["g"])) * p["sg"]:
+                ok = False
+                break
+            Ds.append((e["r"] + (-s * p["x"] + c * p["y"]), math.hypot(e["sig"], p["sxy"])))
+        if ok and all(abs(Ds[u][0] - Ds[v][0]) <= max(TOL_MIN, 3.0 * math.hypot(Ds[u][1], Ds[v][1]))
+                      for u in range(len(Ds)) for v in range(u + 1, len(Ds))):
+            out.append(round(math.degrees(a), 3))
+    return out
+
+
+def _intervalos(angs, passo=PASSO_PAREDE_GRAUS):
+    """[α em graus] → [[início, fim], ...] contínuos, em graus; o que atravessa ±180° fica num intervalo só (o fim
+    passa de 180) e o círculo inteiro vira [[-180, 180]]."""
+    angs = sorted(angs)
+    if not angs:
+        return []
+    if len(angs) >= int(round(360.0 / passo)):
+        return [[-180.0, 180.0]]
+    blocos = [[angs[0], angs[0]]]
+    for a in angs[1:]:
+        if a - blocos[-1][1] <= 1.5 * passo:
+            blocos[-1][1] = a
+        else:
+            blocos.append([a, a])
+    if len(blocos) > 1 and blocos[0][0] <= -180.0 + 0.5 * passo and blocos[-1][1] >= 180.0 - 1.5 * passo:
+        primeiro = blocos.pop(0)
+        blocos[-1][1] = primeiro[1] + 360.0
+    return [[round(lo, 1), round(hi, 1)] for lo, hi in blocos]
+
+
+def _lados_de(intervalos):
+    """Os lados da P1 (frente, esquerda, fundo, direita) a até 45° de alguma direção dos intervalos."""
+    out = []
+    for centro, nome in LADOS:
+        for lo, hi in intervalos:
+            dentro = any(lo <= centro + v <= hi for v in (-360.0, 0.0, 360.0))
+            if dentro or min(abs(_ang(centro - lo)), abs(_ang(centro - hi))) <= 45.0:
+                out.append(nome)
+                break
+    return out
+
+
+def _lados_txt(lados):
+    """["frente", "fundo"] → "da frente ou de trás"; os quatro → "de qualquer lado"."""
+    if len(lados) >= 4:
+        return "de qualquer lado"
+    nomes = {"frente": "da frente", "fundo": "de trás", "esquerda": "da esquerda", "direita": "da direita"}
+    return " ou ".join(nomes[x] for x in lados) or "de lado nenhum"
+
+
 def _teto(ctx, blocos):
     """Teto no referencial da P1 (H acima da mesa da P1) pelo consenso das poses: cada pose propõe um (o do bloco ou o
     de geometria.achar_teto, e cada par de ecos vindos de cima em h e 2h) e vale o H que mais poses confirmam com um
     eco quase sem kappa em H − z (e o duplo em 2(H − z)). Um H que outras poses negam (nenhum eco onde ele devia
-    estar) não entra."""
+    estar) não entra. O eco precisa vir de cima: o alto-falante de cima o favorece (CIMA_DB_TETO) ou a geometria
+    decide, porque nenhuma parede ficaria na mesma distância em todas as poses que o veem. Sem nenhum dos dois, o melhor
+    candidato que nenhuma pose nega fica em ctx["teto_pendente"] (a ambiguidade teto ou parede, regressão S21)."""
     cands = []
     for j, b in enumerate(blocos):
         p, E = ctx["ps"][j], ctx["E"][j]
@@ -397,7 +467,10 @@ def _teto(ctx, blocos):
             e2 = _casar(ctx, j, 2 * e["r"], 0.0, 2 * p["sz"], 0.0, {(j, e["pos"])})
             if e2 is not None and _de_cima(e2):
                 cands.append((round(e["r"] + p["z"], 6), 0, j))
-    melhor = None
+    melhor, pendente = None, None
+    ctx["teto_pendente"] = None
+    # um teto a 0,4 m da mesa é um objeto perto (S22): fora da faixa do achar_teto, nenhum par teto-duplo propõe
+    cands = [c for c in cands if TETO_FAIXA[0] <= c[0] - ctx["ps"][c[2]]["z"] <= TETO_FAIXA[1]]
     for H, oc, j in sorted(cands):
         sup, duplos, contra = [], [], 0
         for k, q in enumerate(ctx["ps"]):
@@ -414,18 +487,39 @@ def _teto(ctx, blocos):
                 duplos.append((k, e2))
         if len(sup) < contra or (len(sup) == contra and not duplos):
             continue
-        cimas = [e["cima_db"] for _, e in sup if isinstance(e["cima_db"], (int, float))]
-        if cimas and sum(cimas) / len(cimas) < CIMA_DB_TETO:
-            continue  # não vem de cima: uma parede de lado (kappa ≈ 0 também), não o teto
         chave = (sum(e["w"] for _, e in sup) + 0.5 * sum(e["w"] for _, e in duplos), oc, -H)
+        cimas = [e["cima_db"] for _, e in sup if isinstance(e["cima_db"], (int, float))]
+        cima = sum(cimas) / len(cimas) if cimas else None
+        geometria = None
+        if cima is not None and cima < CIMA_DB_TETO:
+            # não vem mais forte pelo alto-falante de cima: pode ser parede de lado (kappa ≈ 0 também). Vale se as
+            # poses decidem: todas as que o alcançam o veem na mesma distância (uma que não vê pode estar vendo outra
+            # superfície por coincidência) e nenhuma parede sozinha fica assim. Senão, fica pendente
+            if contra:
+                continue
+            angs = _paredes_compativeis(ctx, sup)
+            if angs:
+                if pendente is None or chave > pendente[0]:
+                    pendente = (chave, sup, angs, cima)
+                continue
+            geometria = cima
         if melhor is None or chave > melhor[0]:
-            melhor = (chave, sup, duplos, max(oc, *(c[1] for c in cands if abs(c[0] - H) <= 0.03)))
+            melhor = (chave, sup, duplos, max(oc, *(c[1] for c in cands if abs(c[0] - H) <= 0.03)), geometria)
+    acima = None
+    if melhor is not None and melhor[4] is None and pendente is not None:
+        # um eco de cima mais longe que um candidato ainda não decidido pode ser a quina dele com uma parede
+        # (R = √(d² + h²) > h; a do fundo não muda andando de lado): só vale depois que o mais baixo cair
+        Hm, Hp = _media_teto(ctx, melhor[1])[0], _media_teto(ctx, pendente[1])[0]
+        if Hp < Hm - 0.05:
+            acima, melhor = (Hm, [k for k, _ in melhor[1]]), None
     if melhor is None:
+        if pendente is not None:
+            _, sup, angs, cima = pendente
+            H, sH = _media_teto(ctx, sup)
+            ctx["teto_pendente"] = {"H": H, "sH": sH, "sup": sup, "angulos": angs, "cima_db": cima, "acima": acima}
         return None, set()
-    _, sup, duplos, oc = melhor
-    pesos = [1.0 / (e["sig"] ** 2 + ctx["ps"][k]["sz"] ** 2) for k, e in sup]
-    H = sum(w * (e["r"] + ctx["ps"][k]["z"]) for w, (k, e) in zip(pesos, sup)) / sum(pesos)
-    sH = 1.0 / math.sqrt(sum(pesos))
+    _, sup, duplos, oc, geometria = melhor
+    H, sH = _media_teto(ctx, sup)
     if (len(sup) >= 2 and duplos) or oc == 3:
         conf = "alta"
     elif len(sup) >= 2 or duplos or oc == 2:
@@ -435,7 +529,14 @@ def _teto(ctx, blocos):
     usados = {(k, e["pos"]) for k, e in sup} | {(k, e["pos"]) for k, e in duplos}
     sust = sorted([(k, e, "teto") for k, e in sup] + [(k, e, "duplo") for k, e in duplos],
                   key=lambda x: (x[0], x[1]["r"]))
-    return {"H": H, "sH": sH, "confianca": conf, "sust": sust}, usados
+    return {"H": H, "sH": sH, "confianca": conf, "sust": sust, "geometria": geometria}, usados
+
+
+def _media_teto(ctx, sup):
+    """H (acima da mesa da P1) e σ pela média ponderada dos ecos do teto nas poses."""
+    pesos = [1.0 / (e["sig"] ** 2 + ctx["ps"][k]["sz"] ** 2) for k, e in sup]
+    H = sum(w * (e["r"] + ctx["ps"][k]["z"]) for w, (k, e) in zip(pesos, sup)) / sum(pesos)
+    return H, 1.0 / math.sqrt(sum(pesos))
 
 
 # --------------------------------------------------------------------------- hipóteses
@@ -1166,6 +1267,7 @@ def combinar(blocos, resolucao_m=RESOLUCAO_M, altura_mesa=0.75):
 
     # 1. teto
     teto, usados = _teto(ctx, blocos)
+    amb_teto = None
     if teto:
         ctx["H"], ctx["sH"] = teto["H"], teto["sH"]
         for p in ctx["ps"]:
@@ -1175,16 +1277,53 @@ def combinar(blocos, resolucao_m=RESOLUCAO_M, altura_mesa=0.75):
                       "incerteza_m": round(max(0.01, 2 * teto["sH"]), 3),
                       "sustentacao": [_eco_saida(ctx, k, e["pos"], t) for k, e, t in teto["sust"]],
                       "poses": sorted({ids[k] for k, _, t in teto["sust"] if t == "teto"}, key=ids.index)}
+        if teto.get("geometria") is not None:  # S21: as poses decidiram, não o alto-falante de cima
+            teto_saida["por"] = "geometria"
+            teto_saida["nota"] = (f"confirmado pela geometria: o eco ficou a {_txt(teto['H'])} m em "
+                                  f"{', '.join(teto_saida['poses'])}, posições em que nenhuma parede ficaria na mesma "
+                                  "distância; o alto-falante de cima não o favorece "
+                                  f"({_txt(teto['geometria'], 1)} dB), mas as poses decidem")
     else:
         nota = "nenhum eco de teto que as poses confirmem: sem teto, parede só com três poses"
-        propostos = [f"{ids[j]} em {_txt(_num(b['teto'].get('r')))} m" for j, b in enumerate(blocos)
+        propostos = [{"pose": ids[j], "r": round(_num(b["teto"].get("r")), 3)} for j, b in enumerate(blocos)
                      if isinstance(b.get("teto"), dict) and _num(b["teto"].get("r"), 0.0) > 0]
-        if propostos:  # S20: dizer o que foi proposto e por que não vale, em vez de só "não visto"
-            nota += ("; teto proposto e não confirmado (" + ", ".join(propostos) + "): o eco não chega mais forte "
-                     "pelo alto-falante de cima ou outra pose o nega, então pode ser parede de lado. Andar com o "
-                     "celular separa: a distância do teto não muda, a de uma parede muda")
+        pend = ctx.get("teto_pendente")
+        if pend:  # S21: o candidato que só a geometria ainda pode decidir vira ambiguidade, e a próxima posição separa
+            intervalos = _intervalos(pend["angulos"])
+            lados = _lados_de(intervalos)
+            poses_p = [ids[k] for k, _ in pend["sup"]]
+            k0, e0 = pend["sup"][0]
+            p0 = ctx["ps"][k0]
+            desc = (f"o eco de {_txt(pend['H'])} m ({', '.join(poses_p)}) pode ser o teto ou uma parede "
+                    f"{_lados_txt(lados)}: nas posições medidas os dois dão a mesma distância, e o alto-falante de cima "
+                    f"não decide ({_txt(pend['cima_db'], 1)} dB)")
+            nota += ("; " + desc + ". A próxima posição separa: a distância do teto não muda, a da parede muda")
+            if pend.get("acima"):
+                Ha, ks = pend["acima"]
+                nota += (f". Um eco que vem de cima a {_txt(Ha)} m ({', '.join(ids[k] for k in ks)}) só vale depois: "
+                         f"se o teto for o de {_txt(pend['H'])} m, ele é a quina do teto com uma parede")
+            amb_teto = {"tipo": "teto ou parede",
+                        "hipoteses": [{"tipo": "teto", "acima_da_mesa_m": round(pend["H"], 4)},
+                                      {"tipo": "parede", "angulos_graus": intervalos, "lados": lados,
+                                       "distancia_m": round(e0["r"], 3), "pose": ids[k0]}],
+                        "poses": poses_p, "separacao_m": 0.0, "resolvida": False, "escolhida": None,
+                        "confirmadas": [], "superficies": [], "cima_db": round(pend["cima_db"], 1),
+                        "referencia": {"pose": ids[k0], "x": round(p0["x"], 4), "y": round(p0["y"], 4),
+                                       "r": round(e0["r"], 4)},
+                        "motivo": desc}
+        elif propostos:  # S20: dizer o que foi proposto e por que não vale, em vez de só "não visto"
+            nota += ("; teto proposto e não confirmado ("
+                     + ", ".join(f"{p['pose']} em {_txt(p['r'])} m" for p in propostos)
+                     + "): o eco não chega mais forte pelo alto-falante de cima ou outra pose o nega, então pode ser "
+                     "parede de lado. Andar com o celular separa: a distância do teto não muda, a de uma parede muda")
         teto_saida = {"acima_da_mesa_m": None, "confianca": "nao_visto", "incerteza_m": None, "sustentacao": [],
                       "poses": [], "nota": nota}
+        if propostos:
+            teto_saida["propostos"] = propostos
+        if pend:
+            teto_saida["pendente"] = {"candidato_m": round(pend["H"], 3), "poses": poses_p,
+                                      "cima_db": round(pend["cima_db"], 1), "paredes_possiveis_graus": intervalos,
+                                      "lados_possiveis": lados}
 
     # 2. paredes: hipóteses de cada eco, a caixa que mais ecos explica e o espelho de cada parede
     usados_teto = set(usados)
@@ -1265,7 +1404,7 @@ def combinar(blocos, resolucao_m=RESOLUCAO_M, altura_mesa=0.75):
             ambs.append(("ponto", h, c, item))
 
     # 5. ambiguidades (uma por superfície; o par que existe nos dois lados entra uma vez só)
-    ambiguidades, pares = [], set()
+    ambiguidades, pares = ([{"id": "A1", **amb_teto}] if amb_teto else []), set()
     for forma, h, c, item in ambs:
         if c["estado"] == "as duas":
             par = frozenset((h["id"], c["par"]["id"]))
@@ -1359,14 +1498,18 @@ def _sobrepostos(ctx, aceitas, usados, resolucao_m, n0):
 
 # --------------------------------------------------------------------------- próxima posição
 def _prever_hip(hip, pose, H):
-    """Previsões [(tipo, r, kappa)] de uma hipótese (como sai em `ambiguidades`) numa pose (dict de saída)."""
+    """Previsões [(tipo, r, kappa)] de uma hipótese (como sai em `ambiguidades`) numa pose (dict de saída), ou None se
+    a pose ficar fora dela ou se a hipótese não for uma superfície só (o teto e as paredes possíveis de "teto ou
+    parede" têm previsão própria, em _separar_teto)."""
     g = math.radians(pose.get("giro_graus", 0.0))
     p = {"x": pose.get("x", 0.0), "y": pose.get("y", 0.0), "g": g, "tx": -math.sin(g), "ty": math.cos(g),
          "sxy": 0.0, "sg": 0.0, "sh": 0.0, "h": (H - pose.get("z", 0.0)) if H else None}
-    if hip.get("tipo") == "parede":
+    if hip.get("tipo") == "parede" and "angulo_graus" in hip:
         prev = _prever_parede(math.radians(hip["angulo_graus"]), hip["distancia_m"])(p)
-    else:
+    elif hip.get("tipo") == "objeto" and "posicao" in hip:
         prev = _prever_ponto(*hip["posicao"])(p)
+    else:
+        return None
     return None if prev is None else [(t, r, k) for t, r, k, _, _ in prev]
 
 
@@ -1389,52 +1532,164 @@ def _grade(grade):
     return out + [(0.0, 0.0, g) for g in giros if g]
 
 
-def _instrucao(dx, dy, giro, p1):
-    if giro:
-        sentido = "anti-horário" if giro > 0 else "horário"
-        return (f"Gire o celular {abs(giro):.0f}° no sentido {sentido} no mesmo lugar (visto de cima), sem tirar "
-                "o centro dele da marca, e meça de novo.")
+def _rumo(dx, dy):
+    """(0,25; 0) → "25 cm para a direita"; (0; −0,5) → "50 cm para trás"."""
     partes = []
     if dx:
         partes.append(f"{_cm(dx)} para a {'direita' if dx > 0 else 'esquerda'}")
     if dy:
         partes.append(f"{_cm(dy)} para {'a frente' if dy > 0 else 'trás'}")
-    return (f"Mova o celular {' e '.join(partes)} (de quem olha a tela com o topo do celular apontando para longe, "
+    return " e ".join(partes)
+
+
+def _instrucao(dx, dy, giro, p1):
+    if giro:
+        sentido = "anti-horário" if giro > 0 else "horário"
+        return (f"Gire o celular {abs(giro):.0f}° no sentido {sentido} no mesmo lugar (visto de cima), sem tirar "
+                "o centro dele da marca, e meça de novo.")
+    return (f"Mova o celular {_rumo(dx, dy)} (de quem olha a tela com o topo do celular apontando para longe, "
             f"como na {p1}), mesma orientação, e marque o lugar com fita. Se não couber na mesa, use a maior distância "
             "que couber e informe a medida real.")
 
 
-def _explorar(resultado, poses, n_ecos=0):
-    """Sem ambiguidade aberta e com a sala ainda não determinada (teto não confirmado ou menos de duas paredes
-    medidas): andar de lado na mesa, sem girar. O teto fica na mesma distância e uma parede muda até o deslocamento
-    inteiro; as de lado (eco quase sem kappa, como o do teto) mudam mais andando de lado. Foi o caso da P1 real de
-    11/12: só a banda de 16–20,5 kHz, kappas pouco confiáveis e um candidato a teto que podia ser parede (S20).
-    Só depois da primeira posição e com ecos para explorar: com duas ou mais, nada ambíguo quer dizer que o que havia
-    para separar já foi separado (as cenas de refletores do dono), e sem ecos andar não ajuda (falta sinal).
-    None quando a sala já está determinada ou não há lugar novo na grade."""
-    teto = (resultado.get("teto") or {}).get("acima_da_mesa_m")
-    medidas = [w for w in resultado.get("paredes") or [] if w.get("categoria") == "medida"]
-    if len(poses) != 1 or n_ecos < 3 or (teto is not None and len(medidas) >= 2):
+def _novo_id(poses):
+    ids = {p.get("id") for p in poses}
+    n = len(poses) + 1
+    while f"P{n}" in ids:
+        n += 1
+    return f"P{n}"
+
+
+def _separa(abertas, cand, H, resolucao_m):
+    """Quais ambiguidades abertas a pose `cand` separa: as previsões das hipóteses diferem mais que 2·resolucao_m na
+    distância, ou mais que K_SEPARA no kappa. Devolve (ids, separação em m, separação em kappa, quantas pela
+    distância)."""
+    separa, sep_r, sep_k, por_r = [], {}, {}, 0
+    for a in abertas:
+        prevs = [_prever_hip(h, cand, H) for h in a["hipoteses"]]
+        if any(p is None for p in prevs):
+            continue
+        sr = sk = 0.0
+        for u in range(len(prevs)):
+            for v in range(u + 1, len(prevs)):
+                for (_, ra, ka), (_, rb, kb) in zip(prevs[u], prevs[v]):
+                    if ALCANCE[0] <= ra <= ALCANCE[1] or ALCANCE[0] <= rb <= ALCANCE[1]:
+                        sr, sk = max(sr, abs(ra - rb)), max(sk, abs(ka - kb))
+        sep_r[a["id"]], sep_k[a["id"]] = round(sr, 3), round(sk, 2)
+        if sr > 2 * resolucao_m or sk > K_SEPARA:
+            separa.append(a["id"])
+            por_r += sr > 2 * resolucao_m
+    return separa, sep_r, sep_k, por_r
+
+
+def _paredes_da_ambiguidade(a):
+    """As paredes que a ambiguidade teto ou parede ainda admite, de grau em grau: [(α em rad, D)], com D tirado do eco
+    da pose de referência (todas as poses dela dão a mesma D, por construção)."""
+    hip = next((h for h in a.get("hipoteses") or [] if h.get("tipo") == "parede"), None) or {}
+    ref = a.get("referencia") or {}
+    r = _num(ref.get("r"), None)
+    if r is None:
+        return []
+    x, y = _num(ref.get("x")), _num(ref.get("y"))
+    angs = set()
+    for lo, hi in hip.get("angulos_graus") or []:
+        n = int(round((_num(hi) - _num(lo)) / PASSO_PAREDE_GRAUS))
+        for i in range(n + 1):
+            angs.add(round(_ang(_num(lo) + i * PASSO_PAREDE_GRAUS), 6))  # ±180° uma vez só: sem lado preferido
+    out = []
+    for a in sorted(angs):
+        al = math.radians(a)
+        out.append((al, r + (-math.sin(al) * x + math.cos(al) * y)))
+    return out
+
+
+def _separar_teto(resultado, poses, amb, outras, resolucao_m):
+    """Próxima posição para a ambiguidade teto ou parede (S21): andar na mesa, sem girar (girar no lugar não muda
+    distância nenhuma), para onde mais paredes possíveis mudam de distância mais que 2·resolucao_m enquanto o teto fica
+    igual. Separa de vez quando todas mudam; senão, é o passo que mais separa, e o perpendicular a ele separa o resto
+    depois. Desempate: o menor passo, depois o que mais separa as outras ambiguidades abertas. None sem lugar livre."""
+    paredes = _paredes_da_ambiguidade(amb)
+    teto = next((h for h in amb.get("hipoteses") or [] if h.get("tipo") == "teto"), {})
+    H = _num(teto.get("acima_da_mesa_m"), None)
+    if not paredes or H is None:
         return None
     atual, p1 = poses[-1], poses[0].get("id", "P1")
     ocupados = [(_num(p.get("x")), _num(p.get("y"))) for p in poses]
+    firmes = [{**w, "tipo": "parede"} for w in resultado.get("paredes") or [] if w.get("categoria") == "medida"]
+    melhor = None
+    for q, (dx, dy) in enumerate(PASSOS_TETO):
+        cand = {"x": _num(atual.get("x")) + dx, "y": _num(atual.get("y")) + dy, "z": _num(atual.get("z")),
+                "giro_graus": _num(atual.get("giro_graus"))}
+        if any(math.hypot(cand["x"] - a, cand["y"] - b) < 0.05 for a, b in ocupados):
+            continue
+        if any(_prever_hip(w, cand, H) is None for w in firmes):
+            continue  # a nova posição ficaria fora da sala
+        h = H - cand["z"]
+        difs = [abs(D - (-math.sin(al) * cand["x"] + math.cos(al) * cand["y"]) - h) for al, D in paredes]
+        frac = sum(d > 2 * resolucao_m for d in difs) / len(difs)
+        sep_o = _separa(outras, cand, H, resolucao_m)
+        chave = (frac < 1.0, round(math.hypot(dx, dy), 6), -round(frac, 3), -len(sep_o[0]), q)
+        if melhor is None or chave < melhor[0]:
+            melhor = (chave, dx, dy, cand, frac, difs, sep_o)
+    if melhor is None:
+        return None
+    _, dx, dy, cand, frac, difs, (sep_o, sep_r, sep_k, _) = melhor
+    lados = (next((h for h in amb["hipoteses"] if h.get("tipo") == "parede"), {}).get("lados")) or []
+    inicio = f"o eco de {_txt(H)} m pode ser o teto ou uma parede {_lados_txt(lados)}; andando {_rumo(dx, dy)}, "
+    if frac >= 1.0:
+        motivo = (f"separa {amb['id']}: " + inicio + "o teto fica na mesma distância e cada uma dessas paredes muda "
+                  f"pelo menos {_cm(min(difs))}")
+    else:
+        restam = _lados_de(_intervalos([round(math.degrees(al), 3) for (al, _), d in zip(paredes, difs)
+                                        if d <= 2 * resolucao_m]))
+        motivo = (f"{amb['id']}: " + inicio + "o teto fica na mesma distância e as paredes que não ficam ao longo do "
+                  f"caminho mudam. Uma parede {_lados_txt(restam)} também não mudaria: se o eco ficar igual, a posição "
+                  f"seguinte é {'para a frente' if dx else 'para a direita'}")
+    if sep_o:
+        motivo += f"; também separa {', '.join(sep_o)}"
+    return {"id": _novo_id(poses), "x": round(cand["x"], 3), "y": round(cand["y"], 3), "z": round(cand["z"], 3),
+            "giro_graus": round(cand["giro_graus"], 1), "instrucao": _instrucao(dx, dy, 0.0, p1),
+            "separa": ([amb["id"]] if frac >= 1.0 else []) + sep_o,
+            "separacao_prevista_m": {amb["id"]: round(min(difs), 3), **sep_r}, "separacao_prevista_kappa": sep_k,
+            "motivo": motivo, "movimento": {"dx_m": dx, "dy_m": dy, "giro_graus": 0.0}}
+
+
+def _explorar(resultado, poses, n_ecos=0):
+    """Sem ambiguidade aberta e com a sala ainda não determinada (teto não confirmado ou menos de duas paredes
+    medidas): andar na mesa, sem girar. O teto fica na mesma distância e uma parede muda até o deslocamento inteiro;
+    as de lado (eco quase sem kappa, como o do teto) mudam mais andando de lado. Foi o caso da P1 real de 11/12: só a
+    banda de 16–20,5 kHz, kappas pouco confiáveis e um candidato a teto que podia ser parede (S20). Com duas ou mais
+    poses, anda no eixo em que elas menos andaram, até a P5 (MAX_POSES_EXPLORAR), e só se alguma pose viu teto: sem
+    isso (as cenas de refletores do dono), nada ambíguo quer dizer que o que havia para separar já foi separado. Sem
+    ecos, andar não ajuda (falta sinal). None quando a sala já está determinada ou não há lugar novo."""
+    teto_d = resultado.get("teto") or {}
+    teto = teto_d.get("acima_da_mesa_m")
+    medidas = [w for w in resultado.get("paredes") or [] if w.get("categoria") == "medida"]
+    if n_ecos < 3 or (teto is not None and len(medidas) >= 2) or len(poses) >= MAX_POSES_EXPLORAR:
+        return None
+    if len(poses) > 1 and teto is None and not teto_d.get("propostos"):
+        return None
+    atual, p1 = poses[-1], poses[0].get("id", "P1")
+    ocupados = [(_num(p.get("x")), _num(p.get("y"))) for p in poses]
+    ex = max(abs(x - ocupados[0][0]) for x, _ in ocupados)
+    ey = max(abs(y - ocupados[0][1]) for _, y in ocupados)
     for passo in EXPLORAR_M:
-        for dx, dy in ((passo, 0.0), (-passo, 0.0), (0.0, passo), (0.0, -passo)):
+        de_lado = [(passo, 0.0), (-passo, 0.0)]
+        frente = [(0.0, passo), (0.0, -passo)]
+        for dx, dy in (frente + de_lado if ey < ex else de_lado + frente):
             x, y = _num(atual.get("x")) + dx, _num(atual.get("y")) + dy
             if any(math.hypot(x - a, y - b) < 0.05 for a, b in ocupados):
                 continue
-            ids = {p.get("id") for p in poses}
-            n = len(poses) + 1
-            while f"P{n}" in ids:
-                n += 1
             falta = ("o teto não foi confirmado" if teto is None else "o teto está confirmado") + \
                     (f" e só {len(medidas)} parede(s) medida(s)" if medidas else " e nenhuma parede foi medida")
-            return {"id": f"P{n}", "x": round(x, 3), "y": round(y, 3), "z": round(_num(atual.get("z")), 3),
+            rumo = "de lado" if dx else ("para a frente" if dy > 0 else "para trás")
+            return {"id": _novo_id(poses), "x": round(x, 3), "y": round(y, 3), "z": round(_num(atual.get("z")), 3),
                     "giro_graus": round(_num(atual.get("giro_graus")), 1), "instrucao": _instrucao(dx, dy, 0.0, p1),
                     "separa": [], "separacao_prevista_m": {}, "separacao_prevista_kappa": {}, "exploracao": True,
                     "motivo": (f"a sala ainda não está determinada ({falta}) e nada ficou ambíguo entre hipóteses: "
-                               f"andando {_cm(passo)} de lado, a distância do teto fica igual e a de cada parede muda "
-                               "até isso, o que separa teto de parede e mostra quais ecos são das paredes de lado"),
+                               f"andando {_cm(passo)} {rumo}, a distância do teto fica igual e a de cada parede muda "
+                               "até isso, o que separa teto de parede e mostra quais ecos são das paredes "
+                               + ("de lado" if dx else "da frente e de trás")),
                     "movimento": {"dx_m": dx, "dy_m": dy, "giro_graus": 0.0}}
     return None
 
@@ -1443,42 +1698,31 @@ def proxima_posicao(resultado, grade=None, resolucao_m=RESOLUCAO_M, n_ecos=0):
     """A próxima pose que mais separa as ambiguidades não resolvidas (previsões das hipóteses diferem mais que
     2·resolucao_m, ou o kappa previsto difere mais que K_SEPARA), na mesma mesa: grade de deslocamentos a partir da
     última pose, mesma orientação, mais girar ±90° no lugar. Desempate: separar pela distância (mais precisa que o
-    kappa) e o menor deslocamento. Sem ambiguidade aberta, mas com a sala ainda não determinada, andar de lado
-    (_explorar); None quando ela já está determinada."""
+    kappa) e o menor deslocamento. A ambiguidade teto ou parede vem antes (sem teto, parede só com três poses):
+    _separar_teto. Sem ambiguidade aberta, mas com a sala ainda não determinada, andar (_explorar); None quando ela já
+    está determinada."""
     abertas = [a for a in (resultado or {}).get("ambiguidades") or [] if not a.get("resolvida")]
     poses = (resultado or {}).get("poses") or []
     if not poses:
         return None
+    teto_amb = next((a for a in abertas if a.get("tipo") == "teto ou parede"), None)
+    if teto_amb is not None:
+        abertas = [a for a in abertas if a is not teto_amb]
+        prox = _separar_teto(resultado, poses, teto_amb, abertas, resolucao_m)
+        if prox is not None:
+            return prox
     if not abertas:
         return _explorar(resultado, poses, n_ecos)
     atual, p1 = poses[-1], poses[0].get("id", "P1")
     H = ((resultado.get("teto") or {}).get("acima_da_mesa_m"))
     firmes = [{**w, "tipo": "parede"} for w in resultado.get("paredes") or [] if w.get("categoria") == "medida"]
-    ids = {p.get("id") for p in poses}
-    n = len(poses) + 1
-    while f"P{n}" in ids:
-        n += 1
     melhor = None
     for q, (dx, dy, giro) in enumerate(_grade(grade)):
         cand = {"x": atual.get("x", 0.0) + dx, "y": atual.get("y", 0.0) + dy, "z": atual.get("z", 0.0),
                 "giro_graus": _ang(atual.get("giro_graus", 0.0) + giro)}
         if any(_prever_hip(w, cand, H) is None for w in firmes):
             continue  # a nova posição ficaria fora da sala
-        separa, sep_r, sep_k, por_r = [], {}, {}, 0
-        for a in abertas:
-            prevs = [_prever_hip(h, cand, H) for h in a["hipoteses"]]
-            if any(p is None for p in prevs):
-                continue
-            sr = sk = 0.0
-            for u in range(len(prevs)):
-                for v in range(u + 1, len(prevs)):
-                    for (_, ra, ka), (_, rb, kb) in zip(prevs[u], prevs[v]):
-                        if ALCANCE[0] <= ra <= ALCANCE[1] or ALCANCE[0] <= rb <= ALCANCE[1]:
-                            sr, sk = max(sr, abs(ra - rb)), max(sk, abs(ka - kb))
-            sep_r[a["id"]], sep_k[a["id"]] = round(sr, 3), round(sk, 2)
-            if sr > 2 * resolucao_m or sk > K_SEPARA:
-                separa.append(a["id"])
-                por_r += sr > 2 * resolucao_m
+        separa, sep_r, sep_k, por_r = _separa(abertas, cand, H, resolucao_m)
         desloc = math.hypot(dx, dy)
         chave = (-len(separa), -por_r, round(desloc, 6), abs(giro), -dx, -dy, q)
         if melhor is None or chave < melhor[0]:
@@ -1494,7 +1738,7 @@ def proxima_posicao(resultado, grade=None, resolucao_m=RESOLUCAO_M, n_ecos=0):
     else:
         motivo = ("nenhum movimento da grade separa as ambiguidades abertas além da resolução: este é o que mais se "
                   "aproxima; uma distância maior ou outra altura pode ser preciso")
-    return {"id": f"P{n}", "x": round(cand["x"], 3), "y": round(cand["y"], 3), "z": round(cand["z"], 3),
+    return {"id": _novo_id(poses), "x": round(cand["x"], 3), "y": round(cand["y"], 3), "z": round(cand["z"], 3),
             "giro_graus": round(cand["giro_graus"], 1), "instrucao": _instrucao(dx, dy, giro, p1), "separa": separa,
             "separacao_prevista_m": sep_r, "separacao_prevista_kappa": sep_k, "motivo": motivo,
             "movimento": {"dx_m": dx, "dy_m": dy, "giro_graus": giro}}

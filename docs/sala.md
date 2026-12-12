@@ -296,7 +296,16 @@ O `poses.combinar` junta todas no **referencial da P1**:
 O que a junção faz, em ordem:
 
 1. **Teto, por consenso entre as posições.** Entram os tetos propostos por cada posição e cada par de ecos vindos
-   de cima em h e 2h (regressão S16). Vence o que mais posições confirmam com o teto e o eco duplo.
+   de cima em h e 2h, sempre de 1,2 a 4,5 m acima da mesa, a mesma faixa da busca de uma posição só (regressões
+   S16 e S22). Vence o que mais posições confirmam com o teto e o eco duplo. O eco precisa **vir de cima**, por um
+   destes dois caminhos (regressão S21):
+   - o alto-falante de cima (o fone) o favorece, com `cima_db` de pelo menos 1 dB;
+   - ou a geometria decide: todas as posições que o alcançam o veem na mesma distância, e nenhuma parede sozinha
+     ficaria assim. Andar de lado só tira as paredes de lado; andar para a frente tira as da frente e de trás.
+
+   Se nenhum dos dois decide, o candidato vira a ambiguidade **"teto ou parede"**, e o teto fica como
+   `pendente`, com as paredes ainda possíveis. Enquanto um candidato mais baixo estiver pendente, um eco que vem de
+   cima mais longe não vira teto: ele pode ser a quina desse teto com uma parede, R = √(d² + h²).
 2. **Previsões por fontes-imagem.** Para cada parede: o eco direto, a quina com o teto, a parede dupla (2d), a
    parede com o duplo do teto e as quinas de 2ª e 3ª ordem entre paredes. Cada eco medido vale para uma previsão
    só; a tolerância é de 3σ, entre 1,5 e 10 cm, e o kappa só veta.
@@ -318,6 +327,13 @@ O que a junção faz, em ordem:
    lugar) que separa as ambiguidades abertas. Vem com a instrução pronta para o dono, por exemplo: "Mova o celular
    25 cm para a direita (de quem olha a tela com o topo apontando para longe, como na P1), mesma orientação, e
    marque o lugar com fita."
+   - **"Teto ou parede" vem primeiro**, porque sem teto uma parede só entra com três posições. O passo é na mesa,
+     sem girar (girar no lugar não muda distância nenhuma), para o lado em que mais paredes possíveis mudam. Com
+     uma posição e o kappa não confiável, qualquer parede é possível: 25 cm para a direita tiram as de lado, e,
+     se o eco não mudar, 25 cm para a frente tiram as da frente e de trás.
+   - Sem nada ambíguo, mas com a sala ainda indeterminada (teto não confirmado ou menos de duas paredes medidas),
+     a sessão continua andando até a P5, no eixo em que as posições menos andaram. Com duas posições ou mais, isso
+     só vale se alguma posição viu teto.
 
 Cada parede sai com a distância, o ângulo, a categoria, a incerteza e a **sustentação**: as posições e os ecos
 (distância, kappa, em quantos disparos, tipo) que a sustentam. A sessão grava `sessao.json` e o 3D com todas as
@@ -428,6 +444,11 @@ então os números abaixo são previsões, não acertos.
 - A sessão (várias posições) não confirmou o teto: o eco de 1,83 m não chega mais forte pelo alto-falante de cima
   (−0,4 dB) e pode ser parede de lado. Sem teto, nenhuma parede entra como medida com uma posição só, então a
   sessão pede a P2: 25 cm para a direita, mesma orientação (regressão S20).
+- Na 1.0.133, o candidato de 1,83 m vira a ambiguidade "teto ou parede", com parede possível de qualquer lado.
+  - A P2 continua 25 cm para a direita: se o eco ficar em 1,83 m, não é parede de lado.
+  - Então a P3 vai 25 cm para a frente: se ele ainda não mudar, é o teto, confirmado pela geometria.
+  - Antes, a P2 dava o mesmo resultado com o teto ou com uma parede de lado (regressão S21). A simulação feita com
+    os ecos reais da P1 mostrou isso.
 - Em 10/12, na banda audível, o teto saiu 2,06 m acima do celular. Se a mesa for a mesma, o eco de 1,83 m não é o
   teto, o que concorda com a sessão.
 
@@ -486,7 +507,7 @@ então os números abaixo são previsões, não acertos.
 
 ## Regressões
 
-As regressões S9 a S20 estão em [regressoes.md](regressoes.md):
+As regressões S9 a S22 estão em [regressoes.md](regressoes.md):
 
 - **S9**: a busca da latência ia só até 0,6 s;
 - **S10**: o ajuste usava o mesmo eco para duas paredes;
@@ -503,6 +524,10 @@ As regressões S9 a S20 estão em [regressoes.md](regressoes.md):
 - **S18**: com ruído de fundo forte na banda audível, a previsão saía toda nula, sem dizer por quê, embora a banda de 16–20,5 kHz tivesse ecos;
 - **S19**: a porta da fusão, feita para a resolução da banda audível, partia em várias trilhas os ecos da banda de 16–20,5 kHz, que variam 1,5–4 cm entre disparos;
 - **S20**: sem teto confirmado nem paredes, a sessão não pedia a próxima posição ao dono.
+- **S21**: o teste do alto-falante de cima recusava o teto em qualquer número de posições, e a P2 pedida não
+  separava teto de parede;
+- **S22**: um objeto perto (0,41 m) que vinha de cima virava teto pelo par teto-duplo, que não tinha a faixa de
+  1,2–4,5 m.
 
 Os testes ficam em `testes/test_sala.py`, `testes/test_sala_varredura.py`, `testes/test_sala_disparos.py` e
 `testes/test_sala_poses.py`.

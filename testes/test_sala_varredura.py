@@ -657,6 +657,13 @@ class TestCasoReal20261211(unittest.TestCase):
         self.assertEqual([p["id"] for p in sess["poses_medidas"]], ["P1"])
         prox = (sess.get("resultado") or {}).get("proxima_posicao")
         self.assertTrue(prox and prox.get("instrucao"), sess.get("resultado"))
+        # S21: o candidato de 1,83 m fica "teto ou parede" (o alto-falante de cima não decide) e a P2 anda de lado
+        teto = sess["resultado"]["teto"]
+        self.assertIsNone(teto["acima_da_mesa_m"])
+        self.assertAlmostEqual(teto["pendente"]["candidato_m"], 1.83, delta=0.01)
+        self.assertIn("teto ou parede", [a["tipo"] for a in sess["resultado"]["ambiguidades"]])
+        self.assertEqual((prox["x"], prox["y"], prox["giro_graus"]), (0.25, 0.0, 0.0))
+        self.assertIn("pode ser o teto ou uma parede", V.resumo_sessao(sess)["teto_nota"])
 
 
 if __name__ == "__main__":

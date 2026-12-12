@@ -7,13 +7,13 @@ bloco abaixo inteiro como primeira mensagem.
 
 ```text
 Você vai continuar o sonar da sala (capacidade `sala`) no repositório Dialogue-flow, agora NO CELULAR.
-Branch: ccr-2a695da9-f02n4b (versão 1.0.132). Responda ao dono sempre em português.
+Branch: ccr-2a695da9-f02n4b (versão 1.0.133). Responda ao dono sempre em português.
 
 ANTES DE TUDO, LEIA:
 1. CLAUDE.md, na raiz (regras do projeto).
 2. docs/sala-pedido-varredura.md: o pedido completo do dono.
 3. docs/sala.md: como o sonar funciona (varredura, fusão, faixas, mudanças, resolução, várias posições).
-4. docs/estado-atual.md, parte do sonar: a 1ª medição no celular (11/12) e o que ela mudou (1.0.132).
+4. docs/estado-atual.md, parte do sonar: a 1ª medição no celular (11/12) e o que ela mudou (1.0.132 e 1.0.133).
 5. Este arquivo.
 
 O QUE JÁ ESTÁ PRONTO (testado em simulação; calibração e varredura P1 já rodaram no celular em 11/12):
@@ -32,13 +32,17 @@ O QUE JÁ ESTÁ PRONTO (testado em simulação; calibração e varredura P1 já 
 - 1.0.132 (depois da 1ª medição real): banda principal com ecos (S18), porta da fusão pela resolução da banda
   (S19), sincronia que tolera um período de áudio (S17), próxima posição mesmo sem ambiguidade (S20) e
   refazer gravar=true (reanalisa disparos guardados sem som novo).
+- 1.0.133 (12/12, antes da P2): a geometria das posições também confirma o teto (o eco fica na mesma distância onde
+  nenhuma parede ficaria), e "teto ou parede" vira ambiguidade com próxima posição própria: P2 25 cm para a
+  direita; se o eco de 1,83 m não mudar, P3 25 cm para a frente (S21). Teto só de 1,2 a 4,5 m acima da mesa (S22).
 - Revisão cega independente A/B/C/D: NÃO feita (o avaliador foi interrompido em 11/12).
 
 O QUE FALTA, EM ORDEM:
-1. No celular, atualizar_sistema(ref=<o commit mais recente da branch ccr-2a695da9-f02n4b>): o dono aprova no
-   celular. Confira a versão 1.0.132 com consultar.
-2. (Feito em 11/12 na 1.0.131: testar, calibrar sem trena e a varredura P1 na sessão sala-20261212.) Na 1.0.132,
-   rode acao=refazer sessao=sala-20261212 gravar=true: a P1 é reanalisada sem som novo e a sessão passa a pedir a P2.
+1. No celular, atualizar_sistema(ref=<o commit mais recente da branch ccr-2a695da9-f02n4b>): o dono arma o sistema
+   na Central, com a digital. Confira a versão 1.0.133 com consultar.
+2. (Feito: testar, calibrar sem trena e a varredura P1 na sessão sala-20261212, em 11/12 na 1.0.131; em 12/12 a
+   1.0.132 regravou a P1 com refazer gravar=true.) Na 1.0.133, rode acao=sessao sessao=sala-20261212: a sessão é
+   recalculada e passa a dizer "teto ou parede" e a pedir a P2 (25 cm para a direita).
 3. Se possível, calibre de novo com a trena (parede_m) e com menos ruído de fundo (o de 11/12 era de 5–9 kHz).
 4. Varredura numa posição nova só depois de o dono confirmar a posição. Avise antes quem estiver na sala.
 5. Leia a sessão (acao=sessao) e PEÇA AO DONO a posição e a ação exatas da proxima_posicao.instrucao (x, y, giro no
@@ -103,5 +107,6 @@ REGRAS (do dono e do projeto):
 | Versão 1.0.131 no celular | instalada em 11/12 às 23:36 |
 | Calibração no celular (sem trena) | feita: sessão `20261211-234031` |
 | Varredura P1 no celular | feita (sessão `sala-20261212`); na 1.0.131 as previsões saíram nulas (S18) |
-| 1.0.132 (S17–S20, refazer gravar) | pronta, testada com os ecos reais da P1 |
-| P2 e as seguintes | aguardando a 1.0.132 no celular e a posição confirmada pelo dono |
+| 1.0.132 (S17–S20, refazer gravar) | instalada em 12/12 às 00:06; P1 regravada (igual à reanálise local) |
+| 1.0.133 (S21–S22: teto pela geometria, "teto ou parede", faixa do teto) | pronta, testada com a P1 real e P2/P3 simuladas |
+| P2 e as seguintes | aguardando a 1.0.133 no celular e a posição confirmada pelo dono (P2 = 25 cm para a direita; se o eco de 1,83 m não mudar, P3 = 25 cm para a frente) |

@@ -298,6 +298,104 @@ class TestProximaPosicao(unittest.TestCase):
         self.assertIsNone(P.proxima_posicao({"poses": [], "ambiguidades": []}))
 
 
+# a P1 do celular (11/12, banda de 16–20,5 kHz, 5 disparos fundidos pela 1.0.132): r, kappa, confiável, nível, apoio,
+# MAD e cima_db. O candidato a teto (1,8255 m) não vem mais forte pelo alto-falante de cima e o kappa dele não é confiável
+_P1_CELULAR = [(0.661, 0.45, False, -17.2, 5, 0.003, 3.1), (1.1485, 0.23, False, -21.6, 4, 0.0155, 4.4),
+               (1.8255, -0.21, False, -20.8, 4, 0.0105, -0.4), (2.151, -0.78, False, -20.7, 4, 0.0045, -3.8),
+               (2.511, -1.0, True, -22.8, 3, 0.0015, -4.2), (3.777, 0.64, True, -25.2, 3, 0.007, 2.4),
+               (4.828, 1.0, False, -26.1, 3, 0.01, 3.1), (5.543, -0.33, False, -27.5, 3, 0.002, 2.7),
+               (6.445, -0.16, False, -31.2, 3, 0.005, -2.9), (7.54, 0.1, False, -25.2, 3, 0.001, -1.8)]
+
+
+def _bloco_celular(extra=()):
+    return {"pose": {"id": "P1", "fonte": "marca manual"}, "ecos": _ecos_reais(_P1_CELULAR + list(extra)),
+            "teto": {"r": 1.8255, "confianca": "media"}}
+
+
+def _teto_como_no_celular(H):
+    """Filtro de _caixa: o eco do teto (e o duplo) como na P1 real, sem vir de cima e com o kappa não confiável."""
+    def filtro(p, ecos):
+        return [dict(e, cima_db=-0.4, confiavel=False) if min(abs(e["r"] - H), abs(e["r"] - 2 * H)) < 0.03 else e
+                for e in ecos]
+    return filtro
+
+
+def _amb_teto(res):
+    return next((a for a in res["ambiguidades"] if a["tipo"] == "teto ou parede"), None)
+
+
+class TestTetoOuParede(unittest.TestCase):
+    """Regressão S21 (a P1 real de 11/12): o eco candidato a teto não vem mais forte pelo alto-falante de cima, e o
+    teste do alto-falante recusava o teto em qualquer número de poses. A P2 pedida (25 cm de lado) dava o mesmo
+    resultado com o teto ou com uma parede de lado: nada a separar. Agora a geometria das poses decide (o eco fica na
+    mesma distância onde nenhuma parede ficaria), e "teto ou parede" vira uma ambiguidade que a próxima posição separa."""
+
+    POSES = [{"id": "P1", "x": 0.0, "y": 0.0, "giro_graus": 0.0}, {"id": "P2", "x": 0.25, "y": 0.0, "giro_graus": 0.0},
+             {"id": "P3", "x": 0.25, "y": 0.25, "giro_graus": 0.0}]
+
+    def _sessao(self, n, H=2.06, direita=3.4, semente=21):
+        _, blocos = _caixa(poses=self.POSES[:n], semente=semente, H=H, direita=direita,
+                           filtro=_teto_como_no_celular(H if H else direita))
+        blocos[0]["teto"] = {"r": H if H else direita, "confianca": "media"}  # a P1 propõe, como no celular
+        return P.combinar(blocos)
+
+    def test_p1_do_celular_fica_teto_ou_parede_e_pede_a_direita(self):
+        res = P.combinar([_bloco_celular()])
+        self.assertIsNone(res["teto"]["acima_da_mesa_m"])
+        pend = res["teto"]["pendente"]
+        self.assertAlmostEqual(pend["candidato_m"], 1.8255, delta=0.002)
+        self.assertEqual(pend["lados_possiveis"], ["frente", "esquerda", "fundo", "direita"])
+        amb = _amb_teto(res)
+        self.assertIsNotNone(amb)
+        self.assertFalse(amb["resolvida"])
+        self.assertIn("-0,4 dB", amb["motivo"])
+        prox = res["proxima_posicao"]
+        self.assertEqual((prox["x"], prox["y"], prox["giro_graus"]), (0.25, 0.0, 0.0))
+        self.assertTrue(prox["instrucao"].startswith("Mova o celular 25 cm para a direita"))
+        self.assertIn("da frente ou de trás", prox["motivo"])  # o que esse passo ainda não separa
+        self.assertIn("para a frente", prox["motivo"])
+
+    def test_p2_de_lado_tira_a_parede_de_lado_e_pede_a_frente(self):
+        res = self._sessao(2)
+        self.assertIsNone(res["teto"]["acima_da_mesa_m"])
+        self.assertEqual(res["teto"]["pendente"]["lados_possiveis"], ["frente", "fundo"])
+        self.assertEqual(res["teto"]["pendente"]["poses"], ["P1", "P2"])
+        amb = _amb_teto(res)
+        prox = res["proxima_posicao"]
+        self.assertEqual((prox["x"], prox["y"], prox["giro_graus"]), (0.25, 0.25, 0.0))
+        self.assertTrue(prox["instrucao"].startswith("Mova o celular 25 cm para a frente"))
+        self.assertIn(amb["id"], prox["separa"])
+        self.assertGreater(prox["separacao_prevista_m"][amb["id"]], 0.04)
+
+    def test_p3_para_a_frente_confirma_o_teto_pela_geometria(self):
+        res = self._sessao(3)
+        self.assertAlmostEqual(res["teto"]["acima_da_mesa_m"], 2.06, delta=0.03)
+        self.assertEqual(res["teto"]["por"], "geometria")
+        self.assertEqual(res["teto"]["poses"], ["P1", "P2", "P3"])
+        self.assertIn("-0,4 dB", res["teto"]["nota"])
+        self.assertIsNone(_amb_teto(res))
+
+    def test_parede_de_lado_nao_vira_teto(self):
+        """O motivo do teste do alto-falante continua valendo: sem teto, a parede da direita a 2,06 m (eco sem kappa,
+        como o do teto) fica pendente com uma pose e cai quando a P2 anda 25 cm na direção dela."""
+        res = self._sessao(1, H=None, direita=2.06)
+        self.assertIsNone(res["teto"]["acima_da_mesa_m"])
+        self.assertIsNotNone(_amb_teto(res))
+        for n in (2, 3):
+            res = self._sessao(n, H=None, direita=2.06)
+            self.assertIsNone(res["teto"]["acima_da_mesa_m"], n)
+            self.assertNotIn("pendente", res["teto"])
+            self.assertIsNone(_amb_teto(res))
+
+    def test_objeto_perto_vindo_de_cima_nao_vira_teto(self):
+        """Regressão S22: um eco a 0,41 m e outro a 0,82 m, os dois vindos de cima (um objeto perto e o eco dele),
+        viravam o teto pelo par teto-duplo, que não tinha a faixa do geometria.achar_teto (1,2–4,5 m)."""
+        res = P.combinar([_bloco_celular([(0.41, 0.02, True, -15.0, 5, 0.002, 3.0),
+                                          (0.82, -0.03, True, -19.0, 5, 0.002, 2.5)])])
+        self.assertIsNone(res["teto"]["acima_da_mesa_m"])
+        self.assertAlmostEqual(res["teto"]["pendente"]["candidato_m"], 1.8255, delta=0.002)
+
+
 class TestSaida(unittest.TestCase):
     def test_mesma_entrada_mesmo_json(self):
         _, blocos = _caixa(giro=20.0, semente=2)

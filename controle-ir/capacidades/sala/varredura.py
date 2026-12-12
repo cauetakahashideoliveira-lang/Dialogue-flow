@@ -770,7 +770,7 @@ def modelo3d_da_sessao(P, res, blocos_s, pasta_s):
         paredes.append({"angulo_graus": w["angulo_graus"], "distancia_m": w.get("distancia_m"), "confianca": conf,
                         "categoria": w.get("categoria"), "incerteza_m": w.get("incerteza_m"),
                         "pistas": _pistas_da_parede(w)})
-    abertas = [a for a in res.get("ambiguidades") or [] if not a.get("resolvida")]
+    abertas = [a for a in res.get("ambiguidades") or [] if not a.get("resolvida") and a.get("tipo") == "espelho"]
     med_res = res.get("medidas") or {}
     n = len(res.get("poses") or [])
     if abertas:
@@ -808,6 +808,7 @@ def resumo_sessao(sess):
     out = {"sessao": sess.get("sessao"), "poses": [p["id"] for p in sess.get("poses_medidas") or []],
            "total_disparos": sess.get("total_disparos"),
            "teto_m": (res.get("teto") or {}).get("acima_da_mesa_m"),
+           "teto_nota": (res.get("teto") or {}).get("nota"),
            "paredes": [{k: w.get(k) for k in ("id", "lado", "angulo_graus", "distancia_m", "categoria", "incerteza_m")}
                        for w in res.get("paredes") or []],
            "ambiguidades_abertas": [{"id": a["id"], "motivo": a.get("motivo")}

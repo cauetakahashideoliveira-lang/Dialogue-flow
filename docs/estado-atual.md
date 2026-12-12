@@ -103,8 +103,23 @@ A P1 real reanalisada (testes com os ecos reais em `testes/dados/sala-p1-2026-12
 - veredito "nenhum modelo explica bem";
 - próxima posição: P2, 25 cm para a direita, mesma orientação.
 
-Próximo passo: instalar a 1.0.132, `refazer gravar=true` na P1, medir a P2 e, no fim, a trena. O roteiro está em
-[HANDOFF-sala.md](HANDOFF-sala.md).
+**12/12, 00:06 — 1.0.132 instalada** (o dono armou na Central). Com `refazer gravar=true`, a P1 saiu igual à
+reanálise local: teto candidato a 1,8255 m e parede atrás a 2,51 m; as 15 previsões foram regravadas e as antigas
+ficaram em `estados-antes-20261212-000803.json`.
+
+**Versão 1.0.133, antes de pedir a P2.** A simulação da P2 feita com os ecos reais da P1 mostrou que ela não
+separaria nada:
+- **S21**: com o eco de 1,83 m sendo o teto ou uma parede de lado, a sessão dava o mesmo resultado, porque o teste
+  do alto-falante de cima recusava o teto em qualquer número de posições. Agora a geometria também confirma (o eco
+  fica na mesma distância onde nenhuma parede ficaria), e "teto ou parede" vira ambiguidade:
+  - P2: 25 cm para a direita, para tirar as paredes de lado;
+  - P3, se o eco não mudar: 25 cm para a frente, para tirar as da frente e de trás.
+
+  Um eco de cima mais longe que o candidato pendente espera a decisão, porque pode ser a quina dele com uma parede.
+- **S22**: um objeto perto que vem de cima (0,41 m) não vira mais teto: a faixa vai de 1,2 a 4,5 m acima da mesa.
+
+Próximo passo: instalar a 1.0.133, rodar `acao=sessao` na P1 e medir a P2 (e a P3, se o eco de 1,83 m não mudar).
+No fim, a trena. O roteiro está em [HANDOFF-sala.md](HANDOFF-sala.md).
 
 ## 26/11 noite — incidente "sessão nova sem as ferramentas do celular" e correção (Central 2026-11-26.5, celular 1.0.129)
 

@@ -265,6 +265,31 @@ class TestControle(unittest.TestCase):
         self.assertEqual(r["status"], "nada_enviado")
         self.assertEqual(em.enviados, [])
 
+    def test_dois_ligar_no_mesmo_instante_so_alternam_uma_vez(self):
+        s, _ = novo_servico(com_base=False)
+        s.aparelhos.novo("tv", self.cat.perfil("flipper:Fans/Domo/DOMO_DO8149.ir"))
+        with mock.patch("time.time", return_value=1000):
+            s.registrar_estado("tv", {"energia": "desligado"})
+            s.controlar("tv", ligar=True)
+            s.controlar("tv", ligar=True)
+        self.assertEqual(len(s.emissor.enviados), 1)
+
+    def test_repetir_ligar_descarta_estado_anterior(self):
+        s, _ = novo_servico(com_base=False)
+        s.aparelhos.novo("tv", self.cat.perfil("flipper:Fans/Domo/DOMO_DO8149.ir"))
+        s.controlar("tv", ligar=True, estado_atual={"energia": "desligado"})
+        self.assertEqual(s.controlar("tv", repetir_ultimo=True)["status"], "nada_enviado")
+        self.assertEqual(len(s.emissor.enviados), 1)
+
+    def test_pedido_de_energia_com_power_nao_inverte(self):
+        ap = self.aparelho("flipper:Fans/Domo/DOMO_DO8149.ir")
+        em = EmissorSimulado()
+        for ped in [dict(ligar=True, teclas=["energia_alternar"]), dict(ligar="false"),
+                    dict(ligar=True, definir={"power": "desligado"})]:
+            plano = Controlador(ap).planejar({**ped, "estado_atual": {"energia": "desligado"}})
+            self.assertEqual(executar(ap, plano, em)["status"], "nada_enviado")
+        self.assertEqual(em.enviados, [])
+
     def test_ventilador_alternancia_exige_estado(self):
         ap = self.aparelho("flipper:Fans/Domo/DOMO_DO8149.ir", "ventilador da sala")
         em = EmissorSimulado()
@@ -786,6 +811,13 @@ class TestArmacao(unittest.TestCase):
         self.assertEqual(Politica(nova).ler()["armado_ate"], 0)
         self.assertEqual(Politica(nova).decidir("leitura"), "negar")
 
+    def test_ir_desarmado_nao_abre_microfone(self):
+        self.pol.desarmar()
+        with mock.patch.object(self.s, "controlar") as controlar:
+            d, erro = self.chamar("controlar", aparelho="tv", ouvir=True)
+            self.assertTrue(erro and d.get("bloqueado"))
+            controlar.assert_not_called()
+
     def test_desarmado_so_baixo_risco(self):
         self.pol.desarmar()
         for alto in ("executar_comando", "tarefa", "executar_capacidade", "cap_estado_celular", "atualizar_sistema",
@@ -1060,6 +1092,158 @@ class TestPainel(unittest.TestCase):
         self.addCleanup(srv.shutdown)
         self.p.gravar(self.pasta, {**self.cfg, "url": f"http://127.0.0.1:{srv.server_address[1]}"})
         return estados, recebidos
+
+    def test_primeira_chamada_espera_estado_assinado_sem_reexecutar(self):
+        self.s.sinc = sinc = self.p.Sincronizador(self.pasta, "teste")
+        srv = criar_servidor(self.s, "segredo", 0)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        def chamar(seq, nome="capacidades"):
+            corpo = json.dumps({"jsonrpc": "2.0", "id": seq, "method": "tools/call",
+                                "params": {"name": nome, "arguments": {}}}).encode()
+            req = urllib.request.Request(f"http://127.0.0.1:{srv.server_port}/mcp/segredo", corpo,
+                {"Content-Type": "application/json", "X-Painel-Assinatura": self.assinar_req(corpo),
+                 "X-Painel-Seq": str(seq)})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return json.load(r)["result"]
+        def aplicar():
+            if sinc.despertar.wait(2):
+                self.gravar_estado(*self.assinado(seq=2), seq_max=2)
+        threading.Thread(target=aplicar, daemon=True).start()
+        with mock.patch.object(self.s, "capacidades", return_value={"ok": True}) as executar:
+            self.assertFalse(chamar(2)["isError"])
+            with mock.patch.object(sinc, "aguardar_estado", return_value=False) as espera:
+                self.assertTrue(chamar(3)["structuredContent"]["pendente"])
+                self.assertFalse(chamar(4, "travar")["isError"])
+                espera.assert_called_once_with(3)
+            executar.assert_called_once()
+
+    def test_widget_compacto_preserva_usuario_e_pode_voltar(self):
+        from controle_ir import cli
+        raiz = Path(self.pasta)
+        pasta = raiz / ".shortcuts" / "tasks"
+        with mock.patch.object(cli, "PASTA", raiz), mock.patch.object(cli, "pasta_atalhos", return_value=pasta):
+            cli.criar_atalhos(True, compacto=False)
+            proprio = pasta / "Meu atalho"
+            proprio.write_text("meu")
+            alterado = pasta / "Modo autonomo Controle IR"
+            alterado.write_text("customizado")
+            link = pasta / "Desligar Controle IR"
+            link.unlink()
+            link.symlink_to(proprio)
+            cli.criar_atalhos(True, compacto=True)
+            cli.criar_atalhos(True)
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(proprio.read_text(), "meu")
+            self.assertEqual(alterado.read_text(), "customizado")
+            self.assertFalse((pasta.parent / "Stockfish").exists())
+            self.assertTrue((raiz / "atalhos-guardados/Stockfish").exists())
+            self.assertTrue((pasta / "Reverter Controle IR").is_file())
+            self.assertFalse((pasta / "Ligar Controle IR").exists())
+            cli.criar_atalhos(True, compacto=False)
+            self.assertTrue((pasta / "Ligar Controle IR").is_file())
+            self.assertTrue((pasta.parent / "Stockfish").is_file())
+            self.assertEqual(alterado.read_text(), "customizado")
+
+    def test_recuperacao_respeita_desligar_e_nao_arma(self):
+        from controle_ir import cli
+        raiz = Path(self.pasta)
+        with mock.patch.object(cli, "PASTA", raiz), mock.patch.object(cli, "servico_ativo", return_value=None) as ativo, \
+                mock.patch.object(cli, "iniciar_em_segundo_plano") as iniciar, \
+                mock.patch.object(cli.shutil, "which", return_value="scheduler"), \
+                mock.patch.object(cli.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="No jobs found")), \
+                mock.patch.object(cli.subprocess, "call", return_value=0) as agendar:
+            cli.recuperacao("verificar")
+            iniciar.assert_not_called()
+            self.assertEqual(cli.recuperacao("sim"), 0)
+            self.assertIn("900000", agendar.call_args.args[0])
+            (raiz / "desligado").touch()
+            cli.recuperacao("verificar")
+            iniciar.assert_not_called()
+            (raiz / "desligado").unlink()
+            ativo.return_value = {"porta": 1234}
+            cli.recuperacao("verificar")
+            iniciar.assert_not_called()
+            ativo.return_value = None
+            cli.recuperacao("verificar")
+            iniciar.assert_called_once_with(recuperar=True)
+            self.assertFalse(self.s.politica()["armado"])
+            cli.recuperacao("nao")
+            cli.recuperacao("verificar")
+            iniciar.assert_called_once()
+
+    def test_sensor_lento_nao_bloqueia_confirmacao(self):
+        from controle_ir.observador import Amostra
+        fim, pronto = threading.Event(), threading.Event()
+        def sensor():
+            fim.wait(3)
+            return {"shizuku": True}
+        coleta = Amostra(sensor)
+        coleta.avisar = pronto.set
+        self.assertEqual(coleta.ler(), {})
+        self.assertEqual(coleta.ler(), {})
+        fim.set()
+        self.assertTrue(pronto.wait(1))
+        self.assertEqual(coleta.ler(), {"shizuku": True})
+
+    def test_configuracao_nao_vence_trava_ou_veto(self):
+        estados, acks = self.servir_painel()
+        def aplicar(seq, armou):
+            estados.append(self.assinado(seq=seq, seq_armar=armou, so_pelo_painel=1))
+            self.p.sincronizar(self.pasta, "teste")
+        aplicar(2, 2)
+        self.pol.desarmar()
+        aplicar(3, 2)
+        self.assertFalse(self.s.politica()["armado"])
+        self.assertTrue(acks[-1]["efetivo"]["vetado"])
+        aplicar(4, 4)
+        self.s.travar()
+        aplicar(5, 4)
+        self.assertTrue(self.s.politica()["travado"])
+        aplicar(7, 6)  # perdeu a primeira sincronização depois de armar
+        self.assertTrue(self.s.politica()["armado"])
+        self.assertFalse(self.s.politica()["travado"])
+
+    def test_emergencia_avisa_uma_vez_e_rearmar_limpa_parar(self):
+        estados, _ = self.servir_painel()
+        parar, avisos = Path(self.pasta) / "PARAR", []
+        def reduzir(motivo):
+            avisos.append(motivo)
+            parar.write_text("1")
+        estados.append(self.assinado(seq=2, seq_armar=1, travado=1, armado_ate=0))
+        for _ in range(3):
+            self.p.sincronizar(self.pasta, "teste", reduzir)
+        self.assertEqual(len(avisos), 1)
+        self.assertTrue(parar.exists())
+        estados.append(self.assinado(seq=3, seq_armar=3))
+        self.p.sincronizar(self.pasta, "teste", reduzir)
+        self.assertFalse(parar.exists())
+        self.assertTrue(self.s.politica()["armado"])
+
+    def test_desarmar_nao_destrava(self):
+        estados, _ = self.servir_painel()
+        estados.append(self.assinado(seq=4, seq_armar=4))
+        self.p.sincronizar(self.pasta, "teste")
+        self.s.travar()
+        estados.append(self.assinado(seq=5, seq_armar=4, armado_ate=0))
+        self.p.sincronizar(self.pasta, "teste")
+        self.assertTrue(self.s.politica()["travado"])
+        self.assertTrue((Path(self.pasta) / "PARAR").exists())
+
+    def test_abrir_central_relanca_so_o_servico_parado(self):
+        from controle_ir import cli
+        with mock.patch.object(cli, "PASTA", Path(self.pasta)), mock.patch.object(cli, "_aviso"), \
+                mock.patch.object(cli, "_termux", return_value=True) as abrir, \
+                mock.patch.object(cli, "servico_ativo", side_effect=[None, {"porta": 1234}]), \
+                mock.patch.object(cli, "iniciar_em_segundo_plano") as ligar, \
+                mock.patch.object(cli, "_api", return_value={}) as api:
+            for _ in range(2):
+                self.assertEqual(cli.armar_cli("armar"), 0)
+            ligar.assert_called_once()
+            self.assertEqual(abrir.call_count, 2)
+            api.assert_called_once_with("sincronizar", sair=False)
+        self.assertFalse(self.s.politica()["armado"])
 
     def test_trava_local_solta_quando_o_painel_arma_de_novo(self):
         """S3: pareado, a trava local (ferramenta travar) guarda a seq aplicada; um estado assinado mais novo

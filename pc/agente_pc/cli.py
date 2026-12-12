@@ -123,7 +123,8 @@ def ligar(_a) -> int:
         return {"itens": [{"tipo": "terminal", "desc": t["comando"][:80]} for t in ferramentas.tarefas.ativas()]}
 
     if painel.ler(pasta):
-        sinc = painel.Sincronizador(pasta, __version__, reduzir, log=log, em_uso=em_uso).iniciar()
+        sinc = painel.Sincronizador(pasta, __version__, reduzir, log=log, em_uso=em_uso, efetivo=g.efetivo).iniciar()
+        g.sinc = sinc
         canal_ref["c"] = CanalPC(pasta, int(cfg["porta"]), cfg["segredo"], ao_sincronizar=sinc.acordar, log=log).iniciar()
         sinc.ao_ver_canal = canal_ref["c"].acordar
     else:

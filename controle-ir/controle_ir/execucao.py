@@ -87,9 +87,12 @@ class Politica:
         self.arq = Path(pasta) / "politica.json"
 
     def ler(self) -> dict:
-        existe = self.arq.exists()
+        existe = False
         try:
             p = json.loads(self.arq.read_text())
+            existe = isinstance(p, dict) and bool(p)
+            if not isinstance(p, dict):
+                p = {}
         except (OSError, ValueError):
             p = {}
         p["classes"] = {**PADRAO, **{k: v for k, v in (p.get("classes") or {}).items() if k in CLASSES}}
@@ -146,9 +149,8 @@ class Politica:
     def efetiva(self) -> dict:
         """Política com o estado do painel aplicado. Pareado, a armação só vale se vier assinada pelo painel.
 
-        Pareado, a trava LOCAL (travar pelo conector ou no celular) guarda a seq aplicada naquele momento
-        (`travado_seq`) e só vale enquanto nenhum estado assinado mais novo foi aplicado: armar de novo na Central,
-        com a digital, a solta. EMERGÊNCIA no painel trava pelo próprio estado."""
+        Só a última armação explícita e vigente pode superar uma trava ou veto local. Configurar o acesso
+        desarmado e mudar o túnel também aumentam a seq geral, mas não são uma autorização para rearmar."""
         from . import painel
         p = self.ler()
         cfg = painel.ler(self.arq.parent)
@@ -157,8 +159,11 @@ class Politica:
             p["modo_painel"] = True
             e = painel.estado_valido(self.arq.parent)
             veto = int(p.get("veto_seq", -1))
-            p["armado_ate"] = int(e["armado_ate"]) if e and int(e["seq"]) > veto else 0
-            trava_local = bool(p["travado"]) and (e is None or int(e["seq"]) <= int(p["travado_seq"]))
+            seq_armar = painel.ultima_armacao(e)
+            p["vetado"] = veto >= 0 and seq_armar <= veto
+            p["armado_ate"] = int(e["armado_ate"]) if e and not p["vetado"] else 0
+            p["prazo_painel"] = int(e.get("prazo", e["armado_ate"])) if e else 0
+            trava_local = bool(p["travado"]) and seq_armar <= int(p["travado_seq"])
             p["trava_local"] = trava_local
             p["travado"] = bool(trava_local or (e and e.get("travado")))
             p["desarmado_permite"] = e.get("desarmado_permite", "ir") if e else "ir"
@@ -170,7 +175,7 @@ class Politica:
         """Freio (só tira poder), único caminho da trava local: ferramenta travar (origem "conector") e
         `controle-ir exec travar` (origem "celular": botão da notificação e widget). Grava a trava, cria PARAR (os
         laços em 2º plano das capacidades param), encerra as tarefas (`parar` devolve quantas) e audita. Pareado,
-        guarda a seq do painel aplicada agora: um estado assinado mais novo solta a trava."""
+        guarda a seq do painel aplicada agora. Só uma nova armação assinada solta a trava."""
         from . import painel
         p = self.ler()
         p["travado"], p["liberado_ate"] = True, 0
@@ -194,19 +199,21 @@ class Politica:
         (auditar or (lambda r: registrar_auditoria(self.arq.parent, r)))(registro)
         return {"travado": True, "tarefas_encerradas": n, "travado_seq": p.get("travado_seq")}
 
-    def soltar_pelo_painel(self, seq: int, emergencia: bool = False) -> bool:
-        """Chamado ao aplicar um estado assinado: se ele é mais novo que a trava local, limpa a trava no arquivo,
-        apaga PARAR e audita. Numa EMERGÊNCIA não mexe (continua travado; o próximo estado normal solta)."""
+    def soltar_pelo_painel(self, seq: int) -> bool:
+        """Recebe a sequência da última armação válida, nunca a de uma simples configuração."""
         p = self.ler()
         ts = p.get("travado_seq")
-        if emergencia or not p["travado"] or ts is None or int(seq) <= int(ts):
+        if seq <= int(p.get("veto_seq", -1)) or (p["travado"] and (ts is None or seq <= int(ts))):
             return False
-        p["travado"] = False
-        p.pop("travado_seq", None)
-        self.gravar(p)
+        if p["travado"] or "veto_seq" in p:
+            p["travado"] = False
+            p.pop("travado_seq", None)
+            p.pop("veto_seq", None)
+            self.gravar(p)
         (self.arq.parent / "PARAR").unlink(missing_ok=True)
-        registrar_auditoria(self.arq.parent, {"evento": "destravado_pelo_painel", "seq": int(seq),
-                                              "travado_seq": int(ts)})
+        if ts is not None:
+            registrar_auditoria(self.arq.parent, {"evento": "destravado_pelo_painel", "seq": seq,
+                                                  "travado_seq": int(ts)})
         return True
 
     def decidir(self, classe: str) -> str:
@@ -227,7 +234,7 @@ class Politica:
                 "auto_capacidades": p["auto_capacidades"], "aprovacao_remota": p["aprovacao_remota"],
                 "liberado_ate": time.strftime("%H:%M", time.localtime(lib)) if lib > time.time() else None,
                 "armado": armado(p),
-                "armado_ate": time.strftime("%d/%m %H:%M", time.localtime(float(p["armado_ate"])))
+                "armado_ate": time.strftime("%d/%m %H:%M", time.localtime(float(p.get("prazo_painel") or p["armado_ate"])))
                 if armado(p) else None,
                 "desarmado_permite": p["desarmado_permite"],
                 "painel": {"pareado": True, "seq": p.get("painel_seq"), "so_pelo_painel": p.get("so_pelo_painel"),
@@ -262,6 +269,7 @@ class Politica:
             p["veto_seq"] = ef["painel_seq"]
         p["armado_ate"], p["liberado_ate"] = 0, 0
         self.gravar(p)
+        (self.arq.parent / "PARAR").write_text(str(time.time()))
         return p
 
 

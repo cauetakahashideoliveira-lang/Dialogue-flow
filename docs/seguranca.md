@@ -40,9 +40,9 @@ código graváveis pelo mesmo usuário que roda os comandos remotos. Histórico 
   (de preferência noutro aparelho). Perfis não destravam.
 - **Travar é definitivo pelo lado remoto:** nega tudo menos consultar/politica/travar, encerra tarefas e cria
   `~/.controle-ir/PARAR`, que encerra os laços do sono e do termômetro. Sobrevive a reinício (arquivo).
-- **Trava com o celular pareado (1.0.129):** a trava local (feita no celular ou pelo conector) guarda a seq do
-  painel em que aconteceu (`travado_seq`). Um estado assinado mais novo, ou seja, armar de novo na Central com a
-  digital, solta essa trava e apaga o `PARAR`, com registro na auditoria (`destravado_pelo_painel`). A EMERGÊNCIA
+- **Trava com o celular pareado (1.0.134):** a trava local (feita no celular ou pelo conector) guarda a seq do
+  painel em que aconteceu (`travado_seq`). Só uma nova autorização assinada e vigente (`seq_armar` posterior à trava)
+  libera o aparelho e apaga o `PARAR`. Mudar preferências ou sincronizar preserva a trava. A EMERGÊNCIA
   do painel continua travando até o próximo armar. Pelo conector não há saída: nada que ele faz gera estado
   assinado.
 - **Classe `protegido`:** comandos que citam a config, a política, as aprovações, a auditoria, o ngrok, `~/.ssh`,
@@ -82,8 +82,13 @@ sozinho: quem arma é o painel, com a digital.
   estado mais novo ainda não buscado, o cartão diz “pendente”.
 - **Auditoria:** eventos do painel e do celular (até 100 por busca, textos truncados) num histórico encadeado por
   hash no D1; o botão “Conferir integridade” aponta o primeiro evento adulterado.
-- **Latência medida:** armar/desarmar/emergência chegam ao celular na próxima busca (≤ 30 s + rede); com o
-  celular sem internet, vale o último estado assinado até o seu prazo (no máximo 24 h).
+- **Prazos na Central 2026-12-12.1.** Escolha o aparelho e de 1 a 168 horas inteiras, ou até meia-noite local.
+  A Central guarda o prazo final e assina a cada sincronização uma autorização de até 24 h, sempre limitada pelo
+  prazo escolhido. Sem contato, o aparelho perde o acesso ampliado ao vencer a última autorização. Com conexão,
+  a renovação é automática até o horário escolhido. O prazo da sessão do site continua independente.
+- **Confirmação.** O canal avisa o aparelho na mudança. A primeira chamada ao celular pode esperar até 3 s
+  pela sequência nova. Só um estado assinado pode conceder acesso. A Central deixa de indicar “aplicado”
+  após 90 s sem confirmação e ignora confirmações de sequência anterior à já recebida.
 - **Custo no celular:** uma requisição HTTPS pequena a cada 30 s (≈ 2 900/dia) e uma verificação Ed25519.
 - **Histórico do celular no painel (1.0.25):** só o que acontece depois do pareamento (o anterior fica no
   celular), no máximo 30 eventos por envio, gravados numa transação encadeada; cada evento leva a posição no

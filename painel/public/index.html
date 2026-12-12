@@ -30,11 +30,55 @@
   .saude span,.saude strong { display:block; }
   .saude span { color:var(--suave); font-size:.85rem; }
   .saude strong::before { content:"● "; }
+  :root { --botao:#15564f; --ok:#106651; --fundo:#f3f6f5; --linha:#dce4e1; --texto:#17312d; --suave:#506460; }
+  @media (prefers-color-scheme:dark) {
+    :root { --botao:#7ae1c7; --botao-texto:#0c3029; --ok:#8be8c9; --fundo:#0d1717;
+      --cartao:#152322; --texto:#edf7f4; --suave:#aec3bf; --linha:#304441; --perigo:#ff9090; }
+  }
+  body { overflow-wrap:anywhere; }
+  main { padding:clamp(12px,4vw,22px) clamp(12px,4vw,18px) 44px; }
+  header, .cabeca { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  h1 { letter-spacing:-.035em; margin:8px 0; font-size:1.5rem; }
+  header button { width:auto; margin:0; font-size:.9rem; padding:9px 16px; }
+  #msg { margin:0 0 10px; min-height:0; font-size:.94rem; }
+  #msg:empty { display:none; }
+  #principal { padding:16px; border-color:var(--linha); box-shadow:0 5px 18px #102e2806; }
+  #celulares article { border-bottom:1px solid var(--linha); padding:12px 0; }
+  #celulares article:first-child { padding-top:0; }
+  .cabeca strong { font-size:1.08rem; }
+  .cabeca span { font-size:.82rem; flex-shrink:0; }
+  .estado { margin-top:3px; font-size:1.08rem; }
+  .detalhe { margin:6px 0 0; font-size:.9rem; }
+  select, input { min-width:0; }
+  .linha > * { min-width:0; }
+  .linha button { font-weight:600; padding:12px 6px; }
+  .duracao { display:grid; grid-template-columns:1fr 1.4fr; align-items:center; gap:10px; }
+  .duracao input { margin:0; padding:10px; background:var(--cartao); }
+  .duracao button { margin:0; }
+  .sub { font-weight:600; font-size:.92rem; display:block; margin-top:12px; }
+  #btDesarmar { margin-top:12px; border-color:var(--botao); font-weight:600; }
+  button.perigo { background:transparent; border:1px solid var(--perigo); color:var(--perigo); font-size:.94rem; padding:12px 6px; margin-bottom:0; }
+  button:focus-visible, summary:focus-visible, select:focus-visible, input:focus-visible { outline:3px solid #549cf7; outline-offset:2px; }
+  button { min-height:44px; }
+  #logado > details { border:1px solid var(--linha); background:var(--cartao); margin:8px 0; padding:0 16px; border-radius:12px; }
+  summary { cursor:pointer; padding:12px 0; font-weight:600; }
+  details[open] > summary { margin-bottom:6px; }
+  #logado > details[open] { padding-bottom:14px; }
+  .suave summary, summary.suave { font-weight:500; }
+  .saude { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .saude strong { font-size:.88rem; }
+  .saude span { font-size:.8rem; }
+  #opcoesTempo { margin:12px 0 2px; }
+  #btSair { color:var(--suave); }
+  #eventos, #chamadas { max-height:52vh; overflow:auto; }
+  #infoTempo { margin:6px 0 0; font-size:.85rem; }
+  .saude .perigo-t, .estado.perigo-t { color:var(--perigo); }
+  @media (max-width:365px) { #principal { padding:12px; } .linha button { font-size:.9rem; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>Central de Controle</h1>
+  <header><h1>Central de Controle</h1><button id="btSair" class="sec escondido">Sair</button></header>
   <p id="msg" class="suave" role="status"></p>
 
   <section id="entrar">
@@ -54,52 +98,64 @@
   </section>
 
   <div id="logado" class="escondido">
-    <section>
-      <h2>Estado do sistema</h2>
-      <div id="celulares"></div>
-      <div class="linha"><button id="btArmarDia">Armar até a meia-noite</button><button id="btArmar2">Armar 2 h</button></div>
+    <section id="principal" aria-label="Acesso às ferramentas">
+      <div id="celulares" aria-live="polite"></div>
+      <label id="escolhaAlvo" class="sub" for="alvo">Controlar</label>
+      <select id="alvo" aria-label="Escolher aparelho"></select>
+      <div id="opcoesTempo">
+        <strong>Armar com a digital</strong>
+        <div class="linha"><button id="btArmar2">Por 2 horas</button><button id="btArmarDia">Até meia-noite</button></div>
+        <label class="suave" for="horas">Ou escolha entre 1 e 168 horas</label>
+        <div class="duracao">
+          <input id="horas" type="number" inputmode="numeric" required min="1" max="168" step="1" value="24" aria-describedby="infoTempo">
+          <button id="btArmarHoras">Armar por 24 h</button>
+        </div>
+        <p id="infoTempo" class="suave"></p>
+      </div>
       <button id="btDesarmar" class="sec">Desarmar</button>
-      <label class="suave">Desarmado, pelo conector passa:
-        <select id="permite"><option value="ir">infravermelho e consulta</option><option value="nada">só consulta</option></select></label>
-      <button id="btEmergencia" class="perigo">EMERGÊNCIA: cortar todo o acesso</button>
+      <button id="btEmergencia" class="perigo">Emergência · Travar todos</button>
     </section>
-    <section>
-      <h2>Agora no celular</h2>
+    <details id="diagnostico">
+      <summary>Conexão e diagnóstico</summary>
+      <div id="saude"></div>
+      <button id="btSincronizar" class="sec">Sincronizar agora</button>
+    </details>
+    <details id="permissoes">
+      <summary>Permissões e conector</summary>
+      <label for="permite">Com o celular desarmado, permitir</label>
+      <select id="permite"><option value="ir">Infravermelho e consulta</option><option value="nada">Só consulta</option></select>
+      <label class="linha-check"><input type="checkbox" id="soPainel"> Aceitar apenas chamadas pela Central</label>
+      <p class="suave">Endereço MCP para ChatGPT e Claude</p>
+      <p><code id="enderecoConector"></code></p>
+      <p id="celularMcp" class="suave"></p>
+      <ul id="acessos"></ul>
+    </details>
+    <details id="uso">
+      <summary>Agora no celular</summary>
       <div id="emUso"></div>
       <p id="emUsoInfo" class="suave"></p>
       <button id="btTela" class="sec">Ver a tela do celular ao vivo</button>
       <div id="telaCaixa" class="escondido"><img id="telaImg" alt="Tela do celular"><p id="telaInfo" class="suave"></p></div>
-    </section>
-    <section>
-      <h2>Atividade do Claude</h2>
-      <p class="suave">Cada ferramenta que o Claude chama, registrada aqui pela Central (ele não consegue apagar).</p>
+    </details>
+    <details id="atividade">
+      <summary>Atividade das ferramentas</summary>
       <ul id="chamadas"></ul>
-    </section>
-    <section>
-      <h2>Conector do Claude</h2>
-      <p class="suave">No claude.ai: Configurações → Conectores → Adicionar conector personalizado → cole o endereço abaixo.
-        O login pede a sua digital aqui no painel.</p>
-      <p><code id="enderecoConector"></code></p>
-      <p id="celularMcp" class="suave"></p>
-      <label class="linha-check"><input type="checkbox" id="soPainel"> Aceitar o Claude só pelo painel
-        (ligue depois de testar o conector novo; o endereço antigo do ngrok para de funcionar)</label>
-      <ul id="acessos"></ul>
-    </section>
-    <section>
-      <h2>Aparelhos e passkeys</h2>
+    </details>
+    <details id="cadastro">
+      <summary>Aparelhos e chaves de acesso</summary>
+      <div id="revogacoes"></div>
       <ul id="passkeys"></ul>
       <button id="btConvite" class="sec">Convidar outro aparelho (ex.: iPad)</button>
       <p id="convite" class="suave"></p>
       <button id="btNovaPasskey" class="sec">Cadastrar outra passkey neste aparelho</button>
       <button id="btParear" class="sec">Cadastrar um celular (controle-ir)</button>
       <p id="pareamento" class="suave"></p>
-    </section>
-    <section>
-      <h2>Histórico</h2>
+    </details>
+    <details id="historico">
+      <summary>Histórico de segurança</summary>
       <button id="btIntegridade" class="sec">Conferir integridade do histórico</button>
       <ul id="eventos"></ul>
-    </section>
-    <button id="btSair" class="sec">Sair</button>
+    </details>
   </div>
 </main>
 <script src="/webauthn.js"></script>

@@ -46,12 +46,14 @@
 
   <section class="cartao">
     <h2>Conexão</h2>
-    <div class="linha"><span id="p-claude" class="ponto"></span><span id="t-claude">Aguardando o Claude…</span></div>
+    <div class="linha"><span id="p-claude" class="ponto"></span><span id="t-claude">Conferindo o serviço…</span></div>
+    <div id="acesso" class="grande" aria-live="polite"></div>
     <div class="linha" style="margin-top:6px"><span id="p-emissor" class="ponto"></span><span id="t-emissor">Verificando emissor…</span></div>
     <div class="suave" id="t-url" style="margin-top:6px"></div>
+    <button id="sincronizar" hidden>Sincronizar com a Central</button>
   </section>
 
-  <section class="cartao" id="busca">
+  <section class="cartao" id="busca" hidden>
     <h2>Descoberta</h2>
     <div id="t-busca" class="grande">Nenhuma busca em andamento.</div>
     <div class="suave" id="t-atual"></div>
@@ -71,12 +73,12 @@
     <div id="aparelhos" class="suave">Nenhum aparelho salvo.</div>
   </section>
 
-  <section class="cartao">
-    <h2>Importar sinal capturado</h2>
+  <details class="cartao">
+    <summary>Importar sinal capturado</summary>
     <div class="suave">Cole um .ir do Flipper, Pronto, Broadlink ou “38000: 9000 4500 …”.</div>
     <textarea id="imp"></textarea>
     <div class="linha" style="margin-top:8px"><button id="importar">Importar para o catálogo</button></div>
-  </section>
+  </details>
 </main>
 <div id="msg"></div>
 <script>
@@ -90,19 +92,23 @@ async function api(acao, dados) {
   return j;
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-let arrastando = false;
+let arrastando = false, anteriores = '', enviando = false;
 async function atualizar() {
   let e;
   try { const r = await fetch('/api/estado?t=' + encodeURIComponent(T)); e = await r.json(); if (!r.ok) throw new Error(e.erro); }
-  catch (err) { $('t-claude').textContent = 'Servidor sem resposta — o Termux está aberto?'; $('p-claude').className = 'ponto erro'; return; }
+  catch (err) { $('t-claude').textContent = 'Servidor sem resposta'; $('p-claude').className = 'ponto erro'; $('acesso').textContent = ''; return; }
   const c = e.claude || {};
-  if (c.segundos == null) { $('p-claude').className = 'ponto aviso'; $('t-claude').textContent = 'O Claude ainda não se conectou.'; }
-  else { $('p-claude').className = 'ponto ' + (c.segundos < 600 ? 'ok' : 'aviso'); $('t-claude').textContent = 'Claude: último contato há ' + Math.round(c.segundos) + ' s'; }
-  $('t-url').textContent = c.url ? 'Túnel ativo em ' + new URL(c.url).hostname + ' (o segredo não aparece aqui)' : 'Túnel ainda não iniciou.';
+  const a = e.acesso || {}, pareado = !!a.painel, conectado = e.canal?.conectado;
+  $('p-claude').className = 'ponto ' + (pareado && !conectado ? 'aviso' : 'ok');
+  $('t-claude').textContent = !pareado ? 'Serviço local ativo' : conectado ? 'Canal conectado' : 'Reconectando à Central…';
+  $('acesso').textContent = a.travado ? 'Travado' : a.armado ? 'Armado até ' + a.armado_ate : 'Desarmado';
+  $('t-url').textContent = e.painel_sync?.erro || (c.segundos == null ? 'Sem chamadas recentes' : 'Última chamada há ' + Math.round(c.segundos) + ' s');
+  $('sincronizar').hidden = !pareado;
   const em = e.emissor || {};
   $('p-emissor').className = 'ponto ' + (em.disponivel ? 'ok' : 'erro');
   $('t-emissor').textContent = em.disponivel ? 'Emissor infravermelho pronto' : ('Emissor indisponível: ' + (em.motivo || ''));
   const b = e.busca;
+  $('busca').hidden = !b;
   if (!b) { $('pausar').disabled = true; }
   else {
     const nomes = {executando:'Testando', pausado:'Pausado', lote_concluido:'Lote concluído', concluido:'Todos testados', confirmado:'Resultado confirmado'};
@@ -115,9 +121,13 @@ async function atualizar() {
     $('hist').innerHTML = (b.historico || []).map(h => '<li><div class="info"><b>nº ' + h.numero + '</b> ' + esc(h.tipo) + (h.candidato ? ' · cand. ' + h.candidato : '') + (h.marcas ? ' · ' + esc(h.marcas.join(', ')) : '') + (h.funcao_provavel ? ' · ' + esc(h.funcao_provavel) : '') + (h.variante ? ' · variante ' + esc(h.variante) : '') + '<br><span class="suave">' + esc(h.hora) + (h.status === 'erro' ? ' · erro: ' + esc(h.erro) : '') + '</span></div><button data-r="' + h.numero + '">Retestar</button><button data-c="' + h.numero + '">Funcionou</button></li>').join('');
   }
   const aps = e.aparelhos || [];
+  const chave = JSON.stringify(aps.map(a => [a.nome,a.teclas]));
+  if (chave === anteriores) return;
+  anteriores = chave;
   $('aparelhos').innerHTML = aps.length ? aps.map(a => '<div style="margin-bottom:12px"><div class="grande" style="color:var(--texto)">' + esc(a.nome) + '</div><div class="teclas">' + a.teclas.slice(0, 18).map(t => '<button data-a="' + esc(a.nome) + '" data-t="' + esc(t.chave) + '">' + esc(t.rotulo) + '</button>').join('') + '</div></div>').join('') : 'Nenhum aparelho salvo.';
 }
-$('pausar').onclick = async () => { $('pausar').disabled = true; try { await api('pausar', {origem:'painel'}); aviso('Pausado. Conte ao Claude o que aconteceu.'); } catch (e) {} atualizar(); };
+$('sincronizar').onclick = async () => { try { await api('sincronizar'); aviso('Sincronização solicitada.'); } catch {} };
+$('pausar').onclick = async () => { $('pausar').disabled = true; try { await api('pausar', {origem:'painel'}); aviso('Busca pausada.'); } catch (e) {} atualizar(); };
 $('continuar').onclick = async () => { try { await api('retomar', {}); } catch (e) {} atualizar(); };
 $('intervalo').oninput = () => { arrastando = true; $('t-intervalo').textContent = $('intervalo').value + ' s'; };
 $('intervalo').onchange = async () => { arrastando = false; try { await api('intervalo', {intervalo: Number($('intervalo').value)}); } catch (e) {} };
@@ -125,10 +135,19 @@ document.body.addEventListener('click', async ev => {
   const t = ev.target;
   if (t.dataset.r) { try { await api('retestar', {numero: Number(t.dataset.r)}); aviso('Reenviado nº ' + t.dataset.r); } catch (e) {} }
   else if (t.dataset.c) { try { await api('confirmar', {numero: Number(t.dataset.c)}); aviso('Confirmado nº ' + t.dataset.c + '. Peça ao Claude para salvar.'); } catch (e) {} }
-  else if (t.dataset.t) { try { const r = await api('tecla', {aparelho: t.dataset.a, tecla: t.dataset.t}); aviso(r.status === 'sinal_enviado' ? 'Sinal enviado' : (r.erros || r.explicacao || [r.status]).join(' ')); } catch (e) {} }
+  else if (t.dataset.t && !enviando) {
+    enviando = true;
+    t.disabled = true;
+    try { const r = await api('tecla', {aparelho: t.dataset.a, tecla: t.dataset.t}); aviso(r.status === 'sinal_enviado' ? 'Sinal enviado' : (r.erros || r.explicacao || [r.status]).join(' ')); }
+    catch {} finally { t.disabled = false; enviando = false; }
+  }
 });
 $('importar').onclick = async () => { try { const r = await api('importar', {conteudo: $('imp').value}); aviso('Importado: perfil ' + r.perfil_id + ' com ' + r.comandos + ' comando(s)'); $('imp').value=''; } catch (e) {} };
-atualizar(); setInterval(atualizar, 1000);
+async function acompanhar() {
+  try { if (!document.hidden) await atualizar(); }
+  finally { setTimeout(acompanhar, $('busca').hidden ? 4000 : 1000); }
+}
+acompanhar();
 </script>
 </body>
 </html>

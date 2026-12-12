@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -29,6 +30,32 @@ RECURSOS_CAP = {"sono": ["microfone"], "sonar": ["microfone", "alto-falante"], "
                 "foto": ["câmera"], "tela": ["tela"], "termometro": ["sensores"],
                 "bluetooth": ["bluetooth"]}
 _tela_mod = None
+
+
+class Amostra:
+    """Consulta lenta em paralelo. O sincronizador recebe o resultado recente ou um relato parcial."""
+
+    def __init__(self, consultar):
+        self.consultar, self.avisar = consultar, None
+        self.medida = (float("-inf"), {})
+        self.trava = threading.Lock()
+
+    def ler(self):
+        quando, dados = self.medida
+        idade = time.monotonic() - quando
+        if idade >= 25 and self.trava.acquire(blocking=False):
+            threading.Thread(target=self._coletar, name="sensores-painel", daemon=True).start()
+        return dados if idade < 60 else {}
+
+    def _coletar(self):
+        try:
+            dados = self.consultar()
+        except Exception as e:  # uma integração opcional nunca bloqueia o canal
+            dados = {"erro": str(e)[:120]}
+        self.medida = (time.monotonic(), dados)
+        self.trava.release()
+        if self.avisar:
+            self.avisar()
 
 
 def recursos_do_comando(cmd: str) -> list[str]:

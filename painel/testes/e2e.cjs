@@ -45,8 +45,16 @@ async function semSessao(rota, corpo = {}, cab = {}) {
   await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal',
     hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
   const msg = async () => (await pagina.textContent('#msg')).trim();
-  const clicar = async (sel, espera = 'Entrou') => { await pagina.click(sel); await pagina.waitForFunction(
-    () => !['…', ''].includes(document.querySelector('#msg').textContent.trim())); return msg(); };
+  const abrir = async id => {
+    if (!(await pagina.locator('#' + id).evaluate(d => d.open))) await pagina.click('#' + id + ' > summary');
+  };
+  const clicar = async sel => {
+    if (['#btConvite', '#btParear'].includes(sel) || sel.startsWith('text=Revogar')) await abrir('cadastro');
+    if (sel === '#btIntegridade') await abrir('historico');
+    await pagina.click(sel);
+    await pagina.waitForFunction(() => !['…', ''].includes(document.querySelector('#msg').textContent.trim()));
+    return msg();
+  };
 
   await pagina.goto(BASE);
   // 1. Conhecer a URL não dá acesso
@@ -57,14 +65,14 @@ async function semSessao(rota, corpo = {}, cab = {}) {
   ok(await semSessao('armar', {}, { origin: 'https://atacante.example' }) === 403, 'outra origem → 403');
 
   // 2. Primeira passkey exige o código inicial
-  await pagina.click('summary');
+  await pagina.click('#entrar summary');
   await pagina.fill('#codigoInicial', 'errado-errado-errado');
   ok(/incorreto/.test(await clicar('#btPrimeiro')), 'código inicial errado é recusado');
   await pagina.fill('#codigoInicial', codigoInicial);
   await pagina.fill('#nomePasskey', 'POCO (teste)');
   ok(/cadastrada/.test(await clicar('#btPrimeiro')), 'primeira passkey cadastrada com a digital');
   await pagina.waitForSelector('#logado:not(.escondido)');
-  ok(await pagina.isVisible('#btEmergencia'), 'painel aberto depois da digital');
+  ok(await pagina.isVisible('#cadastro') && !await pagina.isVisible('#btArmar2'), 'painel aberto depois da digital, sem armar aparelho inexistente');
   ok(await semSessao('registro/opcoes', { codigo_inicial: codigoInicial }) === 403,
     'depois da 1ª passkey, o código inicial não cadastra mais ninguém');
 
@@ -101,6 +109,19 @@ async function semSessao(rota, corpo = {}, cab = {}) {
   ok(h[2] === 15 && h[3] === 0, 'reenvio do mesmo trecho (resposta perdida) não duplica no painel');
 
   // 4. Armar com a digital; o painel só mostra "aplicado" depois que o celular confirma
+  await pagina.reload(); await pagina.waitForSelector('#btArmar2');
+  await pagina.setViewportSize({ width: 360, height: 780 });
+  await pagina.fill('#horas', '72');
+  ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+    && await pagina.isVisible('#btEmergencia'), 'C8 — prazo e emergência cabem no celular sem rolagem lateral');
+  await clicar('#btArmarHoras');
+  const longa = celular(`r=painel.sincronizar(P,'e2e')\nprint(json.dumps(painel.estado_valido(P)))`);
+  const agoraLonga = Date.now()/1000;
+  ok(longa.prazo > agoraLonga + 71*3600 && longa.prazo <= agoraLonga + 72*3600
+    && longa.armado_ate <= agoraLonga + 86400 && longa.seq_armar === longa.seq,
+    'C8 — 72 h na Central, no máximo 24 h sem renovar o estado assinado');
+  await pagina.waitForSelector('#btArmar2:enabled');
+  await pagina.setViewportSize({ width: 1280, height: 800 });
   await clicar('#btArmar2');
   await pagina.reload(); await pagina.waitForSelector('#logado:not(.escondido)');
   ok(/pendente/.test(await pagina.textContent('#celulares')), 'antes de o celular buscar: "pendente"');
@@ -151,6 +172,23 @@ async function semSessao(rota, corpo = {}, cab = {}) {
   s = sincronizar();
   txtC7 = await cartaoCelular();
   ok(/aplicado no celular/.test(txtC7) && !/TRAVADO no celular/.test(txtC7), 'C7 — o celular busca o estado novo: "✓ aplicado no celular"');
+  const acaoPainel = (rota, corpo) => pagina.evaluate(async ([r, c]) => {
+    const res = await fetch('/api/' + r, { method: 'POST', headers: { 'content-type':'application/json', 'x-painel':'1' },
+      body:JSON.stringify(c) });
+    return { status:res.status, dados:await res.json() };
+  }, [rota, corpo]);
+  const invalidos = await Promise.all([0, -1, 169, '72', null].map(horas => acaoPainel('armar', { horas })));
+  ok(invalidos.every(r => r.status === 400), 'C8 — prazos inválidos recusados sem armar');
+  const mudanca = await acaoPainel('desarmado_permite', { valor:'ir', aparelho:apC7.id });
+  ok(mudanca.dados.estados?.[0]?.seq_armar === s.seq && mudanca.dados.estados[0].seq > s.seq,
+    'C9 — mudar uma preferência não gera nova armação');
+  ok((await acaoPainel('armar', { aparelho:apC7.id, horas:48, seq_esperada:s.seq })).status === 409,
+    'C9 — não aplica um armar atrasado após outra mudança');
+  const nova = sincronizar();
+  const atrasado = celular(`cfg=painel.ler(P)\nst,_=painel._http('POST',cfg['url']+'/api/celular/ack',cfg['token'],{'seq':${s.seq}})\nprint(st)`);
+  ok(atrasado === 409 && (await apiPainel()).aparelhos[0].aplicado_seq === nova.seq, 'C10 — ack antigo não apaga o estado novo');
+  celular(`print(json.dumps(painel.sincronizar(P,'e2e',em_uso=lambda *_:{'itens':[{'desc':'x'*7500}]})))`);
+  ok(!!(await apiPainel()).aparelhos?.[0]?.em_uso?.erro, 'C10 — relatório grande não derruba o painel');
 
   // 4b. Etapa 1b: o Claude entra pelo painel (OAuth com a digital); o painel repassa ao celular, assinado
   const FALSO = `import json,sys\nfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\nfrom controle_ir import painel\nP=sys.argv[1];n={'chamadas':0}\nclass H(BaseHTTPRequestHandler):\n  def log_message(s,*a):pass\n  def _r(s,st,d):\n    b=json.dumps(d).encode();s.send_response(st);s.send_header('Content-Type','application/json');s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)\n  def do_GET(s):s._r(200,n)\n  def do_POST(s):\n    b=s.rfile.read(int(s.headers['Content-Length']))\n    if s.path!='/mcp/segredo-teste':return s._r(401,{'erro':'segredo'})\n    if not painel.verificar_requisicao(P,s.headers.get('X-Painel-Assinatura'),b):return s._r(401,{'erro':'assinatura'})\n    m=json.loads(b)\n    if m.get('method')=='tools/list':return s._r(200,{'jsonrpc':'2.0','id':m.get('id'),'result':{'tools':[{'name':'controlar','inputSchema':{'type':'object'}}]}})\n    if m.get('method')=='initialize':return s._r(200,{'jsonrpc':'2.0','id':m.get('id'),'result':{'protocolVersion':'2025-06-18','capabilities':{'tools':{}},'serverInfo':{'name':'controle-ir','version':'e2e-celular'},'instructions':'Instruções do celular (e2e).'}})\n    n['chamadas']+=1\n    s._r(200,{'jsonrpc':'2.0','id':m.get('id'),'result':{'content':[{'type':'text','text':json.dumps({'via':'celular','ferramenta':(m.get('params') or {}).get('name')})}]}})\nsrv=ThreadingHTTPServer(('127.0.0.1',0),H)\nprint(srv.server_port,flush=True)\nsrv.serve_forever()`;
@@ -257,10 +295,16 @@ async function semSessao(rota, corpo = {}, cab = {}) {
   let { j: jx } = await textoDe(await chamarCom('pc_executar', { comando: 'echo pc-ok' }));
   ok(jx.result?.structuredContent?.onde === 'painel' && /PC está DESARMADO/.test(jx.result?.content?.[0]?.text || ''),
     'PC desarmado: pc_executar barrado NA BORDA (estado do PC, não do celular)');
+  await pagina.reload(); await pagina.waitForSelector('#alvo');
+  const antesPC = (await apiPainel()).aparelhos[0].estado.seq;
+  await pagina.selectOption('#alvo', { label:'PC-teste' });
   await clicar('#btArmar2');
-  pcOk = await esperar(async () => { const { d } = await textoDe(await chamarCom('pc_executar', { comando: 'echo pc-ok', aguardar: 20 }));
-    return d.status === 'concluida' && /pc-ok/.test(d.saida?.texto || ''); }, 15000);
-  ok(pcOk, 'armado com a digital: o comando roda no PC e a saída volta (assinatura conferida pelo agente)');
+  ok((await apiPainel()).aparelhos[0].estado.seq === antesPC, 'C11 — armar o PC preserva o estado do celular');
+  const { d: primeiraPC } = await textoDe(await chamarCom('pc_executar', { comando: 'echo pc-ok', aguardar: 20 }));
+  ok(primeiraPC.status === 'concluida' && /pc-ok/.test(primeiraPC.saida?.texto || ''),
+    'C13 — o primeiro comando após armar roda no PC sem nova tentativa');
+  ok(await esperar(async () => (await apiPainel()).aparelhos.find(a => a.nome === 'PC-teste')?.efetivo?.armado),
+    'C13 — o PC confirma o estado efetivo com o próprio guardião');
   const { d: dp } = await textoDe(await chamarCom('executar_capacidade', { nome: 'pc_executar', argumentos: { comando: 'echo via-ponte', aguardar: 20 } }));
   ok(dp.status === 'concluida' && /via-ponte/.test(dp.saida?.texto || '') && await chamadasNoCelular() === 2,
     'conversa antiga (sem pc_* na lista): executar_capacidade(nome="pc_executar") chega ao PC, não ao celular');
@@ -367,7 +411,9 @@ async function semSessao(rota, corpo = {}, cab = {}) {
   const ativ = await pagina.textContent('#chamadas');
   ok(/executar_comando/.test(ativ) && /barrado na Central/.test(ativ) && /controlar/.test(ativ) && /terminal/.test(ativ),
     'Atividade do Claude lista cada chamada (ok e barrada) com os recursos');
-  const indicadorCanal = pagina.locator('#celulares .saude li').filter({ hasText: 'Canal direto' });
+  const escutaNegada = await textoDe(await chamarCom('controlar', { aparelho:'TV', ouvir:true }));
+  ok(escutaNegada.d.bloqueado === true, 'C12 — desarmado, o infravermelho não ativa o microfone');
+  const indicadorCanal = pagina.locator('#saude li').filter({ hasText: 'Canal direto' });
   ok(await indicadorCanal.locator('strong').textContent() === 'Conectado', 'a Central mostra o canal direto ativo');
   // C6: tráfego contínuo é vida. Com chamadas seguidas o celular não manda "ping" (só bate depois de 25 s parado);
   //     as confirmações e respostas (ok/res) têm de contar, senão a Central fecha um canal saudável como "mudo" (70 s)
@@ -383,6 +429,7 @@ async function semSessao(rota, corpo = {}, cab = {}) {
   await pagina.reload(); await pagina.waitForSelector('#logado:not(.escondido)');
   ok(/termux-camera-photo/.test(await pagina.textContent('#emUso')) && /câmera/.test(await pagina.textContent('#emUso')),
     '"Agora no celular" mostra o comando em execução e que ele usa a câmera');
+  await abrir('uso');
   await pagina.click('#btTela'); await pagina.waitForTimeout(500);
   const jpg = 'iVBORw0KGgo' + 'A'.repeat(64);
   const tv = celular(`import time\nr=painel.sincronizar(P,'e2e')\ncfg=painel.ler(P)\nst,_=painel._http('POST',cfg['url']+'/api/celular/quadro',cfg['token'],{'jpeg':${JSON.stringify(jpg)}})\nprint(json.dumps({'ao_vivo':r['ao_vivo_ate']>time.time(),'st':st}))`);
@@ -392,6 +439,7 @@ async function semSessao(rota, corpo = {}, cab = {}) {
   await pagina.click('#btTela'); await pagina.waitForTimeout(600);
   const tv2 = celular(`cfg=painel.ler(P)\nst,_=painel._http('POST',cfg['url']+'/api/celular/quadro',cfg['token'],{'jpeg':${JSON.stringify(jpg)}})\nprint(json.dumps({'st':st}))`);
   ok(tv2.st === 409, 'parou de assistir: o celular para de mandar e o último quadro é apagado');
+  await abrir('permissoes');
   await pagina.check('#soPainel'); await pagina.waitForTimeout(800);
   ok(celular(`painel.sincronizar(P,'e2e')\nprint(json.dumps({'s':Politica(P).efetiva().get('so_pelo_painel')}))`).s === true,
     '"só pelo painel" chega ao celular pelo estado assinado');
@@ -426,6 +474,7 @@ async function semSessao(rota, corpo = {}, cab = {}) {
     cookie: cookies.map(c => `${c.name}=${c.value}`).join('; ') }, body: '{}' })).json()).aparelhos[0].id;
   await clicar('#btArmarDia');
   ok(sincronizar().efetiva.armado_ate > 0, 'armado de novo');
+  await abrir('cadastro');
   await pagina.click(`text=Revogar POCO`); await pagina.waitForTimeout(800);
   s = sincronizar();
   ok(s.revogado === true && s.efetiva.armado_ate === 0, `celular ${ap} revogado: falha fechada, desarmado`);

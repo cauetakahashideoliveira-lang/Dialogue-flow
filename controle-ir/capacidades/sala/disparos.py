@@ -133,15 +133,25 @@ def _veto_kappa(t, e):
             and abs(float(k) - t["kappa"]) > TOL_K)
 
 
-def _atualizar(t):
+def parametros_fusao(banda_hz, c=343.0):
+    """Incerteza e porta da fusão pela resolução da banda (c/2B). A audível (2–20,5 kHz, 0,9 cm) fica com os valores
+    do simulador (σ 3 mm, porta 1,5–3 cm). A de 16–20,5 kHz (3,8 cm) precisa de σ ≈ 1 cm e porta 2,9–4,4 cm: em 11/12
+    o mesmo eco variou 1,5–4 cm entre disparos e a porta de 3 cm partiu o eco do teto em quatro trilhas (S19)."""
+    f1, f2 = (float(x) for x in banda_hz)
+    res = float(c) / (2.0 * max(1.0, f2 - f1))
+    sigma = max(SIGMA_R, res / 4.0)
+    return {"sigma_r": sigma, "porta_m": max(PORTA_M, 3.0 * sigma), "porta_max_m": max(PORTA_MAX_M, 1.15 * res)}
+
+
+def _atualizar(t, sigma_r=SIGMA_R):
     rs = [float(e["r"]) for e in t["membros"].values()]
     t["centro"] = float(np.median(rs))
-    t["sigma"] = 1.4826 * float(np.median(np.abs(np.asarray(rs) - t["centro"]))) if len(rs) >= 3 else SIGMA_R
+    t["sigma"] = 1.4826 * float(np.median(np.abs(np.asarray(rs) - t["centro"]))) if len(rs) >= 3 else sigma_r
     ks = [float(e["kappa"]) for e in t["membros"].values() if e.get("confiavel") and e.get("kappa") is not None]
     t["kappa"] = float(np.median(ks)) if ks else None
 
 
-def associar(disparos, porta_m=PORTA_M, porta_max_m=PORTA_MAX_M):
+def associar(disparos, porta_m=PORTA_M, porta_max_m=PORTA_MAX_M, sigma_r=SIGMA_R):
     """Trilhas de ecos entre disparos, na ordem dos disparos (determinístico).
 
     O 1º disparo abre uma trilha por eco. Em cada disparo seguinte, cada retorno entra na trilha cujo centro (a mediana
@@ -154,7 +164,7 @@ def associar(disparos, porta_m=PORTA_M, porta_max_m=PORTA_MAX_M):
                         key=lambda e: float(e["r"]))  # a ordem dentro do disparo não muda as trilhas
         pares = []
         for ti, t in enumerate(trilhas):
-            porta = min(max(porta_m, 3.0 * math.hypot(t["sigma"], SIGMA_R)), porta_max_m)
+            porta = min(max(porta_m, 3.0 * math.hypot(t["sigma"], sigma_r)), porta_max_m)
             for i, e in enumerate(ecos_s):
                 dr = abs(float(e["r"]) - t["centro"])
                 if dr <= porta + 1e-12 and not _veto_kappa(t, e):
@@ -172,7 +182,7 @@ def associar(disparos, porta_m=PORTA_M, porta_max_m=PORTA_MAX_M):
                 trilhas.append({"id": f"T{len(trilhas) + 1}", "membros": {s: e}})
                 mudaram.add(len(trilhas) - 1)
         for ti in sorted(mudaram):
-            _atualizar(trilhas[ti])
+            _atualizar(trilhas[ti], sigma_r)
     return trilhas
 
 
@@ -181,12 +191,12 @@ def _mediana_ou(v, padrao=None):
     return float(np.median(v)) if v else padrao
 
 
-def _fundir_trilha(t, n, metodo):
+def _fundir_trilha(t, n, metodo, sigma_r=SIGMA_R):
     """Eco fundido de uma trilha (formato do eco.analisar + apoio, n, MAD, as três estimativas e os atípicos)."""
     ss = sorted(t["membros"])
     membros = [t["membros"][s] for s in ss]
     rs = [float(e["r"]) for e in membros]
-    st = estatisticas(rs, [_qualidade(e) for e in membros], piso=2 * SIGMA_R)
+    st = estatisticas(rs, [_qualidade(e) for e in membros], piso=2 * sigma_r)
     atip = {a["i"] for a in st["atipicos"]}
     r = {"mediana": st["mediana"], "media": st["media"], "ponderada": st["ponderada"]}[metodo]
     conf = [e for e in membros if e.get("confiavel") and e.get("kappa") is not None]
@@ -214,7 +224,7 @@ def _fundir_trilha(t, n, metodo):
     return eco, st, ss
 
 
-def fundir(disparos, metodo="mediana", porta_m=PORTA_M, min_apoio=None):
+def fundir(disparos, metodo="mediana", porta_m=PORTA_M, min_apoio=None, porta_max_m=PORTA_MAX_M, sigma_r=SIGMA_R):
     """Ecos de vários disparos da mesma posição → {"ecos": [...], "trilhas": [...]}.
 
     `disparos` = lista (um por disparo, na ordem) de listas de ecos no formato do eco.analisar (r, r_soma, nivel,
@@ -230,10 +240,10 @@ def fundir(disparos, metodo="mediana", porta_m=PORTA_M, min_apoio=None):
         raise ValueError(f"metodo deve ser {', '.join(METODOS)}")
     n = len(disparos)
     minimo = int(min_apoio) if min_apoio is not None else max(1, int(math.ceil(n / 2.0)))
-    trilhas = associar(disparos, porta_m)
+    trilhas = associar(disparos, porta_m, porta_max_m, sigma_r)
     ecos, saida = [], []
     for t in trilhas:
-        eco, st, ss = _fundir_trilha(t, n, metodo)
+        eco, st, ss = _fundir_trilha(t, n, metodo, sigma_r)
         nos = eco["apoio"] >= minimo
         item = {"id": t["id"], "r": eco["r_mediana"], "kappa": eco["kappa"], "apoio": eco["apoio"],
                 "n": n, "disparos": eco["disparos"], "nos_ecos": nos, "mad_m": eco["mad_m"],
@@ -246,12 +256,13 @@ def fundir(disparos, metodo="mediana", porta_m=PORTA_M, min_apoio=None):
         if nos:
             ecos.append(eco)
         saida.append(item)
-    _tardios(saida, n)
+    _tardios(saida, n, sigma_r)
     ecos.sort(key=lambda e: (e["r"], e["trilha"]))
-    return {"ecos": ecos, "trilhas": saida, "n": n, "metodo": metodo, "minimo_apoio": minimo}
+    return {"ecos": ecos, "trilhas": saida, "n": n, "metodo": metodo, "minimo_apoio": minimo,
+            "porta": {"sigma_r": round(sigma_r, 4), "porta_m": round(porta_m, 4), "porta_max_m": round(porta_max_m, 4)}}
 
 
-def _tardios(trilhas, n):
+def _tardios(trilhas, n, sigma_r=SIGMA_R):
     """Retorno solto num disparo em que uma trilha faltou, em ≈ k× a distância dela: marcado e inspecionável."""
     por_id = {t["id"]: t for t in trilhas}
     soltos = [t for t in trilhas if not t["nos_ecos"]]
@@ -275,7 +286,7 @@ def _tardios(trilhas, n):
             t["no_lugar"] = no_lugar
             valores = {x["disparo"]: x["r"] for x in t["membros"]}
             valores.update({x["disparo"]: x["r"] for x in no_lugar})
-            st = estatisticas([valores[s] for s in sorted(valores)], piso=2 * SIGMA_R)
+            st = estatisticas([valores[s] for s in sorted(valores)], piso=2 * sigma_r)
             t["se_fosse_o_mesmo"] = {
                 "r_mediana": _r(st["mediana"]), "r_media": _r(st["media"]), "mad_m": _r(st["mad"]),
                 "atipicos": [{"disparo": sorted(valores)[a["i"]], "r": _r(a["valor"]), "motivo": a["motivo"]}

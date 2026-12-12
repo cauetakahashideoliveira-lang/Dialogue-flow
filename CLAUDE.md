@@ -82,14 +82,14 @@
   Shizuku. Testes de desempenho só em telas de leitura (Sobre o telefone, Bluetooth sem alternar, Armazenamento)
   e com `modelo:false` quando o caminho não for conhecido. O `acao=objetivo` (1.0.79+) já recusa interruptores
   sem `permitir` e usa cada pista uma vez.
-- **Sonar da sala** (1.0.131, `capacidades/sala/`, [docs/sala.md](docs/sala.md)): teto, paredes, medidas e movimento
+- **Sonar da sala** (1.0.132, `capacidades/sala/`, [docs/sala.md](docs/sala.md)): teto, paredes, medidas e movimento
   pelo som, sem câmera (celular deitado; `acao=testar` não toca som). Junta termômetro (velocidade do som),
   Bluetooth (só contagem) e giro. **Varredura** (`acao=varredura`, processo destacado): 5 disparos por posição,
   previsão individual e acumulada, ecos associados entre disparos pela distância (mediana/MAD, `disparos.py`), faixas,
   o que mudou entre disparos (nunca "sala vazia") e resolução. **Várias posições** (`poses.py`, `acao=sessao`):
   referencial da P1, espelho resolvido, próxima posição a pedir ao dono, 3D com todas. Testes com sala simulada:
-  `testes/test_sala*.py`. Revisão cega A/B/C/D: [docs/sala-avaliacao.md](docs/sala-avaliacao.md). Medir no celular
-  (1.0.131 ainda não instalada): roteiro em [docs/HANDOFF-sala.md](docs/HANDOFF-sala.md).
+  `testes/test_sala*.py` (com os ecos reais da 1ª varredura no celular, 11/12). Banda principal = a que tem ecos
+  (S18); `refazer gravar=true` reanalisa disparos guardados sem som novo. Continuar: [docs/HANDOFF-sala.md](docs/HANDOFF-sala.md).
 - **PS4** (1.0.109+, `controle-ir/capacidades/ps4/`, `docs/ps4.md`): DualShock virtual pelo Remote Play (pyremoteplay),
   habilidades e jogador que aprende (Q-learning sobre a tela; o Claude é o técnico). Só jogo offline.
 - **Piloto** (1.0.51+, `capacidades/tela/piloto.py`, `acao=piloto`): laço rápido NO celular (o Claude fica fora do

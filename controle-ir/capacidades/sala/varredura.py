@@ -35,7 +35,9 @@ DISPAROS_PADRAO, DISPAROS_MAX = 5, 15
 EXTRAS_PADRAO = 2            # tentativas a mais quando um disparo sai inválido (cada uma ganha id novo)
 MARGEM_MS = 1200             # o gravador segue gravando isso depois do fim do som (Eco.java)
 LATENCIA_S = (0.45, 0.95)    # atraso tocar→gravar aceito: 0,5 s de espera do gravador + saída (0,62–0,69 s no POCO)
-SALTO_S = 0.02               # o atraso de um disparo não pode fugir mais que isso da mediana dos anteriores
+SALTO_S = 0.03               # o atraso de um disparo não pode fugir mais que isso da mediana dos anteriores; o POCO
+                             # alterna um período de áudio (20,4–20,9 ms) entre disparos, inofensivo porque cada
+                             # disparo se alinha pelo próprio som direto (11/12, regressão S17)
 SNR_MIN_DB = 15.0            # som direto acima do ruído na banda principal
 PAUSA_S = (0.3, 3.0)         # pausa entre disparos: queda da reverberação até o fundo, dentro destes limites
 RUIDO_S = 2.0                # gravação do fundo, sem som
@@ -269,11 +271,26 @@ def _candidato(c):
     return out
 
 
-def prever(P, bandas, principal, rt60, mov, altura, bt, nulo):
+def banda_principal(P, bandas, preferida):
+    """A banda que dá a geometria (eco.escolher_principal): a audível enquanto tiver ecos, senão a que tiver mais.
+    Vale também para disparos guardados antes da 1.0.132, que gravaram "au" mesmo sem nenhum eco nela (S18)."""
+    preferida = preferida or "au"
+    if hasattr(P.E, "escolher_principal"):
+        return P.E.escolher_principal({n: e for n, e in (bandas or {}).items() if isinstance(e, list)}, preferida)
+    return preferida, None
+
+
+def prever(P, bandas, principal, rt60, mov, altura, bt, nulo, motivo=None):
     """Uma previsão completa a partir de ecos (de um disparo ou fundidos): teto, paredes, medidas, objetos, pessoas,
-    encaixe e, quando a geometria tem, os candidatos de sala e o veredito."""
+    encaixe e, quando a geometria tem, os candidatos de sala e o veredito. Sem eco nenhum, diz isso (S18)."""
     r = _r(copia(bandas), principal, rt60, mov)
     out, _ = P.interpretar(r, altura, copia(bt) if bt else None, nulo)
+    out["banda"] = principal
+    if motivo:
+        out["banda_motivo"] = motivo
+    if not r["ecos"]:
+        out["sem_ecos"] = (f"nenhum eco passou 10 dB acima do ruído na banda {principal} nem nas outras: ruído de "
+                           "fundo alto ou som fraco (desligue ventilador, TV ou o que estiver chiando e repita)")
     G = P.G
     teto = G.achar_teto(r["ecos"]) if r["ecos"] else None
     if teto and hasattr(G, "candidatos"):
@@ -322,6 +339,10 @@ def resumo(out):
                   "p_acaso": (out.get("encaixe") or {}).get("p_acaso"),
                   "explica": c0.get("explica"), "concordancia": c0.get("concordancia"),
                   "veredito": v.get("conclusao") or v.get("veredito") if isinstance(v, dict) else v})
+    if out.get("banda"):
+        linha["banda"] = out["banda"]
+    if out.get("sem_ecos"):
+        linha["aviso"] = out["sem_ecos"]
     if out.get("movimento"):
         linha["movimento"] = out["movimento"].get("conclusao") or out["movimento"].get("nivel")
     return linha
@@ -345,16 +366,27 @@ def media_das_previsoes(individuais):
 
 def individual(P, pedido, reg):
     """Previsão só com este disparo."""
-    q = (reg.get("qualidade") or {}).get(reg.get("principal") or "") or {}
-    return prever(P, reg.get("bandas") or {}, reg.get("principal") or "au", q.get("rt60_s"), reg.get("mov"),
-                  pedido["altura_mesa"], pedido.get("bluetooth"), pedido.get("nulo", 24))
+    principal, motivo = banda_principal(P, reg.get("bandas"), reg.get("principal"))
+    q = (reg.get("qualidade") or {}).get(principal) or {}
+    return prever(P, reg.get("bandas") or {}, principal, q.get("rt60_s"), reg.get("mov"),
+                  pedido["altura_mesa"], pedido.get("bluetooth"), pedido.get("nulo", 24), motivo)
 
 
-def _fundir_bandas(D, validos, metodo):
+def porta_da_banda(P, D, nome, c=343.0):
+    """Os parâmetros da fusão pela resolução da banda (disparos.parametros_fusao): a de 16–20,5 kHz mede com ~4 cm de
+    resolução e precisa de porta maior que a audível (S19). Banda desconhecida: os valores padrão."""
+    b = next((b for b in getattr(P.E, "BLOCOS_COMPLETO", []) if b.get("nome") == nome and b.get("tipo") == "var"), None)
+    if b is None or not hasattr(D, "parametros_fusao"):
+        return {}
+    return D.parametros_fusao(b["banda"], c)
+
+
+def _fundir_bandas(D, validos, metodo, P=None, c=343.0):
     bandas, trilhas = {}, {}
     nomes = sorted({n for v in validos for n in (v.get("bandas") or {})})
     for n in nomes:
-        f = D.fundir([copia((v.get("bandas") or {}).get(n) or []) for v in validos], metodo=metodo)
+        kw = porta_da_banda(P, D, n, c) if P is not None else {}
+        f = D.fundir([copia((v.get("bandas") or {}).get(n) or []) for v in validos], metodo=metodo, **kw)
         bandas[n], trilhas[n] = f.get("ecos") or [], f.get("trilhas") or []
     return bandas, trilhas
 
@@ -383,12 +415,13 @@ def movimento(P, D, pasta, validos):
 
 def acumulado(P, D, pedido, validos, pasta, metodo="mediana", nulo=None, com_movimento=True):
     """Previsão com os disparos válidos 1…k fundidos (associação entre disparos + fusão do disparos.py)."""
-    bandas, trilhas = _fundir_bandas(D, validos, metodo)
-    principal = validos[-1].get("principal") or "au"
+    bandas, trilhas = _fundir_bandas(D, validos, metodo, P, pedido.get("c_m_s") or 343.0)
+    principal, motivo = banda_principal(P, bandas, validos[-1].get("principal"))
     rts = [((v.get("qualidade") or {}).get(principal) or {}).get("rt60_s") for v in validos]
     rts = [x for x in rts if x]
     out = prever(P, bandas, principal, round(statistics.median(rts), 3) if rts else None, None,
-                 pedido["altura_mesa"], pedido.get("bluetooth"), pedido.get("nulo", 24) if nulo is None else nulo)
+                 pedido["altura_mesa"], pedido.get("bluetooth"), pedido.get("nulo", 24) if nulo is None else nulo,
+                 motivo)
     ecos = bandas.get(principal) or []
     out["fusao"] = {"metodo": metodo, "disparos": len(validos), "ecos": len(ecos),
                     "repetiveis": sum(1 for e in ecos if e.get("repetivel")),
@@ -1091,7 +1124,9 @@ def parar(P):
 
 
 def refazer(P, a):
-    """Recalcula os estados 1…k só com os disparos guardados e confere com o que foi gravado na hora."""
+    """Recalcula os estados 1…k só com os disparos guardados e confere com o que foi gravado na hora. Com gravar=true
+    (todos os disparos), regrava estados, final, tabela, 3D e sessão com o código atual: a análise nova vale para
+    disparos antigos sem tocar som de novo (os estados de antes ficam em estados-antes-*.json)."""
     pasta = achar_pasta(P, a)
     if not pasta:
         return {"erro": "nenhuma varredura encontrada"}
@@ -1110,6 +1145,18 @@ def refazer(P, a):
             igual = json.dumps(novo, sort_keys=True) == json.dumps(velho, sort_keys=True)
             (out["iguais"] if igual else out["diferentes"]).append(f"{chave}[{j + 1}]")
     out["reproduz"] = not out["diferentes"]
+    if a.get("gravar"):
+        if k < len(validos):
+            out["erro_gravar"] = "gravar só com todos os disparos (sem 'ate')"
+        elif trava_ocupada(P):
+            out["erro_gravar"] = "o sonar está medindo agora: grave depois que terminar"
+        elif out["diferentes"]:
+            antes = time.strftime("estados-antes-%Y%m%d-%H%M%S.json")
+            gravar_json(os.path.join(pasta, antes), guardado)
+            novos["ids"] = [v["id"] for v in validos]
+            gravar_json(os.path.join(pasta, "estados.json"), novos)
+            finalizar(P, pedido, pasta, novos, validos)
+            out["regravado"] = {"estados_antes": antes, "relatorio": relatorio(P, pasta, pedido)}
     return out
 
 
@@ -1288,7 +1335,8 @@ def resumir_calibracao(P, pedido, ruido, regs):
         bandas = {}
         for r in bons:
             for nome, q in (r.get("qualidade") or {}).items():
-                bandas.setdefault(nome, {"snr": [], "l_mic": [], "rt60": []})
+                bandas.setdefault(nome, {"snr": [], "l_mic": [], "rt60": [], "ecos": []})
+                bandas[nome]["ecos"].append(len((r.get("bandas") or {}).get(nome) or []))
                 bandas[nome]["snr"].append(q.get("ref_snr_db"))
                 bandas[nome]["l_mic"].append(q.get("l_mic_amostras"))
                 bandas[nome]["rt60"].append(q.get("rt60_s"))
@@ -1303,7 +1351,14 @@ def resumir_calibracao(P, pedido, ruido, regs):
                 "faixa": _faixa_util(statistics.median(snr) if snr else None),
                 "atraso_entre_mics_amostras": round(statistics.median(lm), 2) if lm else None,
                 "mics_diferentes": (statistics.median(lm) > 5) if lm else None,
-                "rt60_s": round(statistics.median(rt), 3) if rt else None}
+                "rt60_s": round(statistics.median(rt), 3) if rt else None,
+                "ecos_por_disparo": statistics.median(v["ecos"]) if v["ecos"] else None}
+            if v["ecos"] and statistics.median(v["ecos"]) == 0:  # som direto bom não garante eco acima do ruído
+                out["bandas"][nome]["ecos"] = "nenhum eco passou 10 dB acima do ruído: a banda não dá geometria"
+        cont = {n: [0] * int(round(b["ecos_por_disparo"] or 0)) for n, b in out["bandas"].items()}
+        if cont:
+            banda, motivo = banda_principal(P, cont, "au" if "au" in cont else next(iter(cont)))
+            out["banda_principal"] = {"banda": banda, "motivo": motivo}
         faixas = [r.get("faixas") for r in bons if isinstance(r.get("faixas"), dict) and "erro" not in r["faixas"]]
         if faixas:
             out["faixas"] = faixas[-1]
@@ -1338,7 +1393,7 @@ def teste_parede(P, pedido, bons):
     D = modulo(P, "disparos")
     alvo = pedido["parede_m"]
     if D is not None and len(bons) >= 2:
-        bandas, _ = _fundir_bandas(D, bons, "mediana")
+        bandas, _ = _fundir_bandas(D, bons, "mediana", P, pedido.get("c_m_s") or 343.0)
         ecos = bandas.get(bons[-1].get("principal") or "au") or []
     else:
         ecos = (bons[-1].get("bandas") or {}).get(bons[-1].get("principal") or "au") or []

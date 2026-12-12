@@ -185,6 +185,16 @@ class TestValidade(unittest.TestCase):
             self.assertFalse(ok, trecho)
             self.assertTrue(any(trecho in m for m in motivos), (trecho, motivos))
 
+    def test_atraso_que_alterna_um_periodo_de_audio_vale(self):
+        """S17. No POCO (11/12) o atraso alternou entre ~660 e ~680 ms, um período de áudio (20,4–20,9 ms), e o limite
+        de 20 ms jogava fora disparos bons. Cada disparo se alinha pelo próprio som direto, então um período não é
+        sincronia perdida; dois ou mais continuam sendo."""
+        ant, cfg = [0.6627, 0.678, 0.6805], {"fonte": 6, "canais": 2, "taxa": 48000}
+        self.assertEqual(self.V.validar(self._info(), self._r(atraso=0.6576), 48000, 48000, ant, cfg), (True, []))
+        ok, motivos = self.V.validar(self._info(), self._r(atraso=0.636), 48000, 48000, ant, cfg)
+        self.assertFalse(ok)
+        self.assertIn("sincronia", " ".join(motivos))
+
     def test_pausa_pela_reverberacao(self):
         self.assertAlmostEqual(self.V.pausa(0.8, 40.0), 0.64, places=2)  # 1,2 × 0,8 s × 40/60
         self.assertEqual(self.V.pausa(None, None), 1.0)
@@ -306,6 +316,22 @@ class TestVarredura(Base):
         self.assertEqual(r4["conferidos"], 4)
         r5 = self.V.refazer(self.P, {"sessao": "s1"})
         self.assertTrue(r5["reproduz"], r5)
+
+    def test_refazer_gravar_regrava_com_a_analise_atual(self):
+        """refazer gravar=true: estados de uma análise antiga (aqui, um teto apagado) são refeitos com o código atual,
+        os de antes ficam guardados, e o refazer seguinte reproduz o que foi gravado."""
+        _, pasta = self.varrer(Sala(self.P.E))
+        arq = os.path.join(pasta, "estados.json")
+        est = self.V.ler_json(arq)
+        est["acumulados"][-1]["teto"] = None
+        self.V.gravar_json(arq, est)
+        self.assertIn("erro_gravar", self.V.refazer(self.P, {"sessao": "s1", "ate": 3, "gravar": True}))
+        r = self.V.refazer(self.P, {"sessao": "s1", "gravar": True})
+        self.assertFalse(r["reproduz"])
+        self.assertTrue(os.path.exists(os.path.join(pasta, r["regravado"]["estados_antes"])))
+        self.assertAlmostEqual(self.V.ler_json(arq)["acumulados"][-1]["teto"]["r"], H, delta=0.03)
+        self.assertEqual(self.V.ler_json(arq)["ids"], [f"P1-d{i}" for i in range(1, 6)])
+        self.assertTrue(self.V.refazer(self.P, {"sessao": "s1"})["reproduz"])
 
     def test_disparo_invalido_ganha_id_novo(self):
         sala = Sala(self.P.E, saturar={3}, atrasos={5: 0.74})  # 2º disparo satura; 4º perde a sincronia
@@ -519,6 +545,118 @@ class TestSessao(Base):
         cena = json.loads(Path(sess["modelo3d"]["caminhos"]["cena"]).read_text("utf-8"))
         self.assertEqual(len(cena["poses"]), 2)
         self.assertNotIn("__CENA__", html)
+
+
+DADOS_P1 = AQUI / "dados" / "sala-p1-2026-12-11.json"
+CH_ECO = ("r", "kappa", "nivel", "confiavel", "cima_db", "r_soma")
+
+
+def disparos_reais(so_validos=True):
+    """Os disparos da P1 medida no POCO em 11/12 (só os ecos guardados: r, kappa, nível, confiável, cima_db, r_soma e
+    o nível por alto-falante), no formato do registro da varredura. A gravação foi apagada no celular."""
+    regs = []
+    for i, d in json.loads(DADOS_P1.read_text("utf-8")).items():
+        if so_validos and not d["valido"]:
+            continue
+        bandas = {n: [dict(zip(CH_ECO, (e[0], e[1], e[2], bool(e[3]), e[4], e[5])), alto={"0": e[6], "1": e[7]})
+                      for e in es] for n, es in d["bandas"].items()}
+        regs.append({"id": i, "valido": d["valido"], "principal": d["principal"], "atraso_s": d["atraso_s"],
+                     "t_disparo_ms": d["t"], "qualidade": d["q"], "bandas": bandas, "amplitude": 1.0})
+    return regs
+
+
+class TestCasoReal20261211(unittest.TestCase):
+    """A primeira varredura no celular (P1, 11/12 à noite, dados reais): ruído de 5–9 kHz a −47 dBFS no microfone de
+    cima, nenhum eco da banda audível acima dele e 18 a 26 ecos por disparo na de 16–20,5 kHz. A previsão saiu vazia
+    nos cinco disparos (S18) e a porta da fusão, feita para a resolução da banda audível, partia os ecos (S19)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.P = _carregar(cls.tmp.name)
+        cls.V = cls.P.V
+        cls.D = cls.V.modulo(cls.P, "disparos")
+        cls.regs = disparos_reais()
+        cls.pedido = {"tipo": "varredura", "sessao": "real", "pose": {"id": "P1"}, "altura_mesa": 0.75, "nulo": 0,
+                      "c_m_s": 349.25, "modo": "rapido", "volume": 0.6, "t": 1797043490}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_escolher_principal(self):
+        E = self.P.E
+        banda, motivo = E.escolher_principal({"au": [], "us": [{}] * 20}, "au")
+        self.assertEqual(banda, "us")
+        self.assertIn("au achou 0", motivo)
+        self.assertEqual(E.escolher_principal({"au": [{}] * 4, "us": [{}] * 20}, "au"), ("au", None))
+        self.assertEqual(E.escolher_principal({"au": [], "us": []}, "au"), ("au", None))
+        self.assertEqual(E.escolher_principal({"us": [{}] * 3}, "us"), ("us", None))
+
+    def test_banda_audivel_sem_ecos_nao_zera_a_previsao(self):
+        """S18: cada disparo prevê com a banda que tem ecos, e diz qual usou e por quê."""
+        for reg in self.regs:
+            out = self.V.individual(self.P, self.pedido, reg)
+            linha = self.V.resumo(out)
+            self.assertEqual(linha["banda"], "us", reg["id"])
+            self.assertRegex(out["banda_motivo"], r"au achou [01] eco")  # o 6º disparo achou 1 na audível
+            self.assertIsNotNone(out["teto"], reg["id"])
+            self.assertNotIn("aviso", linha)
+
+    def test_sem_eco_em_banda_nenhuma_diz_isso(self):
+        reg = dict(self.regs[0], bandas={"au": [], "us": []})
+        linha = self.V.resumo(self.V.individual(self.P, self.pedido, reg))
+        self.assertIsNone(linha["teto_m"])
+        self.assertIn("nenhum eco", linha["aviso"])
+
+    def test_calibracao_diz_que_a_audivel_nao_da_geometria(self):
+        cal = self.V.resumir_calibracao(self.P, self.pedido, None, self.regs)
+        self.assertEqual(cal["banda_principal"]["banda"], "us")
+        self.assertIn("nenhum eco", cal["bandas"]["au"]["ecos"])
+        self.assertEqual(cal["bandas"]["au"]["ecos_por_disparo"], 0)
+        self.assertNotIn("ecos", cal["bandas"]["us"])
+
+    def test_porta_da_fusao_segue_a_resolucao_da_banda(self):
+        """S19: na banda de 16–20,5 kHz (resolução c/2B ≈ 3,9 cm) o mesmo eco variou 1,5–4 cm entre disparos; com a
+        porta da audível (1,5–3 cm) o eco do teto se partia em quatro trilhas e sumia da fusão."""
+        V, P, D = self.V, self.P, self.D
+        au, us = V.porta_da_banda(P, D, "au", 349.25), V.porta_da_banda(P, D, "us", 349.25)
+        self.assertAlmostEqual(au["porta_m"], D.PORTA_M)  # a audível fica como no simulador
+        self.assertAlmostEqual(au["porta_max_m"], D.PORTA_MAX_M)
+        self.assertAlmostEqual(au["sigma_r"], D.SIGMA_R)
+        self.assertGreater(us["porta_max_m"], 0.04)
+        acu = V.acumulado(P, D, self.pedido, self.regs, self.tmp.name, com_movimento=False)
+        teto = [e for e in acu["ecos_fundidos"] if abs(e["r"] - 1.83) <= 0.03]
+        self.assertTrue(teto, [e["r"] for e in acu["ecos_fundidos"]])
+        self.assertGreaterEqual(teto[0]["apoio"], 4)
+        self.assertAlmostEqual(acu["teto"]["r"], 1.83, delta=0.03)
+        self.assertGreaterEqual(len(acu["ecos_fundidos"]), 8)
+        atras = [p for p in acu["paredes"] if p.get("distancia_m") and abs(p["distancia_m"] - 2.51) <= 0.03]
+        self.assertTrue(atras and atras[0]["kappa"] < -0.9, acu["paredes"])  # a parede de trás, eco direto
+
+    def test_refazer_gravar_salva_a_p1_real(self):
+        """O caminho usado no celular: a P1 gravada com previsões vazias é refeita sem som novo e a sessão passa a
+        ter a P1, com a próxima posição a pedir ao dono."""
+        V, P = self.V, self.P
+        pasta = V.pasta_pose(P, "real", "P1")
+        os.makedirs(pasta, exist_ok=True)
+        V.gravar_json(os.path.join(pasta, "pedido.json"), self.pedido)
+        for reg in disparos_reais(so_validos=False):
+            V.gravar_json(os.path.join(pasta, f"disparo-{reg['id']}.json"), reg)
+        vazio = {"teto": None, "paredes": [], "medidas": {}, "objetos": [], "pessoas": {}}
+        ids = [r["id"] for r in self.regs]
+        V.gravar_json(os.path.join(pasta, "estados.json"),
+                      {"individuais": [vazio] * 5, "acumulados": [vazio] * 5, "acumulados_media": [vazio] * 5,
+                       "ids": ids})
+        r = V.refazer(P, {"sessao": "real", "gravar": True})
+        rel = r["regravado"]["relatorio"]
+        self.assertAlmostEqual(rel["tabela"][-1]["acumulado"]["teto_m"], 1.83, delta=0.03)
+        self.assertEqual(rel["tabela"][-1]["acumulado"]["banda"], "us")
+        sess = V.ler_json(os.path.join(os.path.dirname(pasta), "sessao.json"))
+        self.assertNotIn("erro", sess, sess)
+        self.assertEqual([p["id"] for p in sess["poses_medidas"]], ["P1"])
+        prox = (sess.get("resultado") or {}).get("proxima_posicao")
+        self.assertTrue(prox and prox.get("instrucao"), sess.get("resultado"))
 
 
 if __name__ == "__main__":

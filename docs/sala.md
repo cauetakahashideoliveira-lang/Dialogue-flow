@@ -26,7 +26,7 @@ quanto acerta e como tirar dela a maior precisão. O código fica em `controle-i
 | `{acao:"varredura", pose:{id:"P2", x:0.5, y:0, giro_graus:0}}` | A mesma varredura noutra posição da mesma sessão. x e y em metros e giro em graus, sempre no referencial da P1: +y para onde o topo apontava na P1, +x à direita, giro anti-horário visto de cima. |
 | `{acao:"sessao"}` | Junta todas as posições da sessão (a mais recente, ou `sessao:"…"`): paredes com categoria, incerteza e sustentação, ambiguidades abertas, a **próxima posição** a pedir e o 3D com todas as posições. |
 | `{acao:"calibrar", parede_m:3.2}` | Grava o fundo, faz 5 disparos iguais e 1 a meia amplitude. Mede atraso, faixas, folga e ganho automático. Com `parede_m`, compara com a trena. |
-| `{acao:"parar"}`, `{acao:"refazer"}`, `{acao:"avaliar", gabarito:{…}}` | Parar interrompe a varredura (o volume volta). Refazer recalcula os estados a partir dos arquivos e confere. Avaliar compara com a trena, sempre depois da previsão gravada. |
+| `{acao:"parar"}`, `{acao:"refazer"}`, `{acao:"avaliar", gabarito:{…}}` | Parar interrompe a varredura (o volume volta). Refazer recalcula os estados a partir dos arquivos e confere; com `gravar:true`, regrava estados, tabela, 3D e sessão com a análise atual, sem som novo (os de antes ficam em `estados-antes-*.json`). Avaliar compara com a trena, sempre depois da previsão gravada. |
 
 Outros argumentos:
 
@@ -165,7 +165,10 @@ O rótulo A é a hipótese mais forte e pode trocar de um disparo para outro; a 
 ### Associação e fusão dos ecos (`disparos.fundir`)
 
 1. **Trilhas.** O 1º disparo abre uma trilha por eco. Nos seguintes, cada retorno entra na trilha mais perto, **só
-   pela distância e pela incerteza**: a porta é 3σ da trilha, entre 1,5 e 3 cm.
+   pela distância e pela incerteza**: a porta é 3σ da trilha, entre 1,5 e 3 cm na banda audível.
+   - A porta segue a resolução da banda, c/2B (`disparos.parametros_fusao`). A audível (2–20,5 kHz, 0,9 cm) usa
+     σ = 3 mm e porta de 1,5–3 cm. A de 16–20,5 kHz (3,9 cm) usa σ ≈ 1 cm e porta de 2,9–4,5 cm: no celular, o
+     mesmo eco variou 1,5–4 cm entre disparos (regressão S19).
    - Amplitude parecida nunca associa.
    - A direção (kappa) só veta: quando os dois têm direção confiável e diferem mais de 0,35.
    - Cada trilha aceita um retorno por disparo. Dois picos a 3 cm no mesmo disparo viram duas trilhas.
@@ -215,6 +218,12 @@ Faixa com o som direto a menos de 10 dB do ruído sai como **"faixa insuficiente
 ali, e um eco ausente nela não quer dizer nada.
 
 A resposta compacta (caixas de 1 cm, float16, ~200 kB) fica em `disparo-<id>.npz`, para reanálise.
+
+**Qual banda dá a geometria** (`eco.escolher_principal`). A audível vale enquanto achar ao menos 3 ecos 10 dB acima
+do ruído. Abaixo disso, vale a banda com mais ecos, e a previsão diz `banda` e `banda_motivo`. O som direto forte
+não garante eco acima do ruído. Em 11/12 as duas bandas tinham o som direto 39–52 dB acima do ruído, e mesmo assim
+a audível não achou eco nenhum (regressão S18). A calibração mostra `ecos_por_disparo` por banda e a
+`banda_principal`. Sem eco em banda nenhuma, a linha da tabela traz `aviso` em vez de nulos calados.
 
 ### O que mudou entre os disparos (`disparos.mudancas`)
 
@@ -400,6 +409,28 @@ cauda de reverberação, ruído, latência de 0,69 s, dois objetos e uma pessoa 
 O teste do acaso reprovou a sala inteira (24,8 pontos contra média de 24,5 e máximo de 29,3 nos sorteios). Por
 isso só o teto e a parede lateral entraram como medidos.
 
+**Primeira varredura no celular (11/12, 23:40, posição P1, 1.0.131; reanálise na 1.0.132).** Sem trena ainda,
+então os números abaixo são previsões, não acertos.
+
+- Calibração: atraso 677,6 ms (±7 ms, alternando um período de áudio, regressão S17); som direto 40 dB acima do
+  ruído na banda audível e 50 dB na de 16–20,5 kHz; microfones a 19,24 amostras (0,14 m); sem ganho automático
+  no gravador, mas o pico do som direto fica em −2 dBFS até na meia amplitude (limitador no caminho; as
+  distâncias não dependem disso).
+- Ruído de fundo: −45 dBFS no microfone de cima, quase todo em 5–9 kHz (−47,5 dBFS); o celular não estava
+  carregando. Na banda audível, nenhum eco passou 10 dB acima dele, e a 1.0.131 deu as cinco previsões nulas
+  (regressão S18).
+- Na banda de 16–20,5 kHz: 18 a 26 ecos por disparo; 10 a 13 trilhas fundidas com apoio de 3 a 5 disparos
+  (0,66; 1,15; 1,83; 2,15; 2,51; 3,78; 4,83; 5,54; 6,45; 7,54 m).
+- Previsão acumulada dos 5 disparos: teto candidato a 1,83 m (confiança média na previsão da posição); parede atrás
+  a 2,51 m (eco direto, kappa −1, confiança média); as outras paredes com confiança baixa; veredito "nenhum modelo
+  explica bem". As previsões individuais variam muito (teto de 1,57 a 4,18 m): a mediana associada (C) e a média
+  simples (B: teto 2,94 m) discordam.
+- A sessão (várias posições) não confirmou o teto: o eco de 1,83 m não chega mais forte pelo alto-falante de cima
+  (−0,4 dB) e pode ser parede de lado. Sem teto, nenhuma parede entra como medida com uma posição só, então a
+  sessão pede a P2: 25 cm para a direita, mesma orientação (regressão S20).
+- Em 10/12, na banda audível, o teto saiu 2,06 m acima do celular. Se a mesa for a mesma, o eco de 1,83 m não é o
+  teto, o que concorda com a sessão.
+
 ## Limites
 
 - **Uma medição não separa esquerda de direita.** Kappa é um cosseno. A capacidade diz "de lado (esquerda ou
@@ -455,7 +486,7 @@ isso só o teto e a parede lateral entraram como medidos.
 
 ## Regressões
 
-As regressões S9 a S16 estão em [regressoes.md](regressoes.md):
+As regressões S9 a S20 estão em [regressoes.md](regressoes.md):
 
 - **S9**: a busca da latência ia só até 0,6 s;
 - **S10**: o ajuste usava o mesmo eco para duas paredes;
@@ -468,6 +499,10 @@ As regressões S9 a S16 estão em [regressoes.md](regressoes.md):
   soma de duas paredes virava o teto;
 - **S15**: nas várias posições, um eco de quina virava parede "medida" (4,67 m no lugar de 3,20 m);
 - **S16**: nas várias posições, se todas as poses propunham o teto errado, o certo nem entrava no consenso.
+- **S17**: o atraso do POCO alterna um período de áudio (20,4–20,9 ms) entre disparos, e o limite de 20 ms descartava disparos bons;
+- **S18**: com ruído de fundo forte na banda audível, a previsão saía toda nula, sem dizer por quê, embora a banda de 16–20,5 kHz tivesse ecos;
+- **S19**: a porta da fusão, feita para a resolução da banda audível, partia em várias trilhas os ecos da banda de 16–20,5 kHz, que variam 1,5–4 cm entre disparos;
+- **S20**: sem teto confirmado nem paredes, a sessão não pedia a próxima posição ao dono.
 
 Os testes ficam em `testes/test_sala.py`, `testes/test_sala_varredura.py`, `testes/test_sala_disparos.py` e
 `testes/test_sala_poses.py`.

@@ -7,16 +7,16 @@ bloco abaixo inteiro como primeira mensagem.
 
 ```text
 Você vai continuar o sonar da sala (capacidade `sala`) no repositório Dialogue-flow, agora NO CELULAR.
-Branch: ccr-2a695da9-f02n4b (versão 1.0.131). Responda ao dono sempre em português.
+Branch: ccr-2a695da9-f02n4b (versão 1.0.132). Responda ao dono sempre em português.
 
 ANTES DE TUDO, LEIA:
 1. CLAUDE.md, na raiz (regras do projeto).
 2. docs/sala-pedido-varredura.md: o pedido completo do dono.
 3. docs/sala.md: como o sonar funciona (varredura, fusão, faixas, mudanças, resolução, várias posições).
-4. docs/sala-avaliacao.md: a revisão cega A/B/C/D, feita só em simulação.
+4. docs/estado-atual.md, parte do sonar: a 1ª medição no celular (11/12) e o que ela mudou (1.0.132).
 5. Este arquivo.
 
-O QUE JÁ ESTÁ PRONTO (testado só em simulação; nada disso rodou no celular ainda):
+O QUE JÁ ESTÁ PRONTO (testado em simulação; calibração e varredura P1 já rodaram no celular em 11/12):
 - varredura.py: 5 disparos por posição num processo destacado (trava única, PARAR, volume ≤ 0,7 e restaurado),
   validação de cada disparo com id novo, previsão individual e acumulada, refazer, avaliar (gabarito só depois),
   comparação A/B/C, estimadores (mediana, média, ponderada), tabela.md e o 3D da posição. Paredes pela direção
@@ -29,16 +29,18 @@ O QUE JÁ ESTÁ PRONTO (testado só em simulação; nada disso rodou no celular 
 - Sessão: acao=sessao (e o fim de cada varredura) grava <sessao>/sessao.json e o 3D com todas as posições.
 - eco.py: o início do sinal vem do bloco mais nítido (regressão S13).
 - coleta.sh: coleta guiada no Termux, com a próxima posição sugerida.
-- Revisão cega independente: ferramentas/sala_avaliar.py + docs/sala-avaliacao.md.
+- 1.0.132 (depois da 1ª medição real): banda principal com ecos (S18), porta da fusão pela resolução da banda
+  (S19), sincronia que tolera um período de áudio (S17), próxima posição mesmo sem ambiguidade (S20) e
+  refazer gravar=true (reanalisa disparos guardados sem som novo).
+- Revisão cega independente A/B/C/D: NÃO feita (o avaliador foi interrompido em 11/12).
 
 O QUE FALTA, EM ORDEM:
 1. No celular, atualizar_sistema(ref=<o commit mais recente da branch ccr-2a695da9-f02n4b>): o dono aprova no
-   celular. Confira a versão 1.0.131 com consultar.
-2. cap_sala acao=testar (sem som). Confira Shizuku, gravador, numpy e termômetro.
-3. Calibrar: peça ao dono a trena do centro do celular até a parede à frente do topo (parede_m). Depois
-   acao=calibrar com parede_m. Leia o calibracao.json: faixas úteis/insuficientes, linearidade, AGC/AEC/NS, erro
-   contra a trena.
-4. Varredura na P1 (acao=varredura, pose {id:"P1"}). Avise antes quem estiver na sala.
+   celular. Confira a versão 1.0.132 com consultar.
+2. (Feito em 11/12 na 1.0.131: testar, calibrar sem trena e a varredura P1 na sessão sala-20261212.) Na 1.0.132,
+   rode acao=refazer sessao=sala-20261212 gravar=true: a P1 é reanalisada sem som novo e a sessão passa a pedir a P2.
+3. Se possível, calibre de novo com a trena (parede_m) e com menos ruído de fundo (o de 11/12 era de 5–9 kHz).
+4. Varredura numa posição nova só depois de o dono confirmar a posição. Avise antes quem estiver na sala.
 5. Leia a sessão (acao=sessao) e PEÇA AO DONO a posição e a ação exatas da proxima_posicao.instrucao (x, y, giro no
    referencial da P1; por exemplo "arraste o celular 50 cm para a direita, mesma orientação, e marque o lugar com
    fita"). Faça a varredura na P2 com a pose que ele confirmar (x, y e giro reais).
@@ -54,6 +56,11 @@ O QUE FALTA, EM ORDEM:
     Separe sempre: medido no aparelho / gravações anteriores / sintético.
 
 FATOS QUE VOCÊ VAI PRECISAR:
+- 1ª medição no celular (11/12, 23:40, P1, sem trena): ruído de 5–9 kHz a −47 dBFS no microfone de cima; a banda
+  audível sem eco acima dele; na de 16–20,5 kHz, trilhas em 0,66; 1,15; 1,83; 2,15; 2,51; 3,78; 4,83; 5,54; 6,45 e
+  7,54 m. Teto candidato 1,83 m (não confirmado: não vem de cima), parede atrás 2,51 m, próxima posição P2 = 25 cm
+  para a direita. Atraso alterna 657–681 ms. Pico do som direto em −2 dBFS mesmo na meia amplitude (limitador).
+  Os ecos estão em testes/dados/sala-p1-2026-12-11.json.
 - Sala de 10/12 (protótipo, sem trena): teto 2,064 m acima do celular; paredes A 3,65 (alta), B 2,41 (baixa),
   C 2,81 (baixa), D 3,25 (média); ≈ 6 × 6 m; RT60 0,79 s; o teste do acaso reprovou a sala inteira.
 - Celular: POCO X8 Pro Max, Android 16 / HyperOS; gravador Eco.java via app_process como shell (Shizuku/rish);
@@ -78,7 +85,7 @@ REGRAS (do dono e do projeto):
 
 ---
 
-## Onde parou (10/12/2026, noite)
+## Onde parou (12/12/2026, madrugada)
 
 | Item | Estado |
 |---|---|
@@ -92,6 +99,9 @@ REGRAS (do dono e do projeto):
 | Sessão: `acao=sessao`, `sessao.json`, 3D com todas as posições | pronta, testada (`TestSessao`) |
 | Início do sinal pelo bloco mais nítido (S13) | pronto, com regressão |
 | `coleta.sh` | pronto (sintaxe conferida; não rodou no celular) |
-| Revisão cega A/B/C/D | ver [sala-avaliacao.md](sala-avaliacao.md) |
-| Versão 1.0.131 no celular | **não instalada** |
-| Medições novas no celular | nenhuma |
+| Revisão cega A/B/C/D | **não feita** (o avaliador foi interrompido em 11/12) |
+| Versão 1.0.131 no celular | instalada em 11/12 às 23:36 |
+| Calibração no celular (sem trena) | feita: sessão `20261211-234031` |
+| Varredura P1 no celular | feita (sessão `sala-20261212`); na 1.0.131 as previsões saíram nulas (S18) |
+| 1.0.132 (S17–S20, refazer gravar) | pronta, testada com os ecos reais da P1 |
+| P2 e as seguintes | aguardando a 1.0.132 no celular e a posição confirmada pelo dono |

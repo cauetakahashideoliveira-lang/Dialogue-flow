@@ -498,6 +498,7 @@ def testar():
     if cal:
         itens["calibracao"] = {"quando": cal.get("quando"), "atraso_ms": (cal.get("atraso") or {}).get("mediana_ms"),
                                "linearidade": (cal.get("linearidade") or {}).get("leitura"),
+                               "banda_principal": cal.get("banda_principal"),
                                "efeitos": (cal.get("gravador") or {}).get("efeitos")}
     pronto = itens["numpy"] == "ok" and itens["shizuku"] == "ok" and itens["gravador_java"] == "ok"
     return {"pronto": pronto, "itens": itens,

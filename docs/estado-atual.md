@@ -53,8 +53,8 @@ instalados no celular:
 - a calibração;
 - a avaliação com gabarito, que só entra depois da previsão gravada.
 
-**Versão 1.0.131 (10/12, madrugada), ainda não instalada no celular.** Completa a varredura. Tudo testado só em
-simulação:
+**Versão 1.0.131 (commit `ca2acb3`), instalada no celular em 11/12 às 23:36** (`consultar` confirma 1.0.131).
+Completa a varredura. Até a primeira medição no celular, tudo foi testado só em simulação:
 - **Fusão entre disparos** (`disparos.py`). Os ecos são associados pela distância e pela incerteza, nunca pela
   amplitude, e o kappa só veta. A fusão usa mediana, MAD e atípicos, e o retorno tardio fica inspecionável. No
   gabarito do dono, a mediana dá 2,003 m e a média simples 2,396 m. Um 2º pico que se repete nos 5 disparos vira a
@@ -71,10 +71,40 @@ simulação:
   - **S12**: as paredes passam a ser comparadas pela direção, não pelo rótulo A–D;
   - **S13**: o início do sinal sai do bloco mais nítido, para um aparelho sem ultrassom não perder as outras bandas;
   - **S14**: o eco duplo do teto misturado com uma quina não derruba mais o teto.
-- **Revisão cega A/B/C/D** por um avaliador independente: [sala-avaliacao.md](sala-avaliacao.md).
+- **Revisão cega A/B/C/D** por um avaliador independente: preparada, mas não concluída (o avaliador foi
+  interrompido em 11/12); ainda não há `docs/sala-avaliacao.md`.
 
-Próximo passo: instalar a 1.0.131 e medir no celular (testar, calibrar, P1, a posição que a sessão pedir e, no fim,
-a trena). O roteiro está em [HANDOFF-sala.md](HANDOFF-sala.md).
+**Primeira medição no celular (11/12, 23:37–23:48), versão 1.0.131.**
+- `testar` (sem som): pronto; numpy, Shizuku e gravador Java ok; volume de mídia 30/34. O termux-sensor não tem
+  sensor de rotação, então o giro sai do giroscópio ou da marca manual.
+- **Calibração** (sessão `20261211-234031`, 5 disparos e 1 a meia amplitude, volume 0,6, c = 349,25 m/s pelo
+  termômetro da bateria a 30,4 °C, que deve estar mais quente que o ar):
+  - atraso de 677,6 ms; um disparo em cinco cai ~20,5 ms (um período de áudio);
+  - som direto 40 dB acima do ruído na banda audível e 50 dB na de 16–20,5 kHz;
+  - microfones a 19,24 amostras (0,14 m), canais independentes (correlação 0,34);
+  - sem AGC no gravador (AEC e NS desligados), mas o pico do som direto fica em −2 dBFS mesmo na meia amplitude:
+    há limitador no caminho (folga de 1,6 dB);
+  - ruído de fundo −45 dBFS no microfone de cima, quase todo em 5–9 kHz (o celular não estava carregando).
+- **Varredura P1** (sessão `sala-20261212`, 5 válidos e 1 descartado por "sincronia", o mesmo salto de 20,5 ms): as
+  cinco previsões saíram nulas. A banda audível não teve eco nenhum acima do ruído, e a de 16–20,5 kHz, com 18 a
+  26 ecos por disparo, não era usada.
+
+**Versão 1.0.132** corrige o que a medição mostrou:
+- **S17**: um período de áudio de salto no atraso não invalida mais o disparo (limite de 30 ms);
+- **S18**: a geometria usa a banda que tem ecos, inclusive em disparos já guardados, e a tabela avisa quando
+  nenhuma banda tem;
+- **S19**: a porta da fusão segue a resolução de cada banda;
+- **S20**: com uma posição só e a sala ainda não determinada, a sessão pede ao dono para andar 25 cm de lado;
+- `refazer gravar=true` reanalisa os disparos guardados com o código atual, sem som novo.
+
+A P1 real reanalisada (testes com os ecos reais em `testes/dados/sala-p1-2026-12-11.json`):
+- teto candidato a 1,83 m, que a sessão não confirmou porque o eco não vem mais forte pelo alto-falante de cima;
+- parede atrás a 2,51 m;
+- veredito "nenhum modelo explica bem";
+- próxima posição: P2, 25 cm para a direita, mesma orientação.
+
+Próximo passo: instalar a 1.0.132, `refazer gravar=true` na P1, medir a P2 e, no fim, a trena. O roteiro está em
+[HANDOFF-sala.md](HANDOFF-sala.md).
 
 ## 26/11 noite — incidente "sessão nova sem as ferramentas do celular" e correção (Central 2026-11-26.5, celular 1.0.129)
 

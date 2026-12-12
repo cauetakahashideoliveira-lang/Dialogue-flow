@@ -26,6 +26,7 @@ L_MIC = 0.14        # m entre os microfones (POCO X8 Pro Max, calibrado nos ecos
 D_ADJ = 0.015       # m entre alto-falante e microfone da mesma ponta
 U_ALTO = 0.08       # m do centro do celular a cada alto-falante (só afina a busca; a soma dos 4 pares não depende)
 MAX_ATRASO_S = 2.0  # pausa do gravador (0,5 s) + latência de saída: 0,62–0,69 s no POCO (regressão S9)
+MIN_ECOS_PRINCIPAL = 3  # a banda audível dá a geometria enquanto achar ao menos isto de ecos (regressão S18)
 
 
 def velocidade_som(temp_c=None):
@@ -382,6 +383,21 @@ def movimento(hs, agenda, o, ib, b, taxa, c, l_mic=L_MIC, delta=0.0):
     return {"r0": float(bins[0]), "passo": passo, "db": [round(float(v - piso), 1) for v in db], "picos": achados[:8]}
 
 
+def escolher_principal(ecos_por_banda, preferida="au", minimo=MIN_ECOS_PRINCIPAL):
+    """A banda que dá a geometria: a preferida (a audível) enquanto tiver ecos acima do ruído; senão a que tiver mais.
+    Em 11/12, com ruído de fundo de 5 a 9 kHz a −47 dBFS, nenhum eco da banda audível passou 10 dB acima dele e a
+    previsão saiu vazia, com 18 a 26 ecos repetidos na banda de 16–20,5 kHz (regressão S18).
+    Devolve (banda, motivo); o motivo é None quando a preferida vale."""
+    cont = {n: len(e) for n, e in (ecos_por_banda or {}).items() if e is not None}
+    if not cont or preferida not in cont:
+        return (max(cont, key=lambda n: cont[n]) if cont and preferida not in cont else preferida), None
+    melhor = max(cont, key=lambda n: (cont[n], n == preferida))
+    if cont[preferida] >= minimo or melhor == preferida or cont[melhor] <= cont[preferida]:
+        return preferida, None
+    return melhor, (f"a banda {preferida} achou {cont[preferida]} eco(s) acima do ruído e a {melhor}, "
+                    f"{cont[melhor]}: a geometria usa a {melhor}")
+
+
 def analisar(d, agenda, taxa=TAXA, blocos=BLOCOS_COMPLETO, c=343.2, l_mic=L_MIC, delta=0.0):
     """Gravação [amostras][mics] → ecos (distância, direção, nível), reverberação, movimento e qualidade."""
     nch = d.shape[1]
@@ -418,6 +434,11 @@ def analisar(d, agenda, taxa=TAXA, blocos=BLOCOS_COMPLETO, c=343.2, l_mic=L_MIC,
                 principal = b["nome"]
         else:
             out["mov"] = movimento(hs, agenda, o, ib, b, taxa, c, l_mic, delta)
+    if principal is not None:  # a audível, se tiver ecos; senão a banda que tiver mais (S18)
+        principal, motivo = escolher_principal({n: b["ecos"] for n, b in out["bandas"].items() if "ecos" in b},
+                                               principal)
+        if motivo:
+            out["principal_motivo"] = motivo
     out["principal"] = principal
     out["ecos"] = out["bandas"].get(principal, {}).get("ecos", []) if principal else []
     amb = d[max(0, o - int(0.45 * taxa)):max(1, o - int(0.05 * taxa))]

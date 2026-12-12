@@ -1,7 +1,7 @@
 {
  "nome": "sala",
  "titulo": "Sonar da sala: tamanho do cômodo, teto, paredes, modelo 3D e quem se mexe (sem câmera)",
- "descricao": "Sonar da sala com o celular deitado na mesa, sem câmera: teto e pé-direito, paredes (distância, direção, confiança), área e volume, objetos, o que se mexe e modelo 3D (página HTML que gira e OBJ). acao=medir (padrão, o teste original: 1 captura, ~23 s de som). acao=varredura: 5 disparos por posição (pose), previsão de cada disparo e acumulada (ecos associados entre disparos pela distância, mediana, apoio e MAD), resposta por faixa e o que mudou entre os disparos (nunca 'sala vazia'); roda em processo próprio e responde em até esperar_s (120 s); o resto em acao=estado. Cada posição concluída junta todas as da sessão (acao=sessao): paredes no referencial da P1 com categoria (medida/inferida/sem cobertura) e incerteza, ambiguidades de espelho e a próxima posição (instrução exata) que mais as separa. calibrar (fundo, atraso, faixas, ganho automático; parede_m = trena), parar, refazer (confere os estados), avaliar (gabarito só depois da previsão), modelo3d, testar (sem som), ultima, combinar, analisar. Volume até 70 %, nunca sobe sozinho. Bluetooth: só contagem. Áudio apagado, só números ficam.",
+ "descricao": "Sonar da sala com o celular deitado na mesa, sem câmera: teto e pé-direito, paredes (distância, direção, confiança), área e volume, objetos, o que se mexe e modelo 3D (página HTML que gira e OBJ). acao=medir (padrão, o teste original: 1 captura, ~23 s de som). acao=varredura: 5 disparos por posição (pose), previsão de cada disparo e acumulada (ecos associados entre disparos pela distância, mediana, apoio e MAD), resposta por faixa e o que mudou entre os disparos (nunca 'sala vazia'); roda em processo próprio e responde em até esperar_s (120 s); o resto em acao=estado. Cada posição concluída junta todas as da sessão (acao=sessao): paredes no referencial da P1 com categoria (medida/inferida/sem cobertura) e incerteza, ambiguidades de espelho e a próxima posição (instrução exata) que mais as separa. calibrar (fundo, atraso, faixas, ganho automático; parede_m = trena), parar, refazer (confere os estados; gravar=true regrava com a análise atual, sem som novo), avaliar (gabarito só depois da previsão), modelo3d, testar (sem som), ultima, combinar, analisar. Volume até 70 %, nunca sobe sozinho. Bluetooth: só contagem. Áudio apagado, só números ficam.",
  "executar": "principal.py",
  "efeito": "leitura",
  "acessos": [
@@ -95,6 +95,10 @@
    "ate": {
     "type": "integer",
     "description": "refazer: recalcular os estados 1…ate (padrão: todos)"
+   },
+   "gravar": {
+    "type": "boolean",
+    "description": "refazer: regravar estados, tabela, 3D e sessão com a análise atual (os de antes ficam em estados-antes-*.json); padrão false"
    },
    "gabarito": {
     "type": "object",

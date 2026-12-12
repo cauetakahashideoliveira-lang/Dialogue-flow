@@ -2,6 +2,8 @@
 
 - Comece por [CONTRIBUTING.md](CONTRIBUTING.md) para instalar e testar. [docs/HANDOFF.md](docs/HANDOFF.md) traz as decisões, as medições e o trabalho seguinte, inclusive a integração com ChatGPT.
 - Leia primeiro `graphify-out/GRAPH_REPORT.md` (grafo do código) e `docs/estado-atual.md` (instalação real do usuário).
+- **Economia de tokens (Orquestra):** plano e medições em `docs/orquestra.md`; meça uma sessão com
+  `python3 ferramentas/medir_tokens.py <transcrição.jsonl>`.
 - **Para operar aparelhos**, use `docs/aparelhos/README.md`: mapa cômodo → aparelho → controle, com uma ficha por
   aparelho (nome exato no conector, perfil, comandos testados, sinais extras `.ir`, ressalvas). Ao cadastrar ou
   testar um aparelho, atualize a ficha, o índice e `docs/estado-atual.md`.

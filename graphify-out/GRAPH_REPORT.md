@@ -1,17 +1,17 @@
-# Graph Report - Dialogue-flow  (2026-12-10)
+# Graph Report - Dialogue-flow  (2026-12-12)
 
 ## Corpus Check
-- 161 files · ~252,298 words
+- 166 files · ~286,672 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 15 file(s) not represented in the graph (top: (none) 3, .ir 3, .jsonl 2)
 
 ## Summary
-- 3590 nodes · 7929 edges · 197 communities (116 shown, 81 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 557 edges (avg confidence: 0.86)
+- 4035 nodes · 8846 edges · 228 communities (138 shown, 90 thin omitted)
+- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 599 edges (avg confidence: 0.87)
 - Token cost: 157,587 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f11acd75`
+- Built from commit: `01ee7638`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,7 +20,7 @@
 - Descoberta
 - TestPainel
 - TestVocabulario
-- broadlink_para_pulsos
+- poses.py
 - package.json
 - Controlador
 - agir
@@ -49,10 +49,10 @@
 - Tunel
 - descobrir_rede/principal.py
 - TestJogador
-- TestCapacidade
+- TestSalaSimulada
 - godmode-tracker.js
 - Tarefas
-- vocabulario.py
+- normalizar
 - ._laco
 - Conexao
 - TestOuvirBipe
@@ -64,7 +64,7 @@
 - webauthn.js
 - session-start.sh
 - TestEstadoCelularSemProc
-- painel.py
+- math
 - Modo deus — arquitetura evolutiva e mapa de oportunidades
 - base64
 - autorizar.js
@@ -86,11 +86,11 @@
 - local.cjs
 - TestAgentePC
 - test_objetivo.py
-- grade
+- _modelos_do_teclado
 - vigia.py
 - Piloto
 - BluetoothAdapter
-- shutil
+- estado_celular/principal.py
 - _privado
 - TestArmacao
 - TestRegioesWeb
@@ -103,7 +103,7 @@
 - PlanoTest
 - TestObservador
 - Problemas já resolvidos (para não repetir)
-- math
+- caixa
 - observador.py
 - _iniciar
 - bluetooth/principal.py
@@ -111,7 +111,7 @@
 - modulo_embutido
 - Ferramentas
 - Bluetooth.java
-- TestResumoSemRepeticao
+- test_consistencia.py
 - TestParidadeDoBloqueio
 - atualizar_conhecimento.sh
 - gree_variante.py
@@ -128,25 +128,25 @@
 - sistema.py
 - Sala
 - TestCapacidades
-- TestBuscarNoCelular
+- Regressões: cada erro vira um teste
 - _Servidor
 - executar
 - sonar/principal.py
 - geometria.py
 - AttributionSource
 - construir_app_bluetooth.sh script
-- TestServidorMCP
+- julgar_depois
 - Process
-- eventos
+- re
 - TestUnidades
-- agir
-- Politica
-- TestStockfishLocal
+- rish
+- painel.py
+- acumulado
 - varredura.py
 - modelo3d.py
 - tcl112.py
 - .test_memoria_guarda_so_o_caminho_certo_sem_desvios
-- Motor
+- _melhor_caixa
 - numpy
 - controle_ir/cli.py
 - Sinal
@@ -154,76 +154,103 @@
 - Execucao
 - Sincronizador
 - Conexao
-- TestTunel
+- elementos
 - TestLeitorJava
-- TestAppAuxiliar
-- hashlib
+- TestMudancas
+- finalizar
 - PC na Central de Controle (agente do PC)
-- Variante Gree a partir da captura real (troca só os bits)
-- carregar_config
-- TestClassificacao
+- analisar_faixas
+- schema.sql
+- sala_simulada.py
 - TestImagemNoMcp
 - PS4: controle completo e jogador que aprende (capacidade `ps4`, 1.0.109+)
 - Eco
-- piloto.py
-- TestSalaSimulada
+- calcular
+- time
 - TestRepositorio
 - Dialogue-flow · Controle do Android pelo ChatGPT e pelo Claude
-- candidatos
-- main
-- analisar.py
+- ps4/controle.py
+- _caixa
+- statistics
 - servico.py
-- Sonar da sala (capacidade `sala`)
-- .servir_painel
+- fundir
+- criar_servidor
 - .test_ping_sai_no_horario_mesmo_com_trafego
 - TestCanal
-- _explicados
-- combinar
+- TestCasoReal20261211
+- disparos.py
 - conexao.py
 - catalogo_base
 - 3. Etapa 1 — painel externo com passkey
 - .test_sincronizar_com_painel_falso
-- gravar
-- medidas
+- _dono
+- .test_servidor_aceita_painel_e_recusa_direto_quando_so_pelo_painel
+- Grafo
 - ._responder_por_visao
-- Aprimorar o mapeamento acústico de ambientes com o celular
-- Tela
-- .pedir
-- veredito
+- TestTetoOuParede
+- ler_json
+- sala_cenas.py
+- TestSessao
 - Regressões: cada erro vira um teste
 - calibrar
 - TestTermometro
-- _simular
-- _carregar
-- TestGreeVariante
+- TestGabarito
+- TestEfeitoDoUltimo
+- retornos
 - coleta.sh
-- interpretar
+- exemplo
 - fundir_simples
-- abrir_console
+- TestValidade
+- avaliar
+- WebSocket
+- ServidorMCP
+- _caminhos
+- Busca
+- Varredura de 5 disparos
+- Executor
+- Base
+- _concluir
+- mudancas
+- assinatura
+- fim
+- Amostra
+- TestAmbiguidadeDoDono
+- Segurança do controle-ir: administração externa, armação e auditoria
+- TestResolucao
+- TestCasoRealDaSessao
+- TestCalibracao
+- associar
+- nome_da_chamada
+- _teto_como_no_celular
+- _carregar
+- Relogio
+- TestSalaCaixa
+- TestGeometria
+- TestSinal
 
 ## God Nodes (most connected - your core abstractions)
-1. `Servico` - 54 edges
-2. `Celular` - 47 edges
-3. `f()` - 47 edges
-4. `main()` - 38 edges
-5. `Tela` - 37 edges
-6. `Descoberta` - 36 edges
+1. `Servico` - 55 edges
+2. `f()` - 47 edges
+3. `Celular` - 47 edges
+4. `main()` - 39 edges
+5. `combinar()` - 37 edges
+6. `Tela` - 37 edges
 7. `TestTelaPorArquivo` - 36 edges
-8. `Sinal` - 36 edges
-9. `Catalogo` - 34 edges
-10. `_iniciar()` - 34 edges
+8. `Descoberta` - 36 edges
+9. `Sinal` - 36 edges
+10. `_iniciar()` - 35 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Junto com as outras capacidades` --references--> `resumo_bluetooth()`  [INFERRED]
-  docs/sala.md → controle-ir/capacidades/sala/principal.py
-- `Regressões: cada erro vira um teste` --references--> `start()`  [INFERRED]
-  docs/regressoes.md → testes/test_agente_pc.py
+- `Resolução (`disparos.resolucao`)` --references--> `resolucao()`  [INFERRED]
+  docs/sala.md → controle-ir/capacidades/sala/disparos.py
+- `Várias posições (sessão)` --references--> `combinar()`  [INFERRED]
+  docs/sala.md → controle-ir/capacidades/sala/poses.py
 - `3b. Gateway OAuth na borda (1.0.26, implementada)` --references--> `TestPainel`  [INFERRED]
   docs/seguranca.md → testes/test_controle_ir.py
-- `Regressões: cada erro vira um teste` --references--> `casar()`  [INFERRED]
-  docs/regressoes.md → controle-ir/capacidades/sala/geometria.py
-- `Regressões: cada erro vira um teste` --references--> `ajustar()`  [INFERRED]
-  docs/regressoes.md → controle-ir/capacidades/sala/geometria.py
+- `Regressões: cada erro vira um teste` --references--> `start()`  [INFERRED]
+  docs/regressoes.md → testes/test_agente_pc.py
+- `Regressões: cada erro vira um teste` --references--> `parametros_fusao()`  [INFERRED]
+  docs/regressoes.md → controle-ir/capacidades/sala/disparos.py
 
 ## Import Cycles
 - None detected.
@@ -233,7 +260,7 @@
 - **Criação de botão novo: gerar variante, testar com enviar_sinal, salvar com editar_aparelho** — docs_aparelhos_readme_criar_botao_novo, ferramentas_gree_variante, docs_aparelhos_quarto_ar_do_quarto_variante_gree_da_captura_real, controle_ir_controle_ir_servico_servico_enviar_sinal, controle_ir_controle_ir_servico_servico_editar_aparelho [INFERRED 0.85]
 - **Fluxo de descoberta com número falado (buscar, pausar, retestar, confirmar)** — docs_estado_atual_anuncio_por_voz, controle_ir_controle_ir_servico_servico_buscar, controle_ir_controle_ir_servico_servico_pausar, controle_ir_controle_ir_servico_servico_retestar, controle_ir_controle_ir_servico_servico_confirmar [INFERRED 0.85]
 
-## Communities (197 total, 81 thin omitted)
+## Communities (228 total, 90 thin omitted)
 
 ### Community 0 - "index.js"
 Cohesion: 0.06
@@ -243,41 +270,49 @@ Nodes (80): abrirCanal(), acaoDono(), ackCelular(), agora(), aleatorio(), aparel
 Cohesion: 0.13
 Nodes (3): agora(), Descoberta, ErroDescoberta
 
+### Community 2 - "TestPainel"
+Cohesion: 0.13
+Nodes (3): TestPainel, aplicar(), aplicar()
+
+### Community 4 - "poses.py"
+Cohesion: 0.07
+Nodes (30): _ambiguidade(), _ang(), _categoria(), combinar(), _completar(), _contexto(), _descrever_hip(), _distinto() (+22 more)
+
 ### Community 5 - "package.json"
 Cohesion: 0.13
 Nodes (18): dependencies, @cloudflare/workers-oauth-provider@1.2.4, @simplewebauthn/server@14.1.0, description, devDependencies, playwright@1.62.1, @simplewebauthn/browser@14.0.0, wrangler@4.165.0 (+10 more)
 
 ### Community 6 - "Controlador"
-Cohesion: 0.12
-Nodes (11): normalizar_marca(), Controlador, Etapa, executar(), Plano, EmissorSimulado, categoria_canonica(), normalizar() (+3 more)
+Cohesion: 0.16
+Nodes (7): Controlador, Etapa, Plano, EmissorSimulado, normalizar_valor(), valores_equivalentes(), TestControle
 
 ### Community 7 - "agir"
 Cohesion: 0.10
-Nodes (16): achar(), achar_regra(), casas_xadrez(), compactos(), elementos(), escapar_input_text(), _Executor, relevantes() (+8 more)
+Nodes (10): achar(), achar_regra(), compactos(), eventos(), _Executor, els_fn(), relevantes(), _Falha (+2 more)
 
 ### Community 9 - "TestSonarFrequencia"
 Cohesion: 0.06
 Nodes (8): _carregar(), _Resposta, TestDescobrirRedeSemWifi, TestDiagnosticoRede, urlopen(), TestSonarFrequencia, testar(), TestTermometroSemResposta
 
 ### Community 10 - "test_controle_ir.py"
-Cohesion: 0.06
-Nodes (7): main(), preparar(), TestApkAtualizado, TestManifesto, TestFerramentasDaMissao, TestGeometria, TestSinal
+Cohesion: 0.07
+Nodes (4): main(), preparar(), TestApkAtualizado, TestManifesto
 
 ### Community 11 - "steps"
 Cohesion: 0.11
 Nodes (20): runs-on, steps, jobs, central, servico, name, on, pull_request (+12 more)
 
 ### Community 12 - "exec_cli"
-Cohesion: 0.09
-Nodes (6): exec_cli(), Autorizacao, classificar(), gerar_segredo(), totp(), TestExecucao
+Cohesion: 0.10
+Nodes (4): Autorizacao, gerar_segredo(), totp(), TestExecucao
 
 ### Community 14 - "ligar"
-Cohesion: 0.07
-Nodes (20): CanalPC, desligar(), estado(), ligar(), reduzir(), log(), main(), manter_acordado() (+12 more)
+Cohesion: 0.11
+Nodes (14): arquivos_cc0(), main(), CanalPC, desligar(), estado(), ligar(), reduzir(), log() (+6 more)
 
 ### Community 15 - "json"
-Cohesion: 0.12
-Nodes (22): pagina(), salvar(), analisar_trecho(), comandar_ar(), gravar_json(), laco(), ler_json(), _linhas() (+14 more)
+Cohesion: 0.14
+Nodes (20): analisar_trecho(), comandar_ar(), gravar_json(), laco(), ler_json(), _linhas(), main(), _quadros_db() (+12 more)
 
 ### Community 16 - "Catalogo"
 Cohesion: 0.11
@@ -300,20 +335,20 @@ Cohesion: 0.70
 Nodes (4): etapa(), falha(), ok(), instalar.sh script
 
 ### Community 21 - "Tela"
-Cohesion: 0.07
+Cohesion: 0.08
 Nodes (4): Tela, UiAutomation.OnAccessibilityEventListener, Thread, Thread
 
 ### Community 22 - "HANDOFF.md"
-Cohesion: 0.15
-Nodes (9): Contexto para o Claude Code, Skill graphify (query, explain, path, update), Licenças dos dados de controle, 1. Diagnóstico (código da 1.0.22, auditoria de 19/11), 2. Etapa 0 — armação diária local (1.0.23, implementada), 4. Etapa 2 — endurecer a execução (depois da Etapa 1), 5. Decisões do dono, 6. Limites que nenhuma etapa remove (+1 more)
+Cohesion: 0.18
+Nodes (5): Comparação do planejador de missões no POCO, Rodada, Contexto para o Claude Code, Skill graphify (query, explain, path, update), Licenças dos dados de controle
 
 ### Community 23 - "jogador.py"
 Cohesion: 0.06
 Nodes (13): centro_x(), Cerebro, Estados, fracao_cor(), Jogador, escrever(), mascara_cor(), medir() (+5 more)
 
 ### Community 24 - "objetivo.py"
-Cohesion: 0.07
-Nodes (28): area_cega(), assinatura(), busca(), concluido(), Executor, assinar(), cega_de(), fim() (+20 more)
+Cohesion: 0.16
+Nodes (14): busca(), concluido(), inteiro(), interruptor(), melhor(), no_retangulo(), norm(), proibido() (+6 more)
 
 ### Community 25 - "e2e.cjs"
 Cohesion: 0.12
@@ -325,31 +360,35 @@ Nodes (17): jobs, pacote, name, on, push, workflow_dispatch, runs-on, steps (+9 
 
 ### Community 28 - "tela/principal.py"
 Cohesion: 0.06
-Nodes (29): atividade_no_topo(), botao_fechar(), _caixa(), _carregar_objetivo(), _chave(), _conflitos(), _contar(), curto() (+21 more)
+Nodes (28): _caixa(), _carregar_objetivo(), _chave(), classe_janela(), _conflitos(), _contar(), dentro(), diferenca() (+20 more)
 
 ### Community 29 - "sala/principal.py"
-Cohesion: 0.18
-Nodes (11): buscar_bluetooth(), fundir(), guardar(), ler_termometro(), _medir(), modelo3d(), resumo_ecos(), _tela() (+3 more)
+Cohesion: 0.05
+Nodes (44): f(), acao_modelo3d(), anteriores(), buscar_bluetooth(), compilar(), _duas_bandas(), _eu(), fundir() (+36 more)
 
 ### Community 31 - "descobrir_rede/principal.py"
-Cohesion: 0.13
-Nodes (19): classificar(), ficha_upnp(), ip_do_wifi(), ler_inventarios(), main(), sondar(), ssdp(), tcp() (+11 more)
+Cohesion: 0.16
+Nodes (11): classificar(), ficha_upnp(), ip_do_wifi(), ler_inventarios(), main(), sondar(), ssdp(), tcp() (+3 more)
 
 ### Community 32 - "TestJogador"
 Cohesion: 0.04
 Nodes (9): ConexaoFalsa, Gravador, _mod(), TestComandos, TestCompatPyAV, TestConexaoLaco, TestJogador, TestPrincipal (+1 more)
 
-### Community 33 - "TestCapacidade"
-Cohesion: 0.15
-Nodes (4): _mod(), TestCapacidade, gravar(), run()
+### Community 33 - "TestSalaSimulada"
+Cohesion: 0.06
+Nodes (7): _mod(), _simular(), TestCapacidade, gravar(), run(), TestRegressoes, TestSalaSimulada
 
 ### Community 34 - "godmode-tracker.js"
 Cohesion: 0.22
 Nodes (4): flagPath, fs, os, path
 
-### Community 36 - "vocabulario.py"
-Cohesion: 0.23
-Nodes (10): chaves_de_teste(), interpretar(), _por_regex(), _registrar(), sem_acentos(), slug(), _t(), Termo (+2 more)
+### Community 35 - "Tarefas"
+Cohesion: 0.14
+Nodes (4): decodificar(), preparar(), _sem_janela(), Tarefas
+
+### Community 36 - "normalizar"
+Cohesion: 0.10
+Nodes (23): Aparelhos, normalizar_marca(), adicionar_comando(), comando(), importar_texto(), indice_comandos(), ler_flipper(), ler_smartir() (+15 more)
 
 ### Community 37 - "._laco"
 Cohesion: 0.31
@@ -360,36 +399,40 @@ Cohesion: 0.14
 Nodes (4): compat_av(), _flag(), video_codec(), Conexao
 
 ### Community 40 - "ouvir_bipe/principal.py"
-Cohesion: 0.10
-Nodes (19): analisar(), comparar(), comparar_ruido(), decodificar(), detectar_bipes(), filtrar_janela(), gravar(), gravar_json() (+11 more)
+Cohesion: 0.12
+Nodes (15): filtro(), ler_recortes(), main(), reduzir(), validar_recorte(), analisar(), comparar(), comparar_ruido() (+7 more)
 
 ### Community 41 - "ServidorMCP"
 Cohesion: 0.13
 Nodes (3): resumo_instrucoes(), ServidorMCP, TestResumoInstrucoes
+
+### Community 42 - "TestSegundoPlano"
+Cohesion: 0.19
+Nodes (3): TestSegundoPlano, abrir_console(), reiniciado()
 
 ### Community 43 - "test_god_mode.py"
 Cohesion: 0.11
 Nodes (5): _Base, _ComServidor, TestGodModeAprendizado, TestGodModeAutoTune, TestGodModeModelos
 
 ### Community 44 - "Registro"
-Cohesion: 0.16
-Nodes (5): ErroCapacidade, _hash(), _manifesto(), Registro, capacidade_cli()
+Cohesion: 0.09
+Nodes (11): escrever(), ErroCapacidade, _hash(), _manifesto(), modulo_embutido(), Registro, capacidade_cli(), quadro() (+3 more)
 
 ### Community 45 - "webauthn.js"
 Cohesion: 0.15
 Nodes (9): a(), f(), g(), n(), o(), p(), r(), s (+1 more)
 
-### Community 48 - "painel.py"
-Cohesion: 0.18
-Nodes (11): _b64(), estado_valido(), _eventos_novos(), gravar(), _http(), ler(), _log_padrao(), parear() (+3 more)
+### Community 48 - "math"
+Cohesion: 0.09
+Nodes (21): velocidade_som(), _apoio(), _candidatos(), _casar(), _chave(), _comparar(), _dentro(), _escolher_objetos() (+13 more)
 
 ### Community 49 - "Modo deus — arquitetura evolutiva e mapa de oportunidades"
 Cohesion: 0.11
 Nodes (18): 10. Hipóteses de produto (a investigar), 1. O que mais surpreende (com fundamento), 2. Gargalo principal e o primeiro avanço (implementado), 3. Arquitetura evolutiva, 4. Mapa de oportunidades, 5. Conexões que mais aumentam a capacidade de criar conexões, 6. Limites reais (onde está a barreira), 7. Autonomia com responsabilidade (+10 more)
 
 ### Community 50 - "base64"
-Cohesion: 0.08
-Nodes (6): aplicar(), interpretar(), montar_pedido(), perguntar(), rodar_ps(), b64u()
+Cohesion: 0.07
+Nodes (8): aplicar(), interpretar(), montar_pedido(), perguntar(), _resultado(), varrer(), rodar_ps(), b64u()
 
 ### Community 51 - "autorizar.js"
 Cohesion: 0.73
@@ -399,33 +442,25 @@ Nodes (5): api(), decidir(), digital(), msg(), preparar()
 Cohesion: 0.26
 Nodes (15): acao(), api(), aviso(), carregar(), comDigital(), conviteNaUrl, digital(), el() (+7 more)
 
-### Community 53 - "Canal"
-Cohesion: 0.07
-Nodes (4): Canal, _mascarar(), nome_da_chamada(), WebSocket
-
 ### Community 55 - "Autonomia do planejador no POCO"
-Cohesion: 0.22
-Nodes (7): Comparação do planejador de missões no POCO, Rodada, Autonomia do planejador no POCO, Dados e reprodução, Próxima bateria, Revisões medidas, Robustez do componente
+Cohesion: 0.40
+Nodes (5): Autonomia do planejador no POCO, Dados e reprodução, Próxima bateria, Revisões medidas, Robustez do componente
 
 ### Community 56 - "modos/principal.py"
 Cohesion: 0.09
 Nodes (26): Android, aplicar_toque(), aplicar_volume(), atalho(), _avisar(), _chave(), _cond(), definir() (+18 more)
 
 ### Community 57 - "TestPiloto"
-Cohesion: 0.10
-Nodes (7): TestPiloto, do_POST(), local(), elementos(), mover(), tocar(), robo()
+Cohesion: 0.06
+Nodes (12): fen(), minha_cor(), Motor, quem_mexeu(), tabuleiro_txt(), TestPiloto, do_POST(), local() (+4 more)
 
 ### Community 58 - "ver"
-Cohesion: 0.15
-Nodes (17): Ajudante, _ajudante(), _apagar(), captura(), dentro(), dump_ui(), estado_rapido(), foto_rapida() (+9 more)
+Cohesion: 0.18
+Nodes (11): Ajudante, _apagar(), captura(), curto(), diferenca_curta(), foto_rapida(), _jpeg(), capturar() (+3 more)
 
 ### Community 59 - ".anotar"
-Cohesion: 0.12
-Nodes (5): BluetoothDevice, ScanRecord, ScanResult, ParcelUuid, SparseArray
-
-### Community 60 - "ErroEmissor"
-Cohesion: 0.20
-Nodes (3): Emissor, EmissorTermux, ErroEmissor
+Cohesion: 0.11
+Nodes (6): BluetoothDevice, ScanCallback, ScanRecord, ScanResult, ParcelUuid, SparseArray
 
 ### Community 61 - "TestSono"
 Cohesion: 0.16
@@ -433,7 +468,7 @@ Nodes (3): _carregar_cap(), TestSonar, TestSono
 
 ### Community 62 - "_objetivo"
 Cohesion: 0.11
-Nodes (16): _json_da_resposta(), _julgar(), julgar(), _modelo_do_nivel(), _objetivo(), abrir(), abrir_url(), aplicar_regras() (+8 more)
+Nodes (18): escolher(), _json_da_resposta(), _julgar(), julgar(), _modelo_do_nivel(), _modulo_piloto(), _objetivo(), abrir() (+10 more)
 
 ### Community 63 - "Passagem de bastão do Dialogue-flow"
 Cohesion: 0.13
@@ -445,7 +480,7 @@ Nodes (25): cmd_comando(), fundo(), cmd_habilidade(), cmd_jogador(), codificar()
 
 ### Community 65 - "Servico"
 Cohesion: 0.12
-Nodes (5): hora_legivel(), ErroUso, Servico, Macros de sequência (editar_aparelho(macro=...), 0,45 s entre teclas), TestDescoberta
+Nodes (3): ErroUso, Servico, TestDescoberta
 
 ### Community 66 - "CelularFalso"
 Cohesion: 0.17
@@ -455,65 +490,53 @@ Nodes (3): _carregar(), CelularFalso, TestModos
 Cohesion: 0.13
 Nodes (7): { mkdtemp, rm }, { once }, path, { randomBytes }, { spawn }, { tmpdir }, { unstable_dev }
 
-### Community 70 - "grade"
-Cohesion: 0.09
-Nodes (16): _abrir(), aplicar_regras(), els_fn(), calma(), els_fn(), fechar_anuncio(), tocar(), grade() (+8 more)
+### Community 70 - "_modelos_do_teclado"
+Cohesion: 0.40
+Nodes (3): _modelos_do_teclado(), teclado_da_grade(), _teclado_parado()
 
 ### Community 71 - "vigia.py"
 Cohesion: 0.14
 Nodes (8): _converter(), disparou(), norm(), numero(), satisfaz(), validar(), Vigias, laco()
 
-### Community 73 - "BluetoothAdapter"
-Cohesion: 0.13
-Nodes (3): BluetoothAdapter, BluetoothLeScanner, ScanCallback
-
-### Community 74 - "shutil"
-Cohesion: 0.11
-Nodes (13): carga_cpu_1min(), js(), ler(), ligado_ha_horas(), main(), rodar(), filtro(), ler_recortes() (+5 more)
+### Community 74 - "estado_celular/principal.py"
+Cohesion: 0.36
+Nodes (6): carga_cpu_1min(), js(), ler(), ligado_ha_horas(), main(), rodar()
 
 ### Community 75 - "_privado"
-Cohesion: 0.17
-Nodes (8): analisar_web(), arvore(), andar(), ler_bounds(), regioes(), _privado(), regioes_visuais(), regioes_web()
+Cohesion: 0.12
+Nodes (11): analisar_web(), arvore(), andar(), historico(), _janela_curta(), ler_bounds(), _linha_do_tempo(), regioes() (+3 more)
 
 ### Community 78 - "scripts"
 Cohesion: 0.40
 Nodes (5): scripts, build, deploy, dev, test:e2e
 
 ### Community 80 - "criar_servidor"
-Cohesion: 0.24
-Nodes (13): criar_servidor(), _corpo(), do_DELETE(), do_GET(), do_OPTIONS(), do_POST(), _json(), local_ok() (+5 more)
-
-### Community 81 - "TestVigia"
-Cohesion: 0.21
-Nodes (3): _carregar(), Relogio, TestVigia
+Cohesion: 0.09
+Nodes (16): criar_servidor(), _corpo(), do_DELETE(), do_GET(), do_OPTIONS(), do_POST(), _json(), local_ok() (+8 more)
 
 ### Community 86 - "Problemas já resolvidos (para não repetir)"
-Cohesion: 0.19
-Nodes (14): Anúncio dos testes (v1.0.1), Celular, Conector Controle master (MCP sem login, URL com segredo), Conector no Claude, Correção do curl CANNOT LINK EXECUTABLE (apt update && apt full-upgrade), Emissor IR do celular (30, 33, 36, 38, 40 e 56 kHz), Estado atual da instalação (17/11/2026), Frases (+6 more)
+Cohesion: 0.13
+Nodes (18): Pacote do celular dist/controle-ir.zip, Anúncio dos testes (v1.0.1), Catálogo instalado: base + ampliado (9.380 perfis), Celular, Conector Controle master (MCP sem login, URL com segredo), Conector no Claude, Correção do curl CANNOT LINK EXECUTABLE (apt update && apt full-upgrade), Emissor IR do celular (30, 33, 36, 38, 40 e 56 kHz) (+10 more)
 
-### Community 87 - "math"
-Cohesion: 0.07
-Nodes (29): avaliar(), _bloqueado(), caixa(), _caminhos(), cena(), certa(), com_divisoria(), com_movel() (+21 more)
-
-### Community 88 - "observador.py"
-Cohesion: 0.19
-Nodes (8): relatar_uso(), apps_usando(), _capacidades_rodando(), em_uso(), quadro(), recursos_do_comando(), _tarefas(), _tela()
+### Community 87 - "caixa"
+Cohesion: 0.16
+Nodes (8): caixa(), com_divisoria(), com_movel(), em_l(), _girar(), _girar_cena(), f(), seg()
 
 ### Community 89 - "_iniciar"
-Cohesion: 0.22
-Nodes (10): avisar(), _aviso(), _iniciar(), ao_mudar_url(), encerrar(), gravar_estado(), reduzir(), mostrar_url() (+2 more)
+Cohesion: 0.11
+Nodes (17): avisar(), _aviso(), _iniciar(), ao_mudar_url(), encerrar(), gravar_estado(), reduzir(), relatar_uso() (+9 more)
 
 ### Community 90 - "bluetooth/principal.py"
-Cohesion: 0.11
-Nodes (19): buscar(), buscar_app(), buscar_shell(), classificar(), compilar(), distancia(), guardar(), _ler_marca() (+11 more)
+Cohesion: 0.08
+Nodes (26): buscar(), buscar_app(), buscar_shell(), classificar(), compilar(), distancia(), guardar(), _ler_marca() (+18 more)
 
 ### Community 92 - "modulo_embutido"
-Cohesion: 0.42
-Nodes (7): abrir(), configurar(), estudar(), ler_preferencias(), mostrar(), piloto_local(), Preferencias
+Cohesion: 0.47
+Nodes (6): abrir(), configurar(), estudar(), ler_preferencias(), mostrar(), Preferencias
 
-### Community 95 - "Bluetooth.java"
-Cohesion: 0.11
-Nodes (3): Busca, ScanFilter, Handler
+### Community 93 - "Ferramentas"
+Cohesion: 0.14
+Nodes (3): _caminho(), Ferramentas, Tela
 
 ### Community 99 - "gree_variante.py"
 Cohesion: 0.23
@@ -521,203 +544,295 @@ Nodes (10): checksum(), ErroGree, flipper(), gerar(), _indice_espaco(), ler_byte
 
 ### Community 104 - "ambiente_missao.py"
 Cohesion: 0.16
-Nodes (8): consultar_modelo(), contexto(), executar(), planejar(), RespostaDePlanoInvalida, modulo_embutido(), armado(), permitido()
+Nodes (6): consultar_modelo(), contexto(), executar(), planejar(), RespostaDePlanoInvalida, permitido()
 
 ### Community 105 - "Contribuir com o Dialogue-flow"
 Cohesion: 0.40
 Nodes (5): Central de Controle em desenvolvimento, Contribuir com o Dialogue-flow, Fluxo de contribuição, Primeiro teste no computador ou na nuvem, Usar uma conta e um aparelho próprios
 
 ### Community 106 - "Bluetooth"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (6): Runnable, Bluetooth, Runnable, ScanSettings, Builder, Looper
 
 ### Community 107 - "tv do quarto (TV Samsung)"
-Cohesion: 0.43
-Nodes (7): Macro abrir Netflix (inicio_3 + ok), Macro abrir YouTube (pendente), Perfil Flipper-IRDB Samsung TV Full (catálogo nº 2331), Protocolo Samsung32, endereço 0x07, Smart Hub 0x79 (tecla inicio_3), tv do quarto (TV Samsung), Catálogo instalado: base + ampliado (9.380 perfis)
+Cohesion: 0.26
+Nodes (8): Macro abrir Netflix (inicio_3 + ok), Macro abrir YouTube (pendente), Perfil Flipper-IRDB Samsung TV Full (catálogo nº 2331), Protocolo Samsung32, endereço 0x07, Smart Hub 0x79 (tecla inicio_3), tv do quarto (TV Samsung), Macros de sequência (editar_aparelho(macro=...), 0,45 s entre teclas), Versão do servidor (celular 1.0.4, repositório 1.0.5)
 
 ### Community 110 - ".controlar"
-Cohesion: 0.19
-Nodes (13): ar do escritório (ar-condicionado Carrier), Perfil SmartIR Carrier Unknown (catálogo nº 94), ar condicionado laboratório (ar-condicionado Midea), Tecla de oscilação do perfil Ferroli/York (oscilacao_alternar), ar do quarto (ar-condicionado Gree GWH09KF), Extra oscilacao_alternar do Gree (quadro 49 00 20 50 01 20 00 50), Extra x_luz: visor desligado (quadro 09 00 00 50 00 20 00 50), Ligar/desligar diretos (energia_ligar 0x99, energia_desligar 0x98) (+5 more)
+Cohesion: 0.15
+Nodes (16): ar do escritório (ar-condicionado Carrier), Perfil SmartIR Carrier Unknown (catálogo nº 94), ar condicionado laboratório (ar-condicionado Midea), Tecla de oscilação do perfil Ferroli/York (oscilacao_alternar), ar do quarto (ar-condicionado Gree GWH09KF), Extra modo_turbo: turbo + oscilação + visor apagado (quadro 49 00 10 50 01 20 00 50), Extra oscilacao_alternar do Gree (quadro 49 00 20 50 01 20 00 50), Extra x_luz: visor desligado (quadro 09 00 00 50 00 20 00 50) (+8 more)
 
 ### Community 111 - "sistema.py"
 Cohesion: 0.21
 Nodes (11): cpu_uso(), discos(), _em_cache(), ligado_ha(), memoria(), nvidia(), placas_windows(), processador() (+3 more)
 
 ### Community 113 - "Sala"
-Cohesion: 0.05
-Nodes (10): Base, _carregar(), Sala, TestCalibracao, TestEfeitoDoUltimo, TestModelo3D, TestTrabalhador, TestTravaEParada (+2 more)
+Cohesion: 0.18
+Nodes (3): Sala, TestTravaEParada, TestVarredura
+
+### Community 115 - "Regressões: cada erro vira um teste"
+Cohesion: 0.10
+Nodes (18): _cm(), _de_cima(), _explorar(), _grade(), _instrucao(), _media_teto(), _novo_id(), _num() (+10 more)
 
 ### Community 117 - "executar"
-Cohesion: 0.06
-Nodes (27): acumulado(), _arq_parar(), calibrar(), _candidato(), copia(), _ctx(), deve_parar(), disparo() (+19 more)
+Cohesion: 0.13
+Nodes (16): _arq_parar(), _arq_trava(), calibrar(), _ctx(), deve_parar(), _estado(), executar(), gravar_json() (+8 more)
 
 ### Community 118 - "sonar/principal.py"
-Cohesion: 0.22
-Nodes (9): analisar_sonar(), escolher_e_testar(), frequencia_lembrada(), gerar_tom(), lembrar(), main(), sugestao_sem_tom(), testar() (+1 more)
+Cohesion: 0.14
+Nodes (12): analisar_sonar(), escolher_e_testar(), frequencia_lembrada(), gerar_tom(), lembrar(), main(), sugestao_sem_tom(), testar() (+4 more)
 
 ### Community 119 - "geometria.py"
-Cohesion: 0.15
-Nodes (13): ajustar(), _caixas(), casar(), _forca(), hipoteses(), objetos(), _onde(), paredes() (+5 more)
+Cohesion: 0.06
+Nodes (27): achar_teto(), ajustar(), _caixas(), candidatos(), casar(), combinar(), _contam(), direcao() (+19 more)
 
-### Community 125 - "TestServidorMCP"
-Cohesion: 0.17
-Nodes (3): julgar_depois(), Reenvios, TestServidorMCP
-
-### Community 127 - "eventos"
+### Community 127 - "re"
 Cohesion: 0.11
-Nodes (8): classe_janela(), em_anuncio(), eventos(), historico(), _Interrompido, _janela_curta(), janela_nova(), _linha_do_tempo()
+Nodes (9): botao_fechar(), escapar_input_text(), janela_nova(), _linhas_do_passo(), reflexos(), _regex_bloqueados(), _regras(), tabuleiro_curto() (+1 more)
 
 ### Community 128 - "TestUnidades"
-Cohesion: 0.13
-Nodes (4): TestUnidades, commit(), git(), start()
+Cohesion: 0.12
+Nodes (5): escapar_sendkeys(), TestUnidades, commit(), git(), start()
 
-### Community 129 - "agir"
-Cohesion: 0.10
-Nodes (24): agir(), app_em_foco(), bloqueado(), bloqueados(), _bloqueio_de_toque(), _executar(), escolher(), foco() (+16 more)
+### Community 129 - "rish"
+Cohesion: 0.12
+Nodes (25): _abrir(), agir(), _ajudante(), app_em_foco(), _bloqueio_de_toque(), calma(), dump_ui(), em_anuncio() (+17 more)
 
-### Community 131 - "Politica"
-Cohesion: 0.16
-Nodes (5): armar_cli(), painel_cli(), Politica, registrar_auditoria(), fim_do_dia()
+### Community 131 - "painel.py"
+Cohesion: 0.09
+Nodes (19): armar_cli(), exec_cli(), painel_cli(), Politica, registrar_auditoria(), _b64(), estado_valido(), _eventos_novos() (+11 more)
 
-### Community 133 - "TestStockfishLocal"
-Cohesion: 0.15
-Nodes (3): escrever(), TestStockfishLocal, linha()
+### Community 133 - "acumulado"
+Cohesion: 0.09
+Nodes (15): acumulado(), banda_principal(), calcular_estados(), _candidato(), copia(), _faixa_util(), _fundir_bandas(), individual() (+7 more)
 
 ### Community 134 - "varredura.py"
-Cohesion: 0.08
-Nodes (28): achar_pasta(), aguardar(), analisar_ruido(), avaliar(), blocos(), calcular_estados(), _cm(), _concordaram_e_erraram() (+20 more)
+Cohesion: 0.15
+Nodes (14): achar_pasta(), analisar_ruido(), blocos(), blocos_da_sessao(), _db(), estado(), pasta_pose(), _pose() (+6 more)
 
 ### Community 135 - "modelo3d.py"
 Cohesion: 0.09
-Nodes (19): _caixa(), cena(), dentro(), sala(), data_br(), _dot(), frase(), _girar() (+11 more)
+Nodes (21): _caixa(), cena(), dentro(), sala(), data_br(), _dot(), frase(), _girar() (+13 more)
 
 ### Community 136 - "tcl112.py"
-Cohesion: 0.07
-Nodes (25): botao(), ErroComando, executar(), lado(), _limitar(), normalizar(), ponto(), texto_para_passos() (+17 more)
+Cohesion: 0.13
+Nodes (17): Ar condicionado quarto 2 — Brastemp Clean (protocolo TCL112), Como foi identificado (22/11), Formato (TCL112, 2 quadros de 14 bytes, LSB primeiro, 38 kHz), Frases, Parâmetros do perfil, Regenerar o perfil no celular, Ressalvas, Testado no aparelho (+9 more)
+
+### Community 138 - "_melhor_caixa"
+Cohesion: 0.10
+Nodes (14): _aceitavel(), _ajuste_fino(), _atribuir(), _escolhidas(), _exclusivas(), _giro_caixa(), _imagens(), _melhor_caixa() (+6 more)
 
 ### Community 139 - "numpy"
-Cohesion: 0.08
-Nodes (26): achar_deslocamento(), analisar(), _atraso_mics(), coerencia(), deconv_analitico(), ecos_banda(), _feixe(), _janela() (+18 more)
+Cohesion: 0.10
+Nodes (22): achar_deslocamento(), analisar(), hs_de(), _atraso_mics(), coerencia(), deconv_analitico(), deslocamento_blocos(), ecos_banda() (+14 more)
 
 ### Community 140 - "controle_ir/cli.py"
-Cohesion: 0.08
-Nodes (27): ampliar_catalogo(), arquivo_boot(), atualizar(), boot_ativado(), caminho_log(), _carimbo_catalogo(), catalogo_atual(), _cfg_caminho() (+19 more)
+Cohesion: 0.09
+Nodes (37): ampliar_catalogo(), _api(), arquivo_boot(), atualizar(), boot_ativado(), caminho_log(), _carimbo_catalogo(), carregar_config() (+29 more)
 
 ### Community 141 - "Sinal"
-Cohesion: 0.07
-Nodes (30): adicionar_comando(), comando(), ErroFormato, escrever_flipper(), exportar(), _hex_le(), importar_texto(), indice_comandos() (+22 more)
+Cohesion: 0.05
+Nodes (24): ErroFormato, escrever_flipper(), exportar(), _hex_le(), ler_sinal_texto(), sinal(), sinais_pronto(), _sinal_smartir() (+16 more)
+
+### Community 142 - ".visao"
+Cohesion: 0.22
+Nodes (3): Cerebros, corpo_api(), prompt_quiz()
 
 ### Community 145 - "Conexao"
-Cohesion: 0.18
-Nodes (5): carregar_memoria(), ao_texto(), Conexao, _confianca(), _texto_do_evento()
+Cohesion: 0.20
+Nodes (4): ao_texto(), Conexao, _confianca(), _texto_do_evento()
 
-### Community 149 - "hashlib"
-Cohesion: 0.15
-Nodes (8): fontes(), impressao(), arquivos_cc0(), main(), checksum(), empacotar(), fontes(), verificar()
+### Community 146 - "elementos"
+Cohesion: 0.12
+Nodes (18): aplicar_regras(), els_fn(), atividade_no_topo(), bloqueado(), bloqueados(), casas_xadrez(), _eh_inicio(), elementos() (+10 more)
+
+### Community 147 - "TestLeitorJava"
+Cohesion: 0.05
+Nodes (7): _carregar(), TestAppAuxiliar, TestBuscarNoCelular, TestClassificacao, TestCompilar, TestLeitorJava, TestTelaDicaDoCampo
+
+### Community 148 - "TestMudancas"
+Cohesion: 0.13
+Nodes (5): Audio, _blocos(), _passa_baixa(), TestFaixas, TestMudancas
+
+### Community 149 - "finalizar"
+Cohesion: 0.13
+Nodes (12): efeito_ultimo(), finalizar(), _fmt(), media_das_previsoes(), modelo3d_da_sessao(), modelo3d_da_varredura(), modulo(), _pistas_da_parede() (+4 more)
 
 ### Community 150 - "PC na Central de Controle (agente do PC)"
 Cohesion: 0.25
 Nodes (7): Ferramentas, Instalar no PC, Limites, Manter ligado, PC na Central de Controle (agente do PC), Religar o PC e o botão "Ligar Agente PC", Testes
 
-### Community 151 - "Variante Gree a partir da captura real (troca só os bits)"
-Cohesion: 0.16
-Nodes (7): Pacote do celular dist/controle-ir.zip, Extra modo_turbo: turbo + oscilação + visor apagado (quadro 49 00 10 50 01 20 00 50), Perfil SmartIR climate/1184 Gree GWH09KF (catálogo nº 105), Perfil Gree Unknown (catálogo nº 102), descartado, Problemas já resolvidos (para não repetir), Versão do servidor (celular 1.0.4, repositório 1.0.5), empacotar.sh script
+### Community 151 - "analisar_faixas"
+Cohesion: 0.13
+Nodes (9): analisar_faixas(), _dois(), _eco(), _janelas(), _leitura_pia(), _nome(), _pulso(), resolucao() (+1 more)
 
-### Community 152 - "carregar_config"
-Cohesion: 0.29
-Nodes (10): _api(), carregar_config(), console(), url_quando_pronta(), estado_servidor(), parar_servico(), _porta_ativa(), _saude() (+2 more)
+### Community 152 - "schema.sql"
+Cohesion: 0.11
+Nodes (18): aparelhos, chamadas, config, convites, credenciais, desafios, efetivo, estado (+10 more)
+
+### Community 153 - "sala_simulada.py"
+Cohesion: 0.16
+Nodes (8): cena_disparos(), _girar(), gravar(), _imagens(), pessoa_respirando(), resposta(), simular(), _sinc_frac()
 
 ### Community 158 - "PS4: controle completo e jogador que aprende (capacidade `ps4`, 1.0.109+)"
 Cohesion: 0.29
 Nodes (6): Instalação no Termux (uma vez, com o sistema armado), Jogador que aprende (`acao=jogador`), Limites medidos/esperados, Preparo (uma vez), PS4: controle completo e jogador que aprende (capacidade `ps4`, 1.0.109+), Uso
 
-### Community 160 - "piloto.py"
-Cohesion: 0.12
-Nodes (8): calcular(), ev(), corpo_api(), escolher_pela_conta(), fen(), minha_cor(), quem_mexeu(), tabuleiro_txt()
+### Community 160 - "calcular"
+Cohesion: 0.40
+Nodes (3): calcular(), ev(), escolher_pela_conta()
+
+### Community 161 - "time"
+Cohesion: 0.23
+Nodes (9): analisar(), dns(), download(), gateway(), main(), ping(), rodar(), wifi() (+1 more)
 
 ### Community 163 - "Dialogue-flow · Controle do Android pelo ChatGPT e pelo Claude"
 Cohesion: 0.12
 Nodes (16): Botão Stockfish para estudos, Capacidades plugáveis (ferramentas novas sem mexer no núcleo), Cobertura dos testes, Como funciona, Conectar ao ChatGPT ou ao Claude, Descoberta, Desenvolvimento, Dialogue-flow · Controle do Android pelo ChatGPT e pelo Claude (+8 more)
 
-### Community 165 - "candidatos"
-Cohesion: 0.18
-Nodes (5): candidatos(), _contam(), _mesma_caixa(), prever(), _quanto_explica()
+### Community 165 - "ps4/controle.py"
+Cohesion: 0.17
+Nodes (8): botao(), ErroComando, executar(), lado(), _limitar(), normalizar(), ponto(), texto_para_passos()
 
-### Community 166 - "main"
-Cohesion: 0.27
-Nodes (7): acao_modelo3d(), anteriores(), _eu(), main(), medir(), resumo_bluetooth(), f()
+### Community 166 - "_caixa"
+Cohesion: 0.17
+Nodes (4): _caixa(), _parede(), TestCategorias, TestRobustez
 
-### Community 167 - "analisar.py"
-Cohesion: 0.31
-Nodes (5): agenda(), analisar(), extras(), percentil95(), validar()
+### Community 167 - "statistics"
+Cohesion: 0.29
+Nodes (3): disparo(), _gravacao(), validar()
 
 ### Community 168 - "servico.py"
-Cohesion: 0.10
-Nodes (9): Aparelhos, capacidades(), _curto(), ErroAparelho, _faixa_txt(), _linhas_aparelho(), resumo_aparelho(), resumo_compacto() (+1 more)
+Cohesion: 0.09
+Nodes (11): capacidades(), _curto(), ErroAparelho, _faixa_txt(), hora_legivel(), _linhas_aparelho(), resumo_aparelho(), resumo_compacto() (+3 more)
 
-### Community 169 - "Sonar da sala (capacidade `sala`)"
+### Community 169 - "fundir"
+Cohesion: 0.16
+Nodes (9): _br(), estatisticas(), fundir(), _fundir_trilha(), _mediana_ou(), _qualidade(), _r(), _tardios() (+1 more)
+
+### Community 170 - "criar_servidor"
 Cohesion: 0.18
-Nodes (11): Como funciona, Como subir a precisão, Como usar, Junto com as outras capacidades, Limites, Pesquisa que embasou, Privacidade, Quanto acerta (+3 more)
+Nodes (5): criar_servidor(), do_GET(), do_POST(), _json(), Guardiao
 
-### Community 173 - "_explicados"
-Cohesion: 0.20
-Nodes (5): achar_teto(), _explicados(), _imagens_1d(), _perto(), _prever_ordem3()
+### Community 174 - "disparos.py"
+Cohesion: 0.18
+Nodes (7): _db(), _env_grade(), _faixa(), _faixa_de(), ler_resposta(), resumo_faixas(), salvar_resposta()
 
 ### Community 175 - "conexao.py"
-Cohesion: 0.28
-Nodes (3): _ligar_log(), _Memoria, ultimas_linhas()
+Cohesion: 0.18
+Nodes (7): agenda(), analisar(), extras(), percentil95(), _ligar_log(), _Memoria, ultimas_linhas()
 
 ### Community 177 - "3. Etapa 1 — painel externo com passkey"
 Cohesion: 0.33
 Nodes (6): 3. Etapa 1 — painel externo com passkey, 3a. Central de Controle (1.0.24, implementada) — `painel/`, 3b. Gateway OAuth na borda (1.0.26, implementada), 3c. Transparência: atividade, tela ao vivo e “em uso agora” (1.0.29), 3d. Canal direto celular ↔ Central (1.0.46 + PR da Central), Planejado (próximas etapas)
 
 ### Community 178 - ".test_sincronizar_com_painel_falso"
-Cohesion: 0.47
-Nodes (4): do_POST(), do_GET(), do_POST(), _r()
+Cohesion: 0.38
+Nodes (5): do_GET(), do_POST(), do_GET(), do_POST(), _r()
 
-### Community 179 - "gravar"
-Cohesion: 0.22
-Nodes (5): compilar(), gravar(), _jsons(), orientacao(), quaternio_para_giro()
+### Community 179 - "_dono"
+Cohesion: 0.21
+Nodes (4): _bloco_livre(), _dono(), TestProximaPosicao, TestSaida
 
 ### Community 182 - "._responder_por_visao"
 Cohesion: 0.22
 Nodes (3): caixa_da_pergunta(), ler_chave(), p()
 
-### Community 183 - "Aprimorar o mapeamento acústico de ambientes com o celular"
-Cohesion: 0.22
-Nodes (9): 1. Medir o ponto de partida e calibrar o telefone, 2. Implementar cinco disparos e cinco previsões por posição, 3. Estimar o que retorna em cada faixa de frequência, 4. Localizar superfícies em 3D usando várias posições, 5. Comparar com o catálogo e testar movimento e objetos, 6. Demonstrar o ganho sobre a ferramenta atual, Aprimorar o mapeamento acústico de ambientes com o celular, Execução e entrega (+1 more)
+### Community 183 - "TestTetoOuParede"
+Cohesion: 0.24
+Nodes (4): _amb_teto(), _bloco_celular(), _ecos_reais(), TestTetoOuParede
 
-### Community 186 - "veredito"
-Cohesion: 0.25
-Nodes (3): veredito(), Continuação: varredura de 5 disparos do sonar da sala, Onde parou (10/12/2026)
+### Community 184 - "ler_json"
+Cohesion: 0.24
+Nodes (8): aguardar(), ler_disparos(), ler_json(), parar(), refazer(), relatorio(), trava_ocupada(), _vivo()
+
+### Community 185 - "sala_cenas.py"
+Cohesion: 0.23
+Nodes (6): avaliar(), certa(), _dentro(), _geometria(), _objetos(), _ponto_dentro()
+
+### Community 186 - "TestSessao"
+Cohesion: 0.21
+Nodes (4): Continuação: varredura de 5 disparos do sonar da sala, Onde parou (12/12/2026, madrugada), SalaPose, TestSessao
 
 ### Community 188 - "calibrar"
 Cohesion: 0.29
 Nodes (4): calibrar(), custo_limiar(), _melhor_corte(), taxas()
 
+### Community 190 - "TestGabarito"
+Cohesion: 0.29
+Nodes (3): eco(), r_de(), TestGabarito
+
+### Community 192 - "retornos"
+Cohesion: 0.20
+Nodes (6): _bloqueado(), disparos(), _dobra(), _juntar(), retornos(), topo()
+
 ### Community 193 - "coleta.sh"
 Cohesion: 0.70
 Nodes (4): cap(), esperar(), numero(), coleta.sh script
 
+### Community 194 - "exemplo"
+Cohesion: 0.22
+Nodes (6): cena(), com_pontos(), ecos(), exemplo(), lixo(), vazia()
+
+### Community 197 - "avaliar"
+Cohesion: 0.25
+Nodes (5): avaliar(), _cm(), _concordaram_e_erraram(), _efeito_com_gabarito(), _erros()
+
+### Community 200 - "_caminhos"
+Cohesion: 0.22
+Nodes (4): _caminhos(), _corte(), _quina_concava(), _refletir()
+
+### Community 202 - "Varredura de 5 disparos"
+Cohesion: 0.25
+Nodes (7): parametros_fusao(), Aquisição, Associação e fusão dos ecos (`disparos.fundir`), Registros e coleta, Resolução (`disparos.resolucao`), Varredura de 5 disparos, Várias posições (sessão)
+
+### Community 204 - "Base"
+Cohesion: 0.25
+Nodes (3): Base, TestModelo3D, TestTrabalhador
+
+### Community 205 - "_concluir"
+Cohesion: 0.29
+Nodes (4): _br1(), _concluir(), _espalhado(), _lugares()
+
+### Community 206 - "mudancas"
+Cohesion: 0.29
+Nodes (4): _envs(), _grupos(), mudancas(), O que mudou entre os disparos (`disparos.mudancas`)
+
+### Community 207 - "assinatura"
+Cohesion: 0.29
+Nodes (5): area_cega(), assinatura(), assinar(), cega_de(), regioes()
+
+### Community 208 - "fim"
+Cohesion: 0.38
+Nodes (5): fim(), ler_resposta(), numerico(), textos_da_tela(), titulo()
+
+### Community 212 - "Segurança do controle-ir: administração externa, armação e auditoria"
+Cohesion: 0.33
+Nodes (6): 1. Diagnóstico (código da 1.0.22, auditoria de 19/11), 2. Etapa 0 — armação diária local (1.0.23, implementada), 4. Etapa 2 — endurecer a execução (depois da Etapa 1), 5. Decisões do dono, 6. Limites que nenhuma etapa remove, Segurança do controle-ir: administração externa, armação e auditoria
+
+### Community 216 - "associar"
+Cohesion: 0.40
+Nodes (3): associar(), _atualizar(), _veto_kappa()
+
 ## Knowledge Gaps
 - **1 isolated node(s):** `Versão do servidor (celular 1.0.4, repositório 1.0.5)`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1231 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **81 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1416 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **90 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Regressões: cada erro vira um teste` connect `Regressões: cada erro vira um teste` to `index.js`, `TestParidadeDoBloqueio`, `TestUnidades`, `ligar`, `geometria.py`?**
-  _High betweenness centrality (0.059) - this node is a cross-community bridge._
+- **Why does `Regressões: cada erro vira um teste` connect `Regressões: cada erro vira um teste` to `index.js`, `TestUnidades`, `TestParidadeDoBloqueio`, `poses.py`, `acumulado`, `avaliar`, `Varredura de 5 disparos`, `numpy`, `TestCasoReal20261211`, `ligar`, `finalizar`, `TestCasoRealDaSessao`, `geometria.py`, `analisar_faixas`, `TestTetoOuParede`, `TestSessao`, `Regressões: cada erro vira um teste`, `sala/principal.py`?**
+  _High betweenness centrality (0.084) - this node is a cross-community bridge._
 - **What connects `Versão do servidor (celular 1.0.4, repositório 1.0.5)` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `index.js` be split into smaller, more focused modules?**
   _Cohesion score 0.05860805860805861 - nodes in this community are weakly interconnected._
-- **Why does `TestPainel` connect `TestPainel` to `.servir_painel`, `test_controle_ir.py`, `exec_cli`, `.test_ping_sai_no_horario_mesmo_com_trafego`, `3. Etapa 1 — painel externo com passkey`, `.test_sincronizar_com_painel_falso`, `.test_servidor_aceita_painel_e_recusa_direto_quando_so_pelo_painel`, `TestImagemNoMcp`?**
-  _High betweenness centrality (0.036) - this node is a cross-community bridge._
+- **Why does `combinar()` connect `poses.py` to `Varredura de 5 disparos`, `_melhor_caixa`, `json`, `math`, `Regressões: cada erro vira um teste`?**
+  _High betweenness centrality (0.055) - this node is a cross-community bridge._
 - **Should `Descoberta` be split into smaller, more focused modules?**
   _Cohesion score 0.1346153846153846 - nodes in this community are weakly interconnected._
 - **Why does `mudarEstado()` connect `index.js` to `Regressões: cada erro vira um teste`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
-- **Should `package.json` be split into smaller, more focused modules?**
-  _Cohesion score 0.13450292397660818 - nodes in this community are weakly interconnected._
+  _High betweenness centrality (0.036) - this node is a cross-community bridge._
+- **Should `TestPainel` be split into smaller, more focused modules?**
+  _Cohesion score 0.12962962962962962 - nodes in this community are weakly interconnected._

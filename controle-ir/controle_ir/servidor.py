@@ -318,7 +318,15 @@ def criar_servidor(servico: Servico, segredo: str, porta: int = 8765, host: str 
                 return {"mensagem": "Stockfish ativo. Abra ou retome o tabuleiro no Chess.com."}
             return {"erro": resposta.get("erro") or resposta.get("estado") or "Falha ao iniciar o piloto."}
 
+    def sincronizar_local(_):
+        if servico.sinc:
+            servico.sinc.acordar()
+        if servico.canal:
+            servico.canal.acordar()
+        return {"solicitado": bool(servico.sinc)}
+
     acoes = {
+        "sincronizar": sincronizar_local,
         "rota": rota_local,
         "stockfish": stockfish_local,
         "pausar": lambda d: servico.pausar(origem=d.get("origem", "painel")),
@@ -433,6 +441,17 @@ def criar_servidor(servico: Servico, segredo: str, porta: int = 8765, host: str 
                     if not painel_mod.verificar_requisicao(servico.pasta, ass, getattr(self, "_bruto", b"")):
                         servico.exec.auditar({"evento": "assinatura_do_painel_recusada"})
                         return self._json(401, {"erro": "assinatura do painel inválida ou repetida"})
+                    # Uma chamada pode ultrapassar o aviso de Armar. Espere o estado assinado antes de decidir.
+                    # Nunca espere para frear ou consultar, nem tente executar duas vezes.
+                    seq = self.headers.get("X-Painel-Seq", "")
+                    if (servico.sinc and seq.isascii() and seq.isdigit() and len(seq) <= 16
+                            and isinstance(corpo, dict) and corpo.get("method") == "tools/call"
+                            and isinstance(corpo.get("params"), dict)
+                            and corpo["params"].get("name") not in ("travar", "consultar", "politica")
+                            and not servico.sinc.aguardar_estado(int(seq))):
+                        resultado = mcp._resultado({"erro": "Sincronizando com a Central. Nada foi executado. "
+                                                            "Aguarde a confirmação no painel.", "pendente": True}, True)
+                        return self._json(200, {"jsonrpc": "2.0", "id": corpo.get("id"), "result": resultado})
                 else:
                     if servico.exec.politica.efetiva().get("so_pelo_painel"):
                         servico.exec.auditar({"evento": "chamada_direta_recusada"})

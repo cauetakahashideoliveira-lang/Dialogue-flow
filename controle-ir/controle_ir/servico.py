@@ -211,7 +211,8 @@ class Servico:
         if repetir_ultimo:
             if not a.get("ultimo_pedido"):
                 raise ErroUso("não há pedido anterior para repetir neste aparelho")
-            pedidos = [a["ultimo_pedido"]]
+            # estado_atual descrevia o aparelho ANTES do envio. Não o reaproveite para um Power que alterna.
+            pedidos = [{k: v for k, v in a["ultimo_pedido"].items() if k != "estado_atual"}]
         elif macro:
             m = self._macro(a, macro)
             pedidos = m["passos"]
@@ -234,8 +235,10 @@ class Servico:
                     t_envio = time.time()
                 r = executar(a, plano, self.emissor, simular)
                 resultados.append(r)
-                if r["status"] in ("sinal_enviado", "parcial") and not simular and not macro and not repetir_ultimo:
-                    a["ultimo_pedido"] = ped
+                if not simular and r["status"] == "parcial":
+                    a.pop("ultimo_pedido", None)  # não reproduzir as etapas que já saíram
+                elif r["status"] == "sinal_enviado" and not simular and not macro and not repetir_ultimo:
+                    a["ultimo_pedido"] = {k: v for k, v in ped.items() if k != "estado_atual"}
                 if r["status"] not in ("sinal_enviado",) and len(pedidos) > 1:
                     r["macro_interrompida_no_passo"] = i + 1
                     break
@@ -299,7 +302,7 @@ class Servico:
         for k, v in (estado or {}).items():
             par = vocabulario.normalizar(k).replace(" ", "_")
             est.setdefault("confirmado", {})[par] = {"valor": vocabulario.normalizar_valor(v)
-                                                     if par != "temperatura" else v, "hora": t + 0.05}
+                                                     if par != "temperatura" else v, "hora": t}
         ec_par = (a["perfil"].get("estado_completo") or {}).get("parametros", {})
         if estado and ec_par:
             base = dict(est.get("estado_completo") or {})
@@ -645,6 +648,9 @@ class Servico:
         disp = self.emissor.disponivel()
         return {
             "versao": __version__,
+            "canal": self.canal.estado() if self.canal else None,
+            "painel_sync": self.sinc.resumo() if self.sinc else None,
+            "acesso": self.exec.politica.resumo(),
             "claude": {"ultima_requisicao": hora_legivel(self.ultima_requisicao_claude),
                        "segundos": round(time.time() - self.ultima_requisicao_claude, 0)
                        if self.ultima_requisicao_claude else None,

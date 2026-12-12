@@ -9,12 +9,13 @@
     controle-ir capacidade listar|ver|aprovar|recusar|remover|executar [NOME] [--args JSON] [--abrir]
     controle-ir exec politica|historico|aprovar ID|negar ID|liberar MIN|travar|destravar|classe C MODO
     controle-ir exec modo autonomo|cauteloso|leitura   perfil de autonomia (autonomo = rédea solta, um comando)
-    controle-ir exec remoto chat|codigo|desligada   como o Claude pode aprovar (padrão: chat, basta o seu sim)
+    controle-ir exec remoto codigo|desligada   aprovação com autenticador (padrão: desligada)
     controle-ir exec codigo configurar|mostrar|remover  código do app autenticador (só no modo "codigo")
     controle-ir atualizar [--ref HASH]   instala do GitHub em segundo plano (a versão atual vira a "anterior")
     controle-ir reverter         volta para a versão anterior (também pelo atalho "Reverter Controle IR")
     controle-ir origens [observar|exigir]   de onde vêm as chamadas do Claude; exigir = só a rede da Anthropic
-    controle-ir atalhos [--silencioso]   cria os atalhos "Ligar/Desligar Controle IR" para o Termux:Widget
+    controle-ir atalhos [--compacto|--completo]   organiza o Termux:Widget
+    controle-ir recuperacao sim|nao|status   verifica periodicamente se o serviço caiu
     controle-ir copiar           copia a URL privada do conector
     controle-ir pausar|retomar   controla a busca em andamento
     controle-ir painel           abre o painel no navegador do celular
@@ -282,8 +283,16 @@ def pasta_atalhos() -> Path:
     return Path.home() / ".shortcuts" / "tasks"
 
 
-def criar_atalhos(silencioso: bool = False) -> int:
+def criar_atalhos(silencioso: bool = False, compacto: bool | None = None) -> int:
     pasta = pasta_atalhos()
+    preferencia = PASTA / "widget"
+    if compacto is not None:
+        PASTA.mkdir(parents=True, exist_ok=True)
+        preferencia.write_text("compacto" if compacto else "completo")
+    elif preferencia.is_file():
+        compacto = preferencia.read_text().strip() == "compacto"
+    else:
+        compacto = (PASTA / "painel.json").is_file()
     pasta.mkdir(parents=True, exist_ok=True)
     for d in (pasta.parent, pasta):
         os.chmod(d, 0o700)  # o Termux:Widget recusa pastas que outros apps podem gravar
@@ -299,21 +308,76 @@ def criar_atalhos(silencioso: bool = False) -> int:
     # Na raiz, o Termux:Widget abre um terminal para receber os lances de estudo.
     arquivos = {pasta / nome: corpo for nome, corpo in corpos.items()}
     arquivos[pasta.parent / "Stockfish"] = f'#!{PREFIXO_TERMUX}/bin/sh\nexec "{cli}" stockfish\n'
+    essenciais = {"Armar Controle IR", "Desarmar Controle IR", "Reiniciar Controle IR",
+                  "Travar Controle IR", "Reverter Controle IR"}
     for arq, corpo in arquivos.items():
-        tmp = arq.with_name(arq.name + ".novo")
-        tmp.write_text(corpo)
-        os.chmod(tmp, 0o700)
-        os.replace(tmp, arq)
+        # Nunca sobrescreve um atalho editado, externo ou um link. Só recolhe cópias geradas pelo próprio CLI.
+        if arq.is_symlink() or (arq.exists() and (not arq.is_file() or arq.read_bytes() != corpo.encode())):
+            continue
+        if compacto and arq.name not in essenciais:
+            if arq.exists():
+                guardados = PASTA / "atalhos-guardados"
+                guardados.mkdir(mode=0o700, parents=True, exist_ok=True)
+                destino = guardados / arq.name
+                if not destino.exists():
+                    arq.rename(destino)
+                elif destino.is_file() and not destino.is_symlink() and destino.read_bytes() == corpo.encode():
+                    arq.unlink()
+            continue
+        if not arq.exists():
+            with arq.open("x") as f:
+                f.write(corpo)
+        os.chmod(arq, 0o700)
     if silencioso:
         return 0
-    print("✔ Atalhos criados: Ligar, Reiniciar, Desligar, Armar, Desarmar, Reverter, Modo autonomo, Modo cauteloso e Travar "
-          "(Controle IR).")
+    if compacto:
+        print("Controle IR no widget: Armar, Desarmar, Travar, Reiniciar e Reverter.")
+        print("Para restaurar todos os atalhos, use controle-ir atalhos --completo.")
+        return 0
+    print("Controle IR no widget completo. Use controle-ir atalhos --compacto para reduzir a lista.")
     print("  Para pôr na tela inicial (uma vez só):")
     print("  1. Instale o app Termux:Widget do F-Droid (mesma fonte do Termux).")
     print("  2. Toque e segure num espaço vazio da tela inicial → Widgets → Termux:Widget.")
     print("  3. Arraste o “Termux shortcut” (1 ícone) e escolha “Stockfish” para estudar ou selecione um dos atalhos de controle.")
     print("  Ligar avisa “Controle IR ligado” em alguns segundos; desligar libera a bateria (sem wake lock).")
     return 0
+
+
+JOB_CONTROLE = "17862"
+
+
+def recuperacao(acao: str) -> int:
+    """Termux:API pode relançar o serviço se o Android encerrar o processo inteiro. Nunca arma."""
+    script = PASTA / "recuperar.sh"
+    pausa = PASTA / "desligado"
+    if acao == "verificar":
+        if not script.is_file() or pausa.exists() or servico_ativo():
+            return 0
+        _registrar("recuperação: serviço ausente, iniciando em segundo plano")
+        iniciar_em_segundo_plano(recuperar=True)
+        return 0
+    if acao == "status":
+        print("Recuperação do serviço: " + ("desativada" if not script.exists() else
+              "pausada até ligar" if pausa.exists() else "configurada"))
+        return 0
+    PASTA.mkdir(parents=True, exist_ok=True)
+    if acao == "nao":
+        if not script.is_file():
+            return 0
+        script.unlink()
+        return subprocess.call(["termux-job-scheduler", "--job-id", JOB_CONTROLE, "--cancel"])
+    if not shutil.which("termux-job-scheduler"):
+        print("A recuperação precisa do Termux:API e do pacote termux-api.")
+        return 1
+    if not script.is_file():
+        pendentes = subprocess.run(["termux-job-scheduler", "--pending"], capture_output=True, text=True, timeout=15)
+        if pendentes.returncode or re.search(rf"\b{JOB_CONTROLE}\b", pendentes.stdout):
+            print("Não foi possível reservar o número da tarefa de recuperação.")
+            return 1
+    script.write_text(f'#!{PREFIXO_TERMUX}/bin/sh\nexec "{PREFIXO_TERMUX}/bin/controle-ir" recuperacao verificar\n')
+    script.chmod(0o700)
+    return subprocess.call(["termux-job-scheduler", "--job-id", JOB_CONTROLE, "--script", str(script),
+                            "--period-ms", "900000", "--network", "none", "--persisted", "true"])
 
 
 def atualizar(ref: str) -> int:
@@ -356,7 +420,11 @@ def armar_cli(acao: str, horas: float | None = None) -> int:
         except ValueError as e:
             from . import painel
             cfg = painel.ler(PASTA)
-            if cfg and cfg.get("url"):  # pareado: quem arma é a Central de Controle — o atalho abre ela
+            if cfg and cfg.get("url"):  # abrir a Central recupera o serviço, sem armar por conta própria
+                if servico_ativo():
+                    _api("sincronizar", sair=False)
+                else:
+                    iniciar_em_segundo_plano()
                 _termux("termux-open-url", cfg["url"])
                 _aviso("Abrindo a Central de Controle: arme lá, com a digital")
                 return 0
@@ -448,6 +516,9 @@ def exec_cli(a) -> int:
     if a.acao == "destravar":
         p["travado"] = False
         pol.gravar(p)
+        from .seguranca import armado
+        if armado(pol.efetiva()):
+            (PASTA / "PARAR").unlink(missing_ok=True)
         _aviso("Execução destravada (vale a política por classe)")
         return 0
     if a.acao == "modo":
@@ -590,14 +661,15 @@ def _redirecionar_para_log():
             pass
 
 
-def iniciar_em_segundo_plano() -> int:
+def iniciar_em_segundo_plano(recuperar: bool = False) -> int:
     """Abre ``controle-ir iniciar --fundo`` desligado deste terminal; devolve a posição do log antes do início."""
     log = caminho_log()
     pos = log.stat().st_size if log.exists() else 0
     env = dict(os.environ)
     env["PYTHONPATH"] = str(PACOTE) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     env["PYTHONUNBUFFERED"] = "1"
-    subprocess.Popen([sys.executable, "-m", "controle_ir", "iniciar", "--fundo"], stdin=subprocess.DEVNULL,
+    args = ["--recuperar"] if recuperar else []
+    subprocess.Popen([sys.executable, "-m", "controle_ir", "iniciar", "--fundo", *args], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
                      cwd=str(Path.home()), env=env)
     return pos
@@ -883,6 +955,12 @@ def _iniciar(args, trava):
     from .servidor import Notificador, criar_servidor
     from .tunel import Tunel
 
+    pausa = PASTA / "desligado"
+    if getattr(args, "recuperar", False):
+        if pausa.exists() or not (PASTA / "recuperar.sh").is_file():
+            return 0
+    else:
+        pausa.unlink(missing_ok=True)
     c = carregar_config()
     porta = int(args.porta or c["porta"])
     fundo = bool(getattr(args, "fundo", False))
@@ -943,11 +1021,18 @@ def _iniciar(args, trava):
             _aviso(f"Controle IR: {motivo}")
         from . import observador
         from .canal import Canal
+        # O Shizuku e o Termux:API podem levar dezenas de segundos. O ack da digital não depende deles.
+        def sensores():
+            relato = observador.em_uso(PASTA, True, False)
+            relato["emissor_ir"] = (EmissorSimulado() if args.simulado else EmissorTermux()).disponivel()["disponivel"]
+            return {k: v for k, v in relato.items() if k not in ("itens", "verificado_em")}
+
+        amostra = observador.Amostra(sensores)
+
         def relatar_uso(observar, ao_vivo):
-            relato = observador.em_uso(PASTA, observar, ao_vivo)
+            relato = observador.em_uso(PASTA, False, ao_vivo)
             if observar:
-                # Uma consulta real quando o dono abre o painel. O backend normal guarda as faixas em cache.
-                relato["emissor_ir"] = (EmissorSimulado() if args.simulado else EmissorTermux()).disponivel()["disponivel"]
+                relato.update(amostra.ler())
             return relato
 
         def log_servico(*a):  # no modo --fundo a saída vai para ~/.controle-ir/servico.log
@@ -957,7 +1042,9 @@ def _iniciar(args, trava):
                                         url_mcp=lambda: f"{servico.url_publica}/mcp/{c['segredo']}"
                                         if servico.url_publica else None,
                                         em_uso=relatar_uso,
-                                        quadro=observador.quadro).iniciar()
+                                        quadro=observador.quadro)
+        amostra.avisar = sinc.acordar
+        sinc.iniciar()
         servico.sinc = sinc  # último resultado da sincronização aparece em consultar (servidor.painel_sync)
         # canal direto com a Central (WebSocket aberto pelo celular): chamadas sem túnel e avisos na hora
         servico.canal = Canal(PASTA, porta, c["segredo"], ao_sincronizar=sinc.acordar, log=log_servico).iniciar()
@@ -1081,6 +1168,7 @@ def main(argv=None):
     p.add_argument("--porta", type=int)
     p.add_argument("--simulado", action="store_true", help="sem emissor real (testes)")
     p.add_argument("--sem-tunel", action="store_true")
+    p.add_argument("--recuperar", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--fundo", action="store_true", help="sem console; saída em ~/.controle-ir/servico.log")
     pp = sub.add_parser("painel", help="abre o painel local · painel parear URL CODIGO (Central de Controle) · painel estado")
     pp.add_argument("acao", nargs="?", choices=["parear", "estado"])
@@ -1092,6 +1180,8 @@ def main(argv=None):
     pb = sub.add_parser("inicio-automatico", help="abre o serviço quando o celular liga (app Termux:Boot)")
     pb.add_argument("acao", nargs="?", default="status", choices=["sim", "nao", "status"])
     pb.add_argument("--silencioso", action="store_true")
+    prc = sub.add_parser("recuperacao", help="verifica se o Android encerrou o serviço (Termux:API)")
+    prc.add_argument("acao", nargs="?", default="status", choices=["sim", "nao", "status", "verificar"])
     sub.add_parser("reiniciar", help="reinicia o serviço e suas conexões, preservando a configuração")
     sub.add_parser("ligar", help="liga em segundo plano e avisa na tela (atalho do Termux:Widget)")
     sub.add_parser("desligar", help="encerra o serviço e avisa na tela (libera a bateria)")
@@ -1122,7 +1212,10 @@ def main(argv=None):
     sub.add_parser("desarmar", help="desarma: pelo conector só passam infravermelho, consulta e travar")
     px = sub.add_parser("stockfish", help="abre o estudo de xadrez local e o controle do piloto contra robô")
     px.add_argument("acao", nargs="?", choices=["configurar"], help="escolhe o nível e o tempo por lance")
-    pa = sub.add_parser("atalhos", help="cria os atalhos Ligar/Desligar para o Termux:Widget")
+    pa = sub.add_parser("atalhos", help="organiza o Termux:Widget, preservando atalhos personalizados")
+    grupo = pa.add_mutually_exclusive_group()
+    grupo.add_argument("--compacto", dest="compacto", action="store_true", default=None)
+    grupo.add_argument("--completo", dest="compacto", action="store_false")
     pa.add_argument("--silencioso", action="store_true")
     pl = sub.add_parser("log", help="últimas linhas do registro do serviço em segundo plano")
     pl.add_argument("-n", type=int, default=40)
@@ -1157,11 +1250,13 @@ def main(argv=None):
         return iniciar(a)
     if cmd == "inicio-automatico":
         return inicio_automatico(a.acao, a.silencioso)
+    if cmd == "recuperacao":
+        return recuperacao(a.acao)
     if cmd == "stockfish":
         from .estudo_xadrez import abrir
         return abrir(a.acao)
     if cmd == "atalhos":
-        return criar_atalhos(a.silencioso)
+        return criar_atalhos(a.silencioso, a.compacto)
     if cmd == "rota":
         from .rotas import executar
         resultado = executar(a.pacote, a.nome)
@@ -1237,6 +1332,7 @@ def main(argv=None):
             return 1
     if cmd == "desligar":
         _registrar("desligar: pedido")
+        (PASTA / "desligado").touch()
         _aviso("Controle IR desligado" if parar_servico() else "Controle IR já estava desligado")
         return 0
     if cmd == "log":
@@ -1271,10 +1367,12 @@ def main(argv=None):
         print("Serviço: " + ("rodando" + (" em segundo plano" if (ativo or {}).get("fundo") else "")
                              if ativo else "parado"))
         print("Início automático (Termux:Boot): " + ("ativado" if boot_ativado() else "desativado"))
+        recuperacao("status")
         if ativo:
             print(json.dumps(_api("estado", metodo="GET"), ensure_ascii=False, indent=1)[:4000])
         return 0
     if cmd == "parar":
+        (PASTA / "desligado").touch()
         parar_servico()
         return 0
     if cmd == "novo-segredo":

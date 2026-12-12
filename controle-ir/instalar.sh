@@ -92,7 +92,7 @@ elif [ -t 0 ]; then
   esac
 fi
 
-controle-ir atalhos --silencioso && ok "atalhos do Termux:Widget prontos (Ligar, Desligar, Reverter, Modo autonomo, Modo cauteloso, Travar)"
+controle-ir atalhos --silencioso && ok "Termux:Widget atualizado. Para ver todos os atalhos, use controle-ir atalhos --completo."
 
 if [ -n "${CONTROLE_IR_SEM_INICIAR:-}" ]; then
   ok "instalado; o serviço será aberto em seguida pela atualização"

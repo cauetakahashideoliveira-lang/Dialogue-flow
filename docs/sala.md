@@ -400,7 +400,7 @@ isso só o teto e a parede lateral entraram como medidos.
 
 ## Regressões
 
-As regressões S9 a S14 estão em [regressoes.md](regressoes.md):
+As regressões S9 a S16 estão em [regressoes.md](regressoes.md):
 
 - **S9**: a busca da latência ia só até 0,6 s;
 - **S10**: o ajuste usava o mesmo eco para duas paredes;
@@ -410,7 +410,9 @@ As regressões S9 a S14 estão em [regressoes.md](regressoes.md):
 - **S13**: o início do sinal saía só do bloco de ultrassom; num aparelho que não toca ultrassom, as outras bandas
   se perdiam;
 - **S14**: com o eco duplo do teto misturado com uma quina, o teto perdia pontos como se o duplo faltasse, e a
-  soma de duas paredes virava o teto.
+  soma de duas paredes virava o teto;
+- **S15**: nas várias posições, um eco de quina virava parede "medida" (4,67 m no lugar de 3,20 m);
+- **S16**: nas várias posições, se todas as poses propunham o teto errado, o certo nem entrava no consenso.
 
 Os testes ficam em `testes/test_sala.py`, `testes/test_sala_varredura.py`, `testes/test_sala_disparos.py` e
 `testes/test_sala_poses.py`.

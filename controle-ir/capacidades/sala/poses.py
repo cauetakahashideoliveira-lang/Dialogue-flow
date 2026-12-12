@@ -8,13 +8,21 @@ de cima, a partir do topo da P1. Topo de uma pose de giro g: t(g) = (−sen g, c
 Parede = plano vertical {q : n(α)·q = D}, com n(α) = (−sen α, cos α) apontando da origem para a parede.
 
 Previsões numa pose p de giro g, com o teto h = H − z acima dela (ida e volta: r é metade do caminho):
-- parede: eco direto em d = D − n·p, kappa = cos(α − g); quina teto-parede em R = √(d² + h²), kappa·d/R;
-- teto em h (kappa ≈ 0) e o eco duplo teto-mesa-teto em 2h;
-- 2ª e 3ª ordem (quinas entre paredes, vai-e-volta, com o teto) pelas fontes-imagem das paredes achadas;
+- parede: eco direto em d = D − n·p, kappa = cos(α − g); quina teto-parede em R = √(d² + h²), kappa·d/R; o eco que
+  vai e volta duas vezes nela (2d) e a parede com o duplo do teto;
+- teto em h (kappa ≈ 0, vem de cima) e o eco duplo teto-mesa-teto em 2h;
+- 2ª e 3ª ordem (quinas entre paredes, vai-e-volta entre opostas, com o teto) pelas fontes-imagem das paredes;
 - refletor pontual Q: r = |Q − p|, kappa = (Q − p)·t(g)/r (Q na altura do celular: a altura não é medida).
 
-Uma pose só não separa esquerda de direita (kappa é um cosseno): cada eco gera duas hipóteses, α = g ± arccos(kappa).
-Outra pose resolve quando as previsões das duas diferem mais que `resolucao_m` e os ecos confirmam uma e negam a outra.
+Ordem: teto (consenso das poses), paredes como uma sala-caixa (a que mais ecos explica, cada eco com uma superfície
+só), depois os refletores pontuais nos ecos que sobram. Uma pose só não separa esquerda de direita (kappa é um
+cosseno): cada eco gera duas hipóteses, α = g ± arccos(kappa). Outra pose resolve quando as previsões das duas diferem
+mais que `resolucao_m` e os ecos confirmam uma e negam a outra.
+
+Categorias: "medida" só com os ecos que nenhuma outra superfície explica, de 2 poses ou mais (ou eco direto e quina
+teto-parede na mesma pose) e com o lado resolvido; "inferida" quando a caixa precisa dela mas o apoio é fraco (uma pose,
+eco dividido com outra parede, espelho aberto, ou completada pela caixa); "sem_cobertura" quando a direção da caixa
+não tem eco nenhum (desenhada numa distância típica).
 """
 import importlib.util
 import json
@@ -33,8 +41,9 @@ CAIXA_GRAUS = 20.0     # paredes da caixa: paralelas ou perpendiculares à prime
 CAIXA_SIGMA = 3.0      # graus: no ajuste fino, quanto uma parede pode fugir da direção da caixa sem custo
 D_TIPICA = 3.0         # m: onde desenhar uma parede sem cobertura quando não há outra referência
 N_ANCORAS = 8          # hipóteses mais fortes que servem de âncora da caixa
-N_POR_VAGA = 2         # hipóteses livres por direção da caixa (além de "nenhuma" e das votadas)
-N_VOTADAS = 2          # paredes votadas com a direção exata da caixa, por direção
+N_POR_VAGA = 1         # hipóteses livres por direção da caixa (além de "nenhuma" e das votadas)
+N_VOTADAS = 2          # paredes votadas com a direção exata da caixa: as de mais pontos e as mais perto
+CIMA_DB_TETO = 1.0     # dB: o eco do teto chega mais forte no alto-falante de cima (média nas poses que o veem)
 MAX_OBJETOS = 12
 PESO_TIPO = {"direto": 1.0, "quina teto": 0.8}
 ORDEM_CONF = {"baixa": 1, "media": 2, "alta": 3}
@@ -231,7 +240,8 @@ def _prever_ponto(X, Y):
         r = math.hypot(dx, dy)
         if r < 0.1:
             return None
-        return [("direto", r, (dx * p["tx"] + dy * p["ty"]) / r, p["sxy"], abs(dx * p["ty"] - dy * p["tx"]) / r * p["sg"])]
+        dk = abs(dx * p["ty"] - dy * p["tx"]) / r * p["sg"]
+        return [("direto", r, (dx * p["tx"] + dy * p["ty"]) / r, p["sxy"], dk)]
     return prever
 
 
@@ -359,23 +369,33 @@ def _sigmas(hip):
 
 
 # --------------------------------------------------------------------------- teto
+def _de_cima(e):
+    """O eco pode ter vindo de cima: cima_db ausente ou de pelo menos CIMA_DB_TETO."""
+    return not isinstance(e["cima_db"], (int, float)) or e["cima_db"] >= CIMA_DB_TETO
+
+
 def _teto(ctx, blocos):
     """Teto no referencial da P1 (H acima da mesa da P1) pelo consenso das poses: cada pose propõe um (o do bloco ou o
-    de geometria.achar_teto) e vale o H que mais poses confirmam com um eco quase sem kappa em H − z (e o duplo em
-    2(H − z)). Um H que outras poses negam (nenhum eco onde ele devia estar) não entra."""
+    de geometria.achar_teto, e cada par de ecos vindos de cima em h e 2h) e vale o H que mais poses confirmam com um
+    eco quase sem kappa em H − z (e o duplo em 2(H − z)). Um H que outras poses negam (nenhum eco onde ele devia
+    estar) não entra."""
     cands = []
     for j, b in enumerate(blocos):
         p, E = ctx["ps"][j], ctx["E"][j]
         t = b.get("teto")
-        if isinstance(t, dict) and _num(t.get("r"), 0.0) > 0:
-            r, conf = float(t["r"]), t.get("confianca") or "baixa"
-        else:
+        if not (isinstance(t, dict) and _num(t.get("r"), 0.0) > 0):
             t = G.achar_teto([{"r": e["r"], "kappa": e["k"], "nivel": e["nivel"], "confiavel": e["conf"],
                                "cima_db": e["cima_db"]} for e in E])
-            if not t:
+        if t:
+            cands.append((round(float(t["r"]) + p["z"], 6), ORDEM_CONF.get(t.get("confianca") or "baixa", 0), j))
+        # Teto e duplo na mesma pose (eco em h e outro em 2h, os dois vindos de cima) também propõem um H: com muito
+        # eco espúrio o achar_teto de cada pose pode escolher errado em todas, e o certo nem entraria na disputa.
+        for e in E:
+            if e["r"] < 0.3 or not _de_cima(e):
                 continue
-            r, conf = t["r"], t["confianca"]
-        cands.append((round(r + p["z"], 6), ORDEM_CONF.get(conf, 0), j))
+            e2 = _casar(ctx, j, 2 * e["r"], 0.0, 2 * p["sz"], 0.0, {(j, e["pos"])})
+            if e2 is not None and _de_cima(e2):
+                cands.append((round(e["r"] + p["z"], 6), 0, j))
     melhor = None
     for H, oc, j in sorted(cands):
         sup, duplos, contra = [], [], 0
@@ -393,6 +413,9 @@ def _teto(ctx, blocos):
                 duplos.append((k, e2))
         if len(sup) < contra or (len(sup) == contra and not duplos):
             continue
+        cimas = [e["cima_db"] for _, e in sup if isinstance(e["cima_db"], (int, float))]
+        if cimas and sum(cimas) / len(cimas) < CIMA_DB_TETO:
+            continue  # não vem de cima: uma parede de lado (kappa ≈ 0 também), não o teto
         chave = (sum(e["w"] for _, e in sup) + 0.5 * sum(e["w"] for _, e in duplos), oc, -H)
         if melhor is None or chave > melhor[0]:
             melhor = (chave, sup, duplos, max(oc, *(c[1] for c in cands if abs(c[0] - H) <= 0.03)))
@@ -409,7 +432,8 @@ def _teto(ctx, blocos):
     else:
         conf = "baixa"
     usados = {(k, e["pos"]) for k, e in sup} | {(k, e["pos"]) for k, e in duplos}
-    sust = sorted([(k, e, "teto") for k, e in sup] + [(k, e, "duplo") for k, e in duplos], key=lambda x: (x[0], x[1]["r"]))
+    sust = sorted([(k, e, "teto") for k, e in sup] + [(k, e, "duplo") for k, e in duplos],
+                  key=lambda x: (x[0], x[1]["r"]))
     return {"H": H, "sH": sH, "confianca": conf, "sust": sust}, usados
 
 
@@ -552,30 +576,44 @@ def _aceitavel(ctx, h):
     return bool(pd & pc) or (n >= 2 and pc) or n >= 3
 
 
+def _sustenta(ctx, apoio, mix):
+    """Uma parede se sustenta dentro da caixa: pelo critério de _aceitavel, por um eco direto que se repete com direção
+    confiável, ou por um eco direto e mais um eco de ordem maior que só existe com ela (a quina com outra parede da
+    caixa, o vai-e-volta). No celular de verdade a quina teto-parede some em várias direções (diretividade): a parede
+    fica pela caixa, e a categoria (medida ou inferida) diz quanto ela vale."""
+    if _aceitavel(ctx, {"apoio": apoio}):
+        return True
+    diretos = [ctx["E"][j][pos] for j, t, pos, _, _ in apoio if t == "direto"]
+    return any(e["conf"] and e["rep"] >= 0.8 for e in diretos) or (bool(diretos) and len(mix) >= 1)
+
+
 def _previsoes(paredes, p, completo=False):
-    """Ecos que um conjunto de paredes e o teto produzem numa pose: [(peso, parede, tipo, r, kappa, σ, dk)], ou None
-    se a pose ficar fora de alguma parede. 1ª ordem (direto e quina teto-parede) e, com o mesmo peso de
-    geometria.prever, a quina entre duas paredes e o vai-e-volta (ordem 2), as mesmas com o teto e a parede com o
-    duplo (ordem 3); `completo` soma as de três paredes."""
+    """Ecos que um conjunto de paredes e o teto produzem numa pose: [(peso, parede, tipo, r, kappa, σ, dk, paredes
+    envolvidas)], ou None se a pose ficar fora de alguma parede. 1ª ordem (direto e quina teto-parede), o eco que vai e
+    volta duas vezes na mesma parede (2d, pela mesa e o celular) e a parede com o duplo do teto; pelas fontes-imagem, a
+    quina entre duas paredes e o vai-e-volta entre opostas (ordem 2) e os mesmos com o teto (ordem 3), com os pesos de
+    geometria.prever; `completo` soma as de três paredes."""
     out, planos = [], []
     h = p["h"]
     for w, (alfa, D, peso) in enumerate(paredes):
         prev = _prever_parede(alfa, D)(p)
         if prev is None:
             return None
+        so = (w,)
         for tipo, r, k, sig, dk in prev:
-            out.append((PESO_TIPO[tipo] * peso, w, tipo, r, k, sig, dk))
+            out.append((PESO_TIPO[tipo] * peso, w, tipo, r, k, sig, dk, so))
+        d, kw = prev[0][1], prev[0][2]
+        out.append((0.3, w, "parede dupla", 2 * d, kw, math.hypot(2 * p["sxy"], 0.01), p["sg"], so))
         if h:
-            d = prev[0][1]
             L = math.hypot(d, 2 * h)
-            out.append((0.3, w, "parede e duplo", L, prev[0][2] * d / L, math.hypot(p["sxy"], 0.01), p["sg"]))
+            out.append((0.3, w, "parede e duplo", L, kw * d / L, math.hypot(p["sxy"], 0.01), p["sg"], so))
         planos.append((-math.sin(alfa), math.cos(alfa), D))
-    for img, n in _imagens(planos, (p["x"], p["y"]), 3 if completo else 2):
+    for img, n, ws in _imagens(planos, (p["x"], p["y"]), 3 if completo else 2):
         if n < 2:
             continue
         dx, dy = img[0] - p["x"], img[1] - p["y"]
         Lh = math.hypot(dx, dy)
-        for nv in range(0, 4 - n):
+        for nv in range(4 - n):
             if nv and not h:
                 continue
             L = math.hypot(Lh, 2 * nv * h) if nv else Lh
@@ -583,21 +621,22 @@ def _previsoes(paredes, p, completo=False):
                 continue
             peso = (0.6 if nv == 0 else 0.5) if n == 2 else 0.3
             out.append((peso, -1, f"ordem {n + nv}", L / 2, (dx * p["tx"] + dy * p["ty"]) / L,
-                        math.hypot(p["sxy"], 0.005 * (n + nv)), p["sg"]))
+                        math.hypot(p["sxy"], 0.005 * (n + nv)), p["sg"], tuple(sorted(ws))))
     return out
 
 
 def _atribuir(ctx, paredes, bloq, completo=False):
     """Casa as previsões das paredes (e do teto, já em bloq) com os ecos de cada pose, da mais forte para a mais
-    fraca, cada eco com uma previsão só (regressão S10). paredes: [(α, D, peso)]. Devolve (pontos, apoio de cada
-    parede [(j, tipo, pos, r, kappa)], ecos usados, quantos de 2ª/3ª ordem) ou None se alguma pose ficar fora da
-    caixa."""
+    fraca, cada eco com uma previsão só (regressão S10). paredes: [(α, D, peso)]. Devolve (pontos, apoio de 1ª ordem
+    de cada parede [(j, tipo, pos, r, kappa)], ecos usados, quantos de ordem maior, ecos de ordem maior em que cada
+    parede entra [(j, pos)]) ou None se alguma pose ficar fora da caixa."""
     pontos, por, usados, altas = 0.0, [[] for _ in paredes], set(bloq), 0
+    mix = [[] for _ in paredes]
     for j, p in enumerate(ctx["ps"]):
         prevs = _previsoes(paredes, p, completo)
         if prevs is None:
             return None
-        for peso, w, tipo, r, k, sig, dk in sorted(prevs, key=lambda x: (-x[0], x[3], x[1])):
+        for peso, w, tipo, r, k, sig, dk, ws in sorted(prevs, key=lambda x: (-x[0], x[3], x[1])):
             if not ALCANCE[0] <= r <= ALCANCE[1]:
                 continue
             e = _casar(ctx, j, r, k, sig, dk, usados)
@@ -605,18 +644,20 @@ def _atribuir(ctx, paredes, bloq, completo=False):
                 continue
             usados.add((j, e["pos"]))
             pontos += peso * e["w"] * (1.0 if e["conf"] and k is not None else 0.6)
-            if w >= 0 and tipo in PESO_TIPO:
+            if tipo in PESO_TIPO:
                 por[w].append((j, tipo, e["pos"], r, k))
             else:
                 altas += 1
-    return pontos, por, usados, altas
+                for q in ws:
+                    mix[q].append((j, e["pos"]))
+    return pontos, por, usados, altas, mix
 
 
 def _vaga(ctx, alfa, bloq):
     """Paredes possíveis com a direção fixa `alfa` (a de uma vaga da caixa): cada eco de cada pose propõe a distância
-    em que a parede estaria (eco direto ou quina teto-parede, com o kappa compatível) e ficam as N_VOTADAS de mais
-    pontos que se sustentam. Acha a parede da caixa quando a hipótese livre dela se perdeu num ângulo errado (um eco que
-    faltou numa pose e outro que caiu no lugar)."""
+    em que a parede estaria (eco direto ou quina teto-parede, com o kappa compatível); valem as que têm algum eco
+    direto, da de mais pontos para a de menos. Acha a parede da caixa quando a hipótese livre dela se perdeu num ângulo
+    errado (um eco que faltou numa pose e outro que caiu no lugar) ou nem nasceu (eco direto sem direção confiável)."""
     s, c = math.sin(alfa), math.cos(alfa)
     Ds = set()
     for j, p in enumerate(ctx["ps"]):
@@ -631,26 +672,34 @@ def _vaga(ctx, alfa, bloq):
     cands = []
     for D in sorted(Ds):
         res = _apoio(ctx, _prever_parede(alfa, D), bloq)
-        if res is not None and res[1]:
-            h = {"forma": "parede", "x": [alfa, D], "pontos": res[0], "apoio": res[1], "cov": None}
-            if _aceitavel(ctx, h):
-                cands.append(h)
-    out = []
-    for h in sorted(cands, key=_chave):
+        if res is not None and any(a[1] == "direto" for a in res[1]):
+            cands.append({"forma": "parede", "x": [alfa, D], "pontos": res[0], "apoio": res[1], "cov": None})
+    return sorted(cands, key=_chave)
+
+
+def _escolhidas(cands):
+    """Das votadas, as N_VOTADAS de mais pontos e as N_VOTADAS mais perto: o eco direto de uma parede chega antes das
+    quinas que ela forma (√(d1² + d2²) > d1), que sozinhas somam mais pontos mas são fantasmas."""
+    out, perto = [], []
+    for h in cands:
         if len(out) < N_VOTADAS and not any(abs(h["x"][1] - u["x"][1]) <= 0.04 for u in out):
             out.append(h)
-    return out
+    for h in sorted(cands, key=lambda h: h["x"][1]):
+        if len(perto) < N_VOTADAS and not any(abs(h["x"][1] - u["x"][1]) <= 0.04 for u in out + perto):
+            perto.append(h)
+    return out + perto
 
 
-def _exclusivas(ctx, esc, por, bloq):
-    """Cada parede da caixa se sustenta (_aceitavel) só com os ecos que as outras paredes não preveem? Um eco que as
-    outras também explicam (a quina teto-parede delas, uma quina entre duas) não conta: uma parede fantasma montada com
-    coincidências entre ecos das outras não entra na caixa."""
+def _exclusivas(ctx, esc, res, bloq):
+    """Cada parede da caixa se sustenta (_sustenta) só com os ecos que as outras paredes não preveem? Um eco que as
+    outras também explicam (a quina teto-parede delas, uma quina entre duas, o vai-e-volta entre opostas, a 3ª ordem de
+    três paredes) não conta: uma parede fantasma montada com ecos de ordem maior das outras não entra na caixa."""
+    por, mix = res[1], res[4]
     for i in range(len(esc)):
         outras = [(x["x"][0], x["x"][1], 1.0) for q, (x, _) in enumerate(esc) if q != i]
-        res = _atribuir(ctx, outras, bloq) if outras else None
-        ja = res[2] if res is not None else set(bloq)
-        if not _aceitavel(ctx, {"apoio": [a for a in por[i] if (a[0], a[2]) not in ja]}):
+        r2 = _atribuir(ctx, outras, bloq, completo=True) if outras else None
+        ja = r2[2] if r2 is not None else set(bloq)
+        if not _sustenta(ctx, [a for a in por[i] if (a[0], a[2]) not in ja], [m for m in mix[i] if m not in ja]):
             return False
     return True
 
@@ -660,9 +709,11 @@ def _melhor_caixa(ctx, hips, bloq):
     mais fortes como âncora e, em cada uma das outras três direções da caixa, nenhuma parede, uma das hipóteses mais
     fortes a até CAIXA_GRAUS ou uma das votadas com a direção exata da caixa (_vaga). Conta tudo o que a caixa prevê
     (quinas entre paredes e com o teto inclusive): a quina vertical entre duas paredes, que imita uma parede com a sua
-    quina teto-parede, fica explicada pelas duas. Toda parede da caixa tem de se sustentar sozinha (_aceitavel).
-    Devolve (paredes, ecos usados, giro da caixa, hipóteses que ficaram fora)."""
+    quina teto-parede, fica explicada pelas duas. A âncora passa por _aceitavel; as outras paredes, por _sustenta, com
+    os ecos que só elas explicam (_exclusivas). Devolve (paredes, ecos usados, giro da caixa, hipóteses que ficaram
+    fora)."""
     boas = [h for h in hips if _aceitavel(ctx, h)]
+    com_direto = [h for h in hips if any(a[1] == "direto" for a in h["apoio"])]
     votadas = {}
     melhor = None
     for anc in boas[:N_ANCORAS]:
@@ -670,43 +721,93 @@ def _melhor_caixa(ctx, hips, bloq):
         opcoes = []
         for k in (1, 2, 3):
             alvo = math.radians(_ang(math.degrees(a0 + k * math.pi / 2)))
-            c = [h for h in boas if h is not anc and abs(_ang(math.degrees(h["x"][0] - alvo))) <= CAIXA_GRAUS]
+            c = [h for h in com_direto if h is not anc and abs(_ang(math.degrees(h["x"][0] - alvo))) <= CAIXA_GRAUS]
             c = c[:N_POR_VAGA]
             chave = round(math.degrees(alvo) * 2)
             if chave not in votadas:
                 votadas[chave] = _vaga(ctx, alvo, bloq)
-            c += [v for v in votadas[chave] if not any(_perto_hip("parede", v["x"], x["x"], 3.0, 0.04) for x in c)]
+            c += [v for v in _escolhidas(votadas[chave])
+                  if not any(_perto_hip("parede", v["x"], x["x"], 3.0, 0.04) for x in c)]
             opcoes.append([None] + c)
         for b in opcoes[0]:
             for c in opcoes[1]:
                 for d in opcoes[2]:
                     esc = [(x, k) for x, k in ((anc, 0), (b, 1), (c, 2), (d, 3)) if x is not None]
                     res = _atribuir(ctx, [(x["x"][0], x["x"][1], 1.0) for x, _ in esc], bloq)
-                    if res is None or not all(_aceitavel(ctx, {"apoio": a}) for a in res[1]):
+                    if res is None or not all(_sustenta(ctx, a, m) for a, m in zip(res[1], res[4])):
                         continue
-                    if (melhor is None or res[0] > melhor[0] + 1e-9) and _exclusivas(ctx, esc, res[1], bloq):
-                        melhor = (res[0], esc, res)
+                    if (melhor is None or res[0] > melhor[0] + 1e-9) and _exclusivas(ctx, esc, res, bloq):
+                        melhor = (res[0], esc, res, a0)
     if melhor is None:
         return [], set(bloq), None, list(hips)
-    _, esc, (_, por, usados, _) = melhor
+    _, esc, res, a0 = melhor
+    for rodada in range(2):
+        paredes, res = _ajuste_fino(ctx, esc, res, bloq)
+        if rodada:
+            break
+        # com a direção da caixa já ajustada, cada direção testa todas as votadas (_melhorar)
+        a0 = _giro_caixa(paredes)
+        esc0 = [({"forma": "parede", "x": list(w["x"]), "apoio": w["apoio"], "cov": w["cov"]}, w["caixa"])
+                for w in paredes]
+        res0 = _atribuir(ctx, [(x["x"][0], x["x"][1], 1.0) for x, _ in esc0], bloq)
+        if res0 is None:
+            break
+        esc2, res2 = _melhorar(ctx, esc0, res0, a0, {}, bloq)
+        if esc2 is esc0:
+            break
+        esc, res = esc2, res2
+    for w in paredes:
+        w["pontos"] = sum(ctx["E"][j][pos]["w"] * PESO_TIPO[t] for j, t, pos, _, _ in w["apoio"])
+    sobras = [h for h in hips if not any(h is x or _perto_hip("parede", h["x"], w["x"], 2.0, 0.02)
+                                         for x, _ in esc for w in paredes)]
+    return paredes, res[2], _giro_caixa(paredes), sobras
+
+
+def _ajuste_fino(ctx, esc, res, bloq):
+    """Ajuste fino de cada parede da caixa com os ecos que a caixa deu a ela (e a direção da caixa como prior), e a
+    caixa casada de novo, duas vezes. Devolve (paredes, res)."""
     paredes = [{"forma": "parede", "x": list(x["x"]), "apoio": a, "caixa": k, "cov": None}
-               for (x, k), a in zip(esc, por)]
-    for _ in range(2):  # ajuste fino de cada parede com os ecos que a caixa deu a ela, e a caixa de novo
+               for (x, k), a in zip(esc, res[1])]
+    for _ in range(2):
         theta = _giro_caixa(paredes)
         for w in paredes:
             prior = (theta + w["caixa"] * math.pi / 2, math.radians(CAIXA_SIGMA))
             w["x"], w["cov"] = _mq(ctx, "parede", w["x"], w["apoio"], prior=prior)
             w["x"][0] = math.radians(_ang(math.degrees(w["x"][0])))
-        res = _atribuir(ctx, [(w["x"][0], w["x"][1], 1.0) for w in paredes], bloq)
-        if res is None:
+        r2 = _atribuir(ctx, [(w["x"][0], w["x"][1], 1.0) for w in paredes], bloq)
+        if r2 is None:
             break
-        for w, a in zip(paredes, res[1]):
+        for w, a in zip(paredes, r2[1]):
             w["apoio"] = a
-        usados = res[2]
-    for w in paredes:
-        w["pontos"] = sum(ctx["E"][j][pos]["w"] * PESO_TIPO[t] for j, t, pos, _, _ in w["apoio"])
-    sobras = [h for h in hips if not any(h is x for x, _ in esc)]
-    return paredes, usados, paredes[0]["x"][0], sobras
+        res = r2
+    return paredes, res
+
+
+def _melhorar(ctx, esc, res, a0, votadas, bloq):
+    """Melhora a caixa direção por direção: com as outras paredes fixas, cada direção testa nenhuma parede e todas as
+    votadas (_vaga), e fica a que explica mais ecos e se sustenta. Acha a parede que só um eco direto mostra (as outras
+    poses não a veem) quando uma fantasma somava mais pontos sozinha. Devolve (esc, res)."""
+    for _ in range(2):
+        mudou = False
+        for k in range(4):
+            alvo = math.radians(_ang(math.degrees(a0 + k * math.pi / 2)))
+            chave = round(math.degrees(alvo) * 2)
+            if chave not in votadas:
+                votadas[chave] = _vaga(ctx, alvo, bloq)
+            atual = next((x for x, q in esc if q == k), None)
+            outras = [(x, q) for x, q in esc if q != k]
+            for cand in [None] + votadas[chave]:
+                if cand is atual or (cand is None and not outras):
+                    continue
+                esc2 = sorted(outras + ([(cand, k)] if cand is not None else []), key=lambda t: t[1])
+                r2 = _atribuir(ctx, [(x["x"][0], x["x"][1], 1.0) for x, _ in esc2], bloq)
+                if r2 is None or r2[0] <= res[0] + 1e-9:
+                    continue
+                if all(_sustenta(ctx, a, m) for a, m in zip(r2[1], r2[4])) and _exclusivas(ctx, esc2, r2, bloq):
+                    esc, res, atual, mudou = esc2, r2, cand, True
+        if not mudou:
+            break
+    return esc, res
 
 
 def _giro_caixa(paredes):
@@ -773,13 +874,17 @@ def _comparar(ctx, forma, h, x2, usados, resolucao_m):
         a, b = p1(p), p2(p)
         if a is None or b is None:
             continue
-        for (t, ra, ka, _, _), (_, rb, kb, _, _) in zip(a, b):
+        for (t, ra, ka, sa, da), (_, rb, kb, sb, db) in zip(a, b):
             sep_r, sep_k = max(sep_r, abs(ra - rb)), max(sep_k, abs(ka - kb))
             e1 = m1.get((j, t))
             conf1 = e1 is not None and ctx["E"][j][e1[2]]["conf"]
             if abs(ra - rb) > resolucao_m or (abs(ka - kb) > K_SEPARA and conf1):
                 separam.append(j)
-                if e1 is not None and (j, t) not in m2:
+                # confirma: o eco dela, ou um eco ali que outra superfície também usa (retornos que chegam juntos);
+                # nega o espelho: nenhum eco livre perto do que ele prevê (o que outra já explica não prova nada)
+                tem1 = e1 is not None or (ALCANCE[0] <= ra <= ALCANCE[1] and _casar(ctx, j, ra, ka, sa, da, set()))
+                tem2 = (j, t) in m2 or not ALCANCE[0] <= rb <= ALCANCE[1]
+                if tem1 and not tem2:
                     decide.append((j, t))
     return {"sep_r": sep_r, "sep_k": sep_k, "separam": sorted(set(separam)), "decide": decide, "apoio2": r2}
 
@@ -841,20 +946,20 @@ def _motivo(ctx, forma, c, nome, resolucao_m):
 # --------------------------------------------------------------------------- 2ª e 3ª ordem
 def _imagens(planos, p, ordem=3):
     """Imagens do celular nas paredes (planos infinitos) até `ordem` reflexões, sem a mesma parede duas vezes seguidas:
-    [((x, y), nº de reflexões)], cada posição uma vez só (com o menor nº: a quina de duas paredes perpendiculares sai
-    das duas ordens, e a 3ª ordem que cai numa imagem de 1ª é o mesmo caminho)."""
-    out, fila = [], [((p[0], p[1]), -1)]
+    [((x, y), nº de reflexões, paredes envolvidas)], cada posição uma vez só (com o menor nº: a quina de duas paredes
+    perpendiculares sai das duas ordens, e a 3ª ordem que cai numa imagem de 1ª é o mesmo caminho)."""
+    out, fila = [], [((p[0], p[1]), -1, frozenset())]
     for n in range(1, ordem + 1):
         nova = []
-        for q, ult in fila:
+        for q, ult, ws in fila:
             for w, (nx, ny, D) in enumerate(planos):
                 if w == ult:
                     continue
-                s = D - (nx * q[0] + ny * q[1])
-                q2 = (q[0] + 2 * s * nx, q[1] + 2 * s * ny)
+                t = D - (nx * q[0] + ny * q[1])
+                q2, ws2 = (q[0] + 2 * t * nx, q[1] + 2 * t * ny), ws | {w}
                 if not any(abs(q2[0] - o[0][0]) < 1e-3 and abs(q2[1] - o[0][1]) < 1e-3 for o in out):
-                    out.append((q2, n))
-                nova.append((q2, w))
+                    out.append((q2, n, ws2))
+                nova.append((q2, w, ws2))
         fila = nova
     return out
 
@@ -877,7 +982,7 @@ def _faltas(ctx, x, vistas):
     return n
 
 
-def _escolher_objetos(ctx, hips, usados, paredes_firmes, resolucao_m):
+def _escolher_objetos(ctx, hips, usados, paredes, resolucao_m):
     """Escolha gulosa dos refletores pontuais nos resíduos. Um eco já preso a outro objeto só vale de novo quando os
     dois retornos chegam juntos (previsões a menos de `resolucao_m`): retornos sobrepostos. As poses que veem o
     refletor têm de ser mais que as que deviam ver e não veem (_faltas)."""
@@ -900,7 +1005,7 @@ def _escolher_objetos(ctx, hips, usados, paredes_firmes, resolucao_m):
             apoio.append(a)
         proprias = {a[0] for a in apoio if (a[0], a[2]) not in dono}
         todas = {a[0] for a in apoio}
-        if not proprias or not _dentro(h["x"], paredes_firmes):
+        if not proprias or not _dentro(h["x"], paredes):
             continue
         if len(todas) < 2:
             e = ctx["E"][apoio[0][0]][apoio[0][2]]
@@ -935,11 +1040,21 @@ def _sustentacao(ctx, h):
     return [_eco_saida(ctx, j, pos, tipo) for j, tipo, pos, _, _ in sorted(h["apoio"], key=lambda a: (a[0], a[1]))]
 
 
+def _exclusivo(ctx, paredes, i, bloq):
+    """Os ecos de 1ª ordem da parede i que nenhuma outra parede da caixa prevê (nem a quina teto-parede delas, nem uma
+    quina entre duas): só eles contam para chamá-la de medida."""
+    outras = [(w["x"][0], w["x"][1], 1.0) for q, w in enumerate(paredes) if q != i]
+    res = _atribuir(ctx, outras, bloq, completo=True) if outras else None
+    ja = res[2] if res is not None else set(bloq)
+    return [a for a in paredes[i]["apoio"] if (a[0], a[2]) not in ja]
+
+
 def _categoria(ctx, h, aberta):
-    """medida: ecos de 2 poses ou mais, ou direto + quina na mesma pose, e lado certo (sem espelho aberto);
-    inferida: o resto (o lado desenhado é escolha do modelo)."""
-    pd = {a[0] for a in h["apoio"] if a[1] == "direto"}
-    pc = {a[0] for a in h["apoio"] if a[1] == "quina teto"}
+    """medida: com os ecos que só ela explica, 2 poses ou mais, ou direto + quina teto-parede na mesma pose, e lado
+    certo (sem espelho aberto); inferida: o resto (o lado ou a distância vêm do modelo da sala)."""
+    apoio = h.get("exclusivo", h["apoio"])
+    pd = {a[0] for a in apoio if a[1] == "direto"}
+    pc = {a[0] for a in apoio if a[1] == "quina teto"}
     if aberta:
         return "inferida"
     return "medida" if len(pd | pc) >= 2 or (pd & pc) else "inferida"
@@ -992,7 +1107,8 @@ def _medidas(paredes, teto, altura_mesa):
     out = {}
     if teto and teto.get("acima_da_mesa_m") is not None:
         out["pe_direito_m"] = round(teto["acima_da_mesa_m"] + altura_mesa, 3)
-        out["nota_altura"] = f"pé-direito = teto acima da mesa da P1 + mesa de {_txt(altura_mesa)} m (típica, não medida)"
+        out["nota_altura"] = (f"pé-direito = teto acima da mesa da P1 + mesa de {_txt(altura_mesa)} m "
+                              "(típica, não medida)")
     eixos = []
     usadas = set()
     for a in paredes:
@@ -1060,7 +1176,8 @@ def combinar(blocos, resolucao_m=RESOLUCAO_M, altura_mesa=0.75):
                       "poses": sorted({ids[k] for k, _, t in teto["sust"] if t == "teto"}, key=ids.index)}
     else:
         teto_saida = {"acima_da_mesa_m": None, "confianca": "nao_visto", "incerteza_m": None, "sustentacao": [],
-                      "poses": [], "nota": "nenhum eco de teto que as poses confirmem: sem teto, parede só com três poses"}
+                      "poses": [],
+                      "nota": "nenhum eco de teto que as poses confirmem: sem teto, parede só com três poses"}
 
     # 2. paredes: hipóteses de cada eco, a caixa que mais ecos explica e o espelho de cada parede
     usados_teto = set(usados)
@@ -1068,12 +1185,15 @@ def combinar(blocos, resolucao_m=RESOLUCAO_M, altura_mesa=0.75):
     aceitas, usados, theta0, sobras = _melhor_caixa(ctx, hips, usados_teto)
     theta = _orientacao(aceitas, theta0)
     ambs = []
-    for h in aceitas:
+    for i, h in enumerate(aceitas):
         h["amb"] = _ambiguidade(ctx, "parede", h, aceitas, usados, resolucao_m)
-    completas = _completar(ctx, aceitas, sobras, theta, usados)
+        h["exclusivo"] = _exclusivo(ctx, aceitas, i, usados_teto)
+    caixa = [(h["x"][0], h["x"][1], 1.0) for h in aceitas]
+    pre = _atribuir(ctx, caixa, usados_teto, completo=True) if aceitas else None
+    completas = _completar(ctx, aceitas, sobras, theta, usados | pre[2] if pre else set(usados))
     todas = sorted(aceitas + completas, key=lambda h: (h["caixa"] - _k_frente(theta)) % 4)
 
-    paredes, firmes = [], []
+    paredes = []
     for n, h in enumerate(todas, 1):
         h["id"] = f"parede{n}"
         a = _ang(math.degrees(h["x"][0]))
@@ -1094,9 +1214,11 @@ def combinar(blocos, resolucao_m=RESOLUCAO_M, altura_mesa=0.75):
                             "só para fechar o desenho")
         elif h.get("completada") == "inferida":
             item["nota"] = "completada pela caixa: a direção vem das outras paredes e a distância de um eco fraco"
+        elif cat == "inferida":
+            item["nota"] = ("lado incerto: o espelho segue aberto (a próxima posição separa)" if aberta else
+                            "apoio fraco: " + ("uma pose só" if len(_poses_de(h)) < 2 else
+                                               "os ecos das outras poses também cabem em outra parede"))
         paredes.append(item)
-        if cat != "sem_cobertura" and not aberta and h.get("completada") is None:
-            firmes.append(h)
         if c is not None:
             ambs.append(("parede", h, c, item))
 
@@ -1263,8 +1385,8 @@ def _grade(grade):
 def _instrucao(dx, dy, giro, p1):
     if giro:
         sentido = "anti-horário" if giro > 0 else "horário"
-        return (f"Gire o celular {abs(giro):.0f}° no sentido {sentido} no mesmo lugar (visto de cima), sem tirar o centro "
-                "dele da marca, e meça de novo.")
+        return (f"Gire o celular {abs(giro):.0f}° no sentido {sentido} no mesmo lugar (visto de cima), sem tirar "
+                "o centro dele da marca, e meça de novo.")
     partes = []
     if dx:
         partes.append(f"{_cm(dx)} para a {'direita' if dx > 0 else 'esquerda'}")

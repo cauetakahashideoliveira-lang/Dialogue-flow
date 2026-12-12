@@ -2,6 +2,39 @@
 
 A revisão de **21/11/2026** consolidou as entregas até o PR #21 na branch padrão, inclusive os PRs #19 e #20 pelo #18. Os números de versão e a lista de pendências de 19/11 abaixo descrevem aquela data. O estado do pacote, a história das missões, as medições de 20/11 e as próximas verificações estão no [guia de passagem](HANDOFF.md). Para saber o que está instalado no seu aparelho, consulte o serviço.
 
+## 12/12 tarde — PC: Ollama com o qwen4-cloudroom otimizado (XMP pendente)
+
+**Modelo:** `qwen4-cloudroom:3bit` (Qwen4 35B-A3B Cloudroom em IQ3_S, 27 GB; o Ollama 0.40.22 informa 55,5B
+parâmetros e roda o `llama-server` do llama.cpp). Com 8 GB de VRAM, o ajuste automático (`fit`) põe as 41 camadas
+na GPU, mas cerca de 22 GB de especialistas ficam na RAM. A geração é limitada pela banda da RAM, não pela placa.
+
+**Bateria** (`otimizacao-qwen\bench_qwen.py` no PC): cada configuração lê um pedido de cerca de 8k tokens e gera
+2 × 384 tokens, num `ollama serve` próprio.
+
+| Configuração | Leitura (tok/s) | Geração (tok/s) |
+|---|---|---|
+| Antes: 64k, lote 512, 10 threads, margem padrão | 597 | 25,8 |
+| 6 / 8 threads | 592 / 593 | 23,3 / 23,8 |
+| Margem de VRAM 512 MiB (`LLAMA_ARG_FIT_TARGET`) | 614 | 26,5 |
+| Margem 512 + lote 1024 / 2048 | 876 / 1100 | 26,2 / 25,3 |
+| Margem 512 + contexto 128k | 580 | 24,9 |
+| **Final: 128k, lote 1024, margem 512, 16 threads** | **817** | **27,4** |
+
+**Aplicado:**
+- O modelo foi recriado com `num_ctx 131072`, `num_batch 1024`, `num_thread 16` e `num_predict -1`. A amostragem
+  continua 0,6 / 0,95 / 20.
+- As variáveis do usuário ficaram `LLAMA_ARG_FIT_TARGET=512` e `LLAMA_ARG_THREADS=16`. Com 16 threads, o PC fica
+  mais pesado enquanto o modelo responde.
+- No app de chat, o pensamento ficou ligado em nível alto (`think_enabled=1` e `think_level='high'` no
+  `db.sqlite` do app). Antes estava desligado.
+- A memória virtual ficou fixa em 16 a 48 GB. Ela vale depois de reiniciar.
+- As cópias para desfazer estão em `%USERPROFILE%\.ollama\backup-qwen4-cloudroom-otimizacao-2026-12-12`:
+  `Modelfile.desfazer`, variáveis, memória virtual e o banco do app.
+
+**Pendente — XMP:** os pentes (2 × 16 GB Hikstorage, chips SK Hynix) têm perfil XMP 2.0 de DDR4-3200, mas rodam no
+JEDEC de 2400. A placa (ASRock H610M-HVS/M.2 R2.0, BIOS 2.09) aceita XMP 2.0 até 3200. Ligar o perfil exige a
+BIOS, com o dono na frente do PC.
+
 ## 26/11 noite — incidente "sessão nova sem as ferramentas do celular" e correção (Central 2026-11-26.5, celular 1.0.129)
 
 **O que o dono viu:**

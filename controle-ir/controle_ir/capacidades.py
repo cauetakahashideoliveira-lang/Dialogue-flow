@@ -278,5 +278,5 @@ def resumo_instrucoes(ativas: list[dict]) -> str:
         return ""
     linhas = [f"- {c['nome']}: {c.get('descricao') or c.get('titulo') or ''}"[:200] for c in ativas]
     return ("Capacidades extras (chame executar_capacidade(nome, argumentos); veja os argumentos em "
-            "capacidades(acao='listar')). Uma necessidade nova pode virar capacidade com propor_capacidade, "
-            "que só roda depois de o usuário aprovar no celular:\n" + "\n".join(linhas))
+            "capacidades(nome=...)). Uma necessidade nova pode virar capacidade com propor_capacidade, "
+            "conforme a política de aprovação do celular:\n" + "\n".join(linhas))

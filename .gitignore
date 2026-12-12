@@ -24,3 +24,7 @@ painel/.dev.vars.*
 painel/.env
 painel/.env.*
 .venv/
+
+# Rótulos provisórios do Graphify. Os revisados ficam no repositório.
+graphify-out/.graphify_labels.pending.json
+graphify-out/.graphify_analysis.json

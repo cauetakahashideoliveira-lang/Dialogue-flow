@@ -2,6 +2,7 @@
 import contextvars
 import json
 import re
+import unicodedata
 import urllib.request
 from pathlib import Path
 
@@ -31,20 +32,34 @@ def contexto(mcp, objetivo):
         if p.parent.name.casefold() in objetivo.casefold():
             skills[p.parent.name] = texto[:8000]
     grafo = json.loads((pasta / "graph.json").read_text())
-    termos = set(re.findall(r"\w{4,}", objetivo.casefold()))
+    def palavras(texto):
+        simples = "".join(c for c in unicodedata.normalize("NFD", texto.casefold()) if not unicodedata.combining(c))
+        return set(re.findall(r"[a-z0-9]{3,}", simples)) - {"para", "usar", "como", "por", "com", "uma", "que"}
+
+    nomes = set(re.findall(r"\w+", objetivo.casefold()))
+    termos = palavras(objetivo)
     nos = {n["id"]: n for n in grafo["nodes"]}
+    expostas = {f["nome"] for f in ferramentas}
     def relevancia(n):
-        palavras = set(re.findall(r"[^\W_]+", (n.get("label", "")+" "+n.get("source_file","")).casefold()))
-        return len(termos & palavras)
-    relevantes = sorted((n for n in nos.values() if relevancia(n)), key=relevancia, reverse=True)[:16]
-    ids = {n["id"] for n in relevantes}
-    relacoes = []
+        if n.get("tipo") == "ferramenta_mcp":
+            if n["label"] not in expostas:
+                return 0
+            rotulo = n["label"]
+            if rotulo in nomes or rotulo.removeprefix("cap_") in nomes:
+                return 100
+            return 3 * len(termos & palavras(n["metadata"]["titulo"]))
+        return len(termos & palavras(n.get("label", "") + " " + n.get("source_file", "")))
+
+    # Os primeiros 32 vínculos do arquivo podiam ser de outro módulo. Ordene pelo pedido.
+    pontos = {i: relevancia(n) for i, n in nos.items()}
+    ids = {i for i in sorted(pontos, key=pontos.get, reverse=True)[:16] if pontos[i]}
+    candidatos = []
     for aresta in grafo["links"]:
         a, b = aresta["source"], aresta["target"]
         if (a in ids or b in ids) and a in nos and b in nos:
-            relacoes.append([nos[a]["label"], aresta.get("relation"), nos[b]["label"]])
-            if len(relacoes) == 32:
-                break
+            candidatos.append((max(pontos[a], pontos[b]), [nos[a]["label"], aresta.get("relation"), nos[b]["label"]]))
+    candidatos.sort(key=lambda par: par[0], reverse=True)
+    relacoes = [r for _, r in candidatos[:32]]
     return {"ferramentas": ferramentas, "habilidades_do_projeto": skills, "relacoes_do_grafo": relacoes,
             "nos_no_grafo": len(nos), "capacidades": {k:v.get("estado") for k,v in caps.items()}}
 

@@ -4,3 +4,6 @@
 .claude/skills/god-mode/
 # Copie ao pacote depois de gerar o grafo. Esse espelho não faz parte dos fontes a analisar.
 controle-ir/conhecimento/
+# Código compilado de terceiros e índice derivado do próprio grafo.
+painel/public/webauthn.js
+docs/MCP.md

@@ -24,6 +24,8 @@ O último comando inicia o servidor em uma porta local livre, negocia o protocol
 | Contrato do planejador e interrupção entre operações | `python benchmarks/2026-11-20-planejador/test_planejador.py` |
 | Resultado de autonomia publicado | `python benchmarks/2026-11-20-planejador/analisar.py`. Compare a saída com `resumo.json` na mesma pasta. |
 | Ferramentas, transporte ou formatos de resposta do MCP | `python ferramentas/verificar_cliente_mcp.py` |
+| Descoberta de ferramentas, atalhos e catálogo do Graphify | `python -m unittest discover -s testes -p test_mapa_mcp.py` e `python ferramentas/mapa_mcp.py --verificar` |
+| Piloto de tela, streaming e encerramento de conexões | `PYTHONPATH=testes python -W always::ResourceWarning -m unittest test_controle_ir.TestPiloto` |
 | Conteúdo e permissões do ZIP instalável | `bash ferramentas/empacotar.sh --verificar` |
 | Login, pareamento, OAuth, canal ou interface da Central | Execute o teste de ponta a ponta abaixo. |
 
@@ -69,8 +71,14 @@ Antes de publicar mudanças em `controle-ir/`, ajuste a versão em `controle-ir/
 
 ```bash
 bash ferramentas/atualizar_conhecimento.sh
-git add graphify-out controle-ir/conhecimento
+python3 ferramentas/mapa_mcp.py --verificar
+git add docs/MCP.md graphify-out controle-ir/conhecimento
 ```
+
+O mapa usa as definições do MCP, os manifestos das capacidades e o registro do PC. Ao adicionar
+uma ferramenta fixa ou uma capacidade embutida, ajuste o grupo ou a suíte de referência em
+`ferramentas/mapa_mcp.py`. A validação confere a tabela, os vínculos do Graphify e a cópia instalada.
+Rode o script inteiro para preservar os vínculos do despacho dinâmico.
 
 O comando regenera o grafo **de código**, conserva o material semântico já existente e copia o grafo, as quatro skills e os avisos de origem disponíveis para o pacote do Android. `built_at_commit` identifica o checkout usado para gerar o grafo. O commit posterior que guarda o pacote pode ter outro SHA. A origem e os avisos dos dados IR estão em [LICENCAS](controle-ir/LICENCAS/LEIA-ME.md); os das skills acompanham as respectivas pastas. A escolha de uma licença geral para o projeto continua com o mantenedor.
 

@@ -271,7 +271,18 @@ class TestConexaoLaco(unittest.TestCase):
         quebrava ("There is no current event loop"). _sync roda dentro do laço da conexão."""
         import asyncio
         import threading
-        con = _mod("ps4_conexao_teste", "conexao.py").Conexao(tempfile.mkdtemp(prefix="ps4c-"))
+        tmp = tempfile.TemporaryDirectory(prefix="ps4c-")
+        self.addCleanup(tmp.cleanup)
+        con = _mod("ps4_conexao_teste", "conexao.py").Conexao(tmp.name)
+
+        def fechar():
+            if con.loop:
+                con.loop.call_soon_threadsafe(con.loop.stop)
+                con.th.join(5)
+                self.assertFalse(con.th.is_alive())
+                con.loop.close()
+
+        self.addCleanup(fechar)
 
         def le_estado():
             asyncio.ensure_future(asyncio.sleep(0))  # o que a biblioteca faz em _set_status
@@ -282,7 +293,6 @@ class TestConexaoLaco(unittest.TestCase):
         th.start()
         th.join(5)
         self.assertTrue(out["r"])
-        con.loop.call_soon_threadsafe(con.loop.stop)
 
 
 class TestCompatPyAV(unittest.TestCase):
@@ -375,7 +385,9 @@ class TestPrincipal(unittest.TestCase):
         os.utime(parar, (_t.time() - 3600, _t.time() - 3600))
         r = self.p.executar({"acao": "comando", "passos": "x:0 bola:0"})
         self.assertEqual(r.get("feitos"), 6)
-        threading.Timer(0.15, lambda: open(parar, "w").write("travar agora")).start()
+        aviso = threading.Timer(0.15, Path(parar).write_text, args=("travar agora",))
+        aviso.start()
+        self.addCleanup(aviso.join)
         r = self.p.executar({"acao": "comando", "passos": "x:50 esperar:400 x:50 esperar:400 x:50"})
         self.assertTrue(r.get("interrompido"))
         self.assertEqual(self.p.E.con.ev[-1], ("s", "CROSS"))  # soltou o que estava apertado

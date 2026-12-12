@@ -24,6 +24,8 @@ O último comando inicia o servidor em uma porta local livre, negocia o protocol
 | Contrato do planejador e interrupção entre operações | `python benchmarks/2026-11-20-planejador/test_planejador.py` |
 | Resultado de autonomia publicado | `python benchmarks/2026-11-20-planejador/analisar.py`. Compare a saída com `resumo.json` na mesma pasta. |
 | Ferramentas, transporte ou formatos de resposta do MCP | `python ferramentas/verificar_cliente_mcp.py` |
+| Descoberta de ferramentas, atalhos e catálogo do Graphify | `python -m unittest discover -s testes -p test_mapa_mcp.py` e `python ferramentas/mapa_mcp.py --verificar` |
+| Piloto de tela, streaming e encerramento de conexões | `PYTHONPATH=testes python -W always::ResourceWarning -m unittest test_controle_ir.TestPiloto` |
 | Conteúdo e permissões do ZIP instalável | `bash ferramentas/empacotar.sh --verificar` |
 | Login, pareamento, OAuth, canal ou interface da Central | Execute o teste de ponta a ponta abaixo. |
 

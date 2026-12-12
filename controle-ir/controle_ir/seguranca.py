@@ -44,7 +44,7 @@ def permitido(ferramenta: str, pol: dict, agora: float | None = None) -> tuple[b
     if pol.get("travado"):
         if not pol.get("modo_painel"):
             volta = COMO_ARMAR
-        elif pol.get("trava_local"):  # trava feita no celular ou pelo conector: o próximo estado assinado a solta
+        elif pol.get("trava_local"):  # uma nova armação assinada solta a trava
             volta = ("arme de novo pela Central de Controle, com a digital (isso também solta a trava) ou, no "
                      "próprio celular (Termux), controle-ir exec destravar")
         else:

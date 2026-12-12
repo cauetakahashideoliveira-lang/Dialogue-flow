@@ -10,8 +10,8 @@ import { AuthorizationError, CimdFetchError, OAuthProvider } from '@cloudflare/w
 import { DurableObject } from 'cloudflare:workers';
 
 const SESSAO_MAX = 12 * 3600, SESSAO_OCIOSA = 30 * 60, PASSKEY_FRESCA = 120, DESAFIO = 300, PAREAMENTO = 600;
-const HORAS_MAX = 24;
-const VERSAO_CENTRAL = '2026-11-26.5';  // suba a cada mudança da Central (aparece em /versao)
+const HORAS_MAX = 7 * 24, VALIDADE_OFFLINE = 24 * 3600;
+const VERSAO_CENTRAL = '2026-12-12.1';
 const agora = () => Math.floor(Date.now() / 1000);
 const enc = new TextEncoder();
 
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS pareamentos (hash TEXT PRIMARY KEY, expira INTEGER NO
 CREATE TABLE IF NOT EXISTS aparelhos (id TEXT PRIMARY KEY, nome TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
   criado INTEGER NOT NULL, ultimo_contato INTEGER, versao TEXT, aplicado_seq INTEGER NOT NULL DEFAULT 0,
   aplicado_em INTEGER, revogado INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS estado (aparelho TEXT PRIMARY KEY, seq INTEGER NOT NULL, armado_ate INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS estado (aparelho TEXT PRIMARY KEY, seq INTEGER NOT NULL, seq_armar INTEGER NOT NULL DEFAULT 0, armado_ate INTEGER NOT NULL,
   travado INTEGER NOT NULL, desarmado_permite TEXT NOT NULL, motivo TEXT, alterado_por TEXT, alterado_em INTEGER);
 CREATE TABLE IF NOT EXISTS eventos (id INTEGER PRIMARY KEY AUTOINCREMENT, quando INTEGER NOT NULL,
   origem TEXT NOT NULL, tipo TEXT NOT NULL, dados TEXT, hash TEXT NOT NULL, hash_anterior TEXT NOT NULL);
@@ -51,6 +51,11 @@ let esquemaPronto = false;
 async function inicializar(env) {
   if (esquemaPronto) return;
   await env.DB.batch(ESQUEMA.split(';').map(q => q.trim()).filter(Boolean).map(q => env.DB.prepare(q)));
+  const colunas = await env.DB.prepare('PRAGMA table_info(estado)').all();
+  if (!colunas.results.some(c => c.name === 'seq_armar')) {
+    try { await env.DB.prepare('ALTER TABLE estado ADD COLUMN seq_armar INTEGER NOT NULL DEFAULT 0').run(); }
+    catch (e) { if (!/duplicate column name/i.test(e.message)) throw e; } // outro Worker migrou primeiro
+  }
   esquemaPronto = true;
 }
 
@@ -286,17 +291,22 @@ async function estadoDe(env, aparelho) {
   const x = await env.DB.prepare('SELECT so_pelo_painel, mcp_url, mcp_url_em FROM extras WHERE aparelho = ?').bind(aparelho).first();
   return { ...e, so_pelo_painel: x ? x.so_pelo_painel : 0, mcp_url_em: x ? x.mcp_url_em : null, tem_mcp: !!(x && x.mcp_url) };
 }
-async function mudarEstado(env, aparelho, mudanca, por, motivo) {
-  const e = { ...(await estadoDe(env, aparelho)), ...mudanca };
-  e.seq += 1;
-  // a seq sobe no próprio banco (atômico): dois pedidos ao mesmo tempo (dois toques em armar) liam a mesma seq e
-  // gravavam o mesmo número com conteúdos diferentes — o celular, que só aplica seq mais nova, ignorava o segundo
-  const novo = await env.DB.prepare(`INSERT INTO estado (aparelho, seq, armado_ate, travado, desarmado_permite, motivo, alterado_por, alterado_em)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(aparelho) DO UPDATE SET seq = MAX(estado.seq + 1, excluded.seq), armado_ate = excluded.armado_ate,
-    travado = excluded.travado, desarmado_permite = excluded.desarmado_permite, motivo = excluded.motivo,
-    alterado_por = excluded.alterado_por, alterado_em = excluded.alterado_em RETURNING seq`)
-    .bind(aparelho, e.seq, e.armado_ate, e.travado, e.desarmado_permite, motivo, por, agora()).first();
-  if (novo && Number.isInteger(novo.seq)) e.seq = novo.seq;
+async function mudarEstado(env, aparelho, mudanca, por, motivo, esperada = null) {
+  // Só altera os campos pedidos. Uma preferência concorrente nunca repõe um prazo ou desfaz uma emergência.
+  // A seq geral avança sempre. A seq_armar só avança quando o dono arma com a digital.
+  const { armado_ate: ate = null, travado = null, desarmado_permite: permite = null } = mudanca;
+  const armar = Number(ate > 0 && travado === 0);
+  const e = await env.DB.prepare(`INSERT INTO estado
+    (aparelho, seq, seq_armar, armado_ate, travado, desarmado_permite, motivo, alterado_por, alterado_em)
+    VALUES (?, 1, ?, COALESCE(?, 0), COALESCE(?, 0), COALESCE(?, 'ir'), ?, ?, ?)
+    ON CONFLICT(aparelho) DO UPDATE SET seq = estado.seq + 1,
+      seq_armar = CASE WHEN excluded.seq_armar = 1 THEN estado.seq + 1 ELSE estado.seq_armar END,
+      armado_ate = COALESCE(?, estado.armado_ate), travado = COALESCE(?, estado.travado),
+      desarmado_permite = COALESCE(?, estado.desarmado_permite), motivo = excluded.motivo,
+      alterado_por = excluded.alterado_por, alterado_em = excluded.alterado_em
+      WHERE (? IS NULL OR estado.seq = ?) RETURNING *`)
+    .bind(aparelho, armar, ate, travado, permite, motivo, por, agora(), ate, travado, permite, esperada, esperada).first();
+  if (!e) return null;
   await registrar(env, 'painel', 'estado_alterado', { aparelho, seq: e.seq, armado_ate: e.armado_ate, travado: e.travado,
     desarmado_permite: e.desarmado_permite, motivo });
   return e;
@@ -379,7 +389,7 @@ export class Canal extends DurableObject {
       const ws = this.socket();
       if (!ws) return new Response('sem canal', { status: 503 });
       const id = crypto.randomUUID(), h = {};
-      for (const k of ['x-painel-assinatura', 'content-type', 'accept', 'mcp-session-id', 'mcp-protocol-version'])
+      for (const k of ['x-painel-assinatura', 'x-painel-seq', 'content-type', 'accept', 'mcp-session-id', 'mcp-protocol-version'])
         if (req.headers.get(k)) h[k] = req.headers.get(k);
       const corpo = await req.text();
       const resposta = new Promise((ok, falha) => {
@@ -456,11 +466,16 @@ async function acaoDono(env, req, s, corpo, acao) {
     if (acao === 'armar') {  // aumentar poder: exige a digital agora
       if (!fresca(s)) return erro('confirme com a digital antes de armar', 403);
       const t = agora();
-      let ate = Number(corpo.ate) || 0;
-      if (!ate) ate = t + Math.min(Math.max(Number(corpo.horas) || 1, 0.1), HORAS_MAX) * 3600;
-      ate = Math.min(ate, t + HORAS_MAX * 3600);
-      if (ate <= t) return erro('prazo inválido', 400);
-      feitos.push(await mudarEstado(env, ap, { armado_ate: Math.floor(ate), travado: 0 }, por, 'armado pelo painel'));
+      if (corpo.ate !== undefined && corpo.horas !== undefined) return erro('escolha um só prazo');
+      const horas = corpo.horas === undefined ? 1 : corpo.horas;
+      const ate = corpo.ate === undefined ? t + horas * 3600 : corpo.ate;
+      if (!Number.isFinite(horas) || horas < 0.1 || horas > HORAS_MAX || !Number.isSafeInteger(ate)
+          || ate <= t || ate > t + HORAS_MAX * 3600) return erro('prazo inválido, máximo de 168 horas', 400);
+      if (corpo.seq_esperada !== undefined && (!corpo.aparelho || !Number.isSafeInteger(corpo.seq_esperada)))
+        return erro('sequência inválida');
+      const estado = await mudarEstado(env, ap, { armado_ate: ate, travado: 0 }, por, 'armado pelo painel', corpo.seq_esperada);
+      if (!estado) return erro('O estado mudou durante a confirmação. Confira o painel antes de armar.', 409);
+      feitos.push(estado);
     } else if (acao === 'desarmar') {  // reduzir poder: basta a sessão
       feitos.push(await mudarEstado(env, ap, { armado_ate: 0 }, por, 'desarmado pelo painel'));
     } else if (acao === 'emergencia') {
@@ -470,7 +485,7 @@ async function acaoDono(env, req, s, corpo, acao) {
       if (!v && !fresca(s)) return erro('confirme com a digital para voltar a aceitar o conector direto', 403);
       await env.DB.prepare('INSERT INTO extras (aparelho, so_pelo_painel) VALUES (?, ?) ON CONFLICT(aparelho) DO UPDATE SET so_pelo_painel = ?')
         .bind(ap, v, v).run();
-      feitos.push(await mudarEstado(env, ap, {}, por, v ? 'Claude só pelo painel' : 'Claude também direto'));
+      feitos.push(await mudarEstado(env, ap, {}, por, v ? 'Conector só pelo painel' : 'Conector também direto'));
     } else if (acao === 'desarmado_permite') {
       const v = corpo.valor === 'nada' ? 'nada' : 'ir';
       if (v === 'ir' && !fresca(s)) return erro('confirme com a digital para liberar o infravermelho desarmado', 403);
@@ -526,7 +541,9 @@ async function estadoParaCelular(env, req) {
   await env.DB.prepare('UPDATE aparelhos SET ultimo_contato = ? WHERE id = ?').bind(agora(), ap.id).run();
   const e = await estadoDe(env, ap.id);
   const o = await env.DB.prepare('SELECT observar_ate, ao_vivo_ate FROM observacao WHERE aparelho = ?').bind(ap.id).first();
-  return json({ ...(await assinar(env, { v: 1, aparelho: ap.id, seq: e.seq, armado_ate: e.armado_ate, travado: e.travado,
+  // A Central mantém o prazo escolhido. O aparelho renova a validade local a cada sincronização assinada.
+  return json({ ...(await assinar(env, { v: 1, aparelho: ap.id, seq: e.seq, seq_armar: e.seq_armar,
+    armado_ate: Math.min(e.armado_ate, agora() + VALIDADE_OFFLINE), prazo: e.armado_ate, travado: e.travado,
     desarmado_permite: e.desarmado_permite, so_pelo_painel: e.so_pelo_painel, emitido_em: agora() })),
     observar_ate: o ? o.observar_ate : 0, ao_vivo_ate: o ? o.ao_vivo_ate : 0, canal: true });  // esta Central tem canal direto
 }
@@ -535,19 +552,26 @@ const CHAVES_EFETIVO = ['armado', 'travado', 'trava_local', 'vetado'];
 async function ackCelular(env, req, corpo) {
   const ap = await aparelhoDoToken(env, req);
   if (!ap) return erro('aparelho não autorizado', 401);
-  const seq = Number(corpo.seq) || 0;
-  await env.DB.prepare('UPDATE aparelhos SET aplicado_seq = MAX(aplicado_seq, ?), aplicado_em = ?, versao = ? WHERE id = ?')
-    .bind(seq, agora(), String(corpo.versao || ap.versao || '').slice(0, 20), ap.id).run();
+  const seq = corpo.seq;
+  if (!Number.isSafeInteger(seq) || seq < 1) return erro('sequência inválida');
+  const atualizar = env.DB.prepare(`UPDATE aparelhos SET aplicado_seq = ?, aplicado_em = ?, versao = ?
+    WHERE id = ? AND aplicado_seq <= ? AND ? <= (SELECT seq FROM estado WHERE aparelho = ?)`)
+    .bind(seq, agora(), String(corpo.versao || ap.versao || '').slice(0, 20), ap.id, seq, seq, ap.id);
   // estado REAL do aparelho (pode estar travado ou vetado localmente): só as quatro chaves, todas booleanas; o resto é
   // ignorado. Sem efetivo válido (cliente antigo), apaga o anterior para o painel não mostrar um retrato velho.
   const ef = corpo.efetivo;
-  if (ef && typeof ef === 'object' && !Array.isArray(ef) && CHAVES_EFETIVO.every(k => typeof ef[k] === 'boolean'))
-    await env.DB.prepare(`INSERT INTO efetivo (aparelho, dados, quando) VALUES (?, ?, ?) ON CONFLICT(aparelho)
-      DO UPDATE SET dados = excluded.dados, quando = excluded.quando`)
-      .bind(ap.id, JSON.stringify({ ...Object.fromEntries(CHAVES_EFETIVO.map(k => [k, ef[k]])), seq }), agora()).run();
-  else await env.DB.prepare('DELETE FROM efetivo WHERE aparelho = ?').bind(ap.id).run();
+  const salvar = ef && typeof ef === 'object' && !Array.isArray(ef) && CHAVES_EFETIVO.every(k => typeof ef[k] === 'boolean')
+    ? env.DB.prepare(`INSERT INTO efetivo (aparelho, dados, quando) SELECT id, ?, ? FROM aparelhos
+        WHERE id = ? AND aplicado_seq = ? ON CONFLICT(aparelho) DO UPDATE SET dados = excluded.dados, quando = excluded.quando`)
+      .bind(JSON.stringify({ ...Object.fromEntries(CHAVES_EFETIVO.map(k => [k, ef[k]])), seq }), agora(), ap.id, seq)
+    : env.DB.prepare('DELETE FROM efetivo WHERE aparelho = ? AND EXISTS (SELECT 1 FROM aparelhos WHERE id = ? AND aplicado_seq = ?)')
+      .bind(ap.id, ap.id, seq);
+  const [ack] = await env.DB.batch([atualizar, salvar]);
+  if (!ack.meta.changes) return erro('confirmação antiga ou desconhecida', 409);
   if (corpo.em_uso && typeof corpo.em_uso === 'object') {  // o que está em uso no celular agora
-    const txt = JSON.stringify(corpo.em_uso).slice(0, 6000);
+    // Cortar a string no meio gerava JSON inválido e derrubava todo o painel até o próximo relato.
+    let txt = JSON.stringify(corpo.em_uso);
+    if (txt.length > 6000) txt = JSON.stringify({ itens: [], erro: 'Relato de atividade grande demais' });
     await env.DB.prepare(`INSERT INTO observacao (aparelho, em_uso, em_uso_em) VALUES (?, ?, ?) ON CONFLICT(aparelho)
       DO UPDATE SET em_uso = excluded.em_uso, em_uso_em = excluded.em_uso_em`).bind(ap.id, txt, agora()).run();
   }
@@ -575,7 +599,8 @@ async function painel(env, s, origem) {
   for (const a of aps) {
     a.estado = await estadoDe(env, a.id);
     const o = await env.DB.prepare('SELECT * FROM observacao WHERE aparelho = ?').bind(a.id).first();
-    a.em_uso = o && o.em_uso ? JSON.parse(o.em_uso) : null;
+    try { a.em_uso = o && o.em_uso ? JSON.parse(o.em_uso) : null; }
+    catch { a.em_uso = { itens: [], erro: 'Relato de atividade incompleto' }; }
     a.em_uso_em = o ? o.em_uso_em : null;
     a.ao_vivo_ate = o ? o.ao_vivo_ate : 0;
     if (!a.revogado && (!o || o.observar_ate < t + 60)) {  // painel aberto: o celular manda o relatório completo
@@ -592,12 +617,12 @@ async function painel(env, s, origem) {
     if (a.efetivo) {
       // o relato vale para a seq que o aparelho confirmou: com um estado mais novo ainda não buscado, é retrato velho
       // (o cartão diz "pendente", não "veto local"); e o armado do relato acaba junto com a janela assinada
-      a.efetivo.atual = Number(a.efetivo.seq) >= a.estado.seq;
+      a.efetivo.atual = Number(a.efetivo.seq) === a.estado.seq;
       if (a.efetivo.armado && a.efetivo.atual && a.estado.armado_ate <= t) a.efetivo.armado = false;
     }
     a.efetivo_concorda = !a.efetivo || !a.efetivo.atual
       || (a.efetivo.travado === !!a.estado.travado && a.efetivo.armado === armadaNaCentral);
-    a.aplicado = a.aplicado_seq >= a.estado.seq && a.efetivo_concorda;
+    a.aplicado = a.aplicado_seq === a.estado.seq && a.aplicado_em >= t - 90 && a.efetivo_concorda;
   }
   const creds = (await env.DB.prepare('SELECT id, nome, criada, ultimo_uso, revogada FROM credenciais ORDER BY criada').all()).results;
   const eventos = (await env.DB.prepare('SELECT id, quando, origem, tipo, dados FROM eventos ORDER BY id DESC LIMIT 150').all()).results;
@@ -642,7 +667,11 @@ const painelApp = {
       if (metodo !== 'POST') return erro('método não permitido', 405);
       if (req.headers.get('x-painel') !== '1' || (req.headers.get('origin') && req.headers.get('origin') !== u.origin))
         return erro('origem não permitida', 403);
-      if (!await limitar(env, req, rota.split('/')[2], 30)) return erro('muitas tentativas; espere um minuto', 429);
+      // Leituras automáticas têm cotas próprias. Os quadros a cada 2 s não podem
+      // consumir a cota de parar a tela, nem a confirmação rápida bloquear o painel.
+      const leitura = rota === '/api/painel' || rota === '/api/tela/quadro';
+      if (!await limitar(env, req, leitura ? rota : rota.split('/')[2], leitura ? 60 : 30))
+        return erro('muitas tentativas; espere um minuto', 429);
       const corpo = await req.json().catch(() => ({}));
       if (rota === '/api/registro/opcoes') return await registroOpcoes(env, req, corpo);
       if (rota === '/api/registro/verificar') return await registroVerificar(env, req, corpo);
@@ -654,6 +683,11 @@ const painelApp = {
         const r = await painel(env, s);
         const d = await r.json();
         return json({ ...d, conector: `${u.origin}/mcp` });
+      }
+      if (rota === '/api/sincronizar') {
+        const aps = (await env.DB.prepare('SELECT id FROM aparelhos WHERE revogado = 0').all()).results;
+        await Promise.all(aps.map(a => empurrar(env, a.id)));
+        return json({ sincronizando: true });
       }
       if (rota === '/api/sair') {
         await env.DB.prepare('DELETE FROM sessoes WHERE hash = ?').bind(s.hash).run();
@@ -979,7 +1013,8 @@ async function repassarCelular(env, ap, cab, bruto, metodo) {
 
 // Atividade: cada chamada de ferramenta fica registrada (o que, por quê, quais recursos, resultado, tempo)
 const RECURSOS_CAP = { foto: ['câmera'], tela: ['tela'], ouvir_bipe: ['microfone'], sono: ['microfone'],
-  sonar: ['microfone', 'alto-falante'], termometro: ['sensores'], estado_celular: ['sensores'],
+  sonar: ['microfone', 'alto-falante'], sala: ['microfone', 'alto-falante'], bluetooth: ['bluetooth'],
+  termometro: ['sensores'], estado_celular: ['sensores'],
   descobrir_rede: ['rede'], diagnostico_rede: ['rede'] };
 const PALAVRAS = { 'câmera': ['termux-camera', 'camera-photo'], microfone: ['termux-microphone', 'microphone-record', 'arecord'],
   'localização': ['termux-location'], tela: ['screencap', 'screenrecord', 'uiautomator', 'input tap', 'input text'],
@@ -1035,7 +1070,7 @@ const mcpApi = {
       return new Response(null, { status: 202 });
 
     // O pareamento já criou o esquema. Evita repetir DDL na primeira chamada de cada isolate.
-    const consultar = () => env.DB.prepare(`SELECT a.id, a.ultimo_contato, x.mcp_url, e.armado_ate, e.travado, e.desarmado_permite
+    const consultar = () => env.DB.prepare(`SELECT a.id, a.ultimo_contato, x.mcp_url, e.seq, e.armado_ate, e.travado, e.desarmado_permite
       FROM aparelhos a LEFT JOIN extras x ON x.aparelho = a.id LEFT JOIN estado e ON e.aparelho = a.id
       WHERE a.revogado = 0 AND ${NAO_PC} ORDER BY a.criado LIMIT 1`).first();
     let ap;
@@ -1065,7 +1100,8 @@ const mcpApi = {
     for (const m of Array.isArray(msg) ? msg : [msg]) {
       if (m?.method !== 'tools/call') continue;
       const nome = String(m.params?.name || '');
-      const motivo = bloqueioNaBorda(nome, e);
+      const args = m.params?.arguments;
+      const motivo = bloqueioNaBorda(nome === 'controlar' && args?.ouvir && !args.simular ? 'cap_ouvir_bipe' : nome, e);
       if (motivo) {
         await registrar(env, 'painel', 'bloqueado_na_borda', { ferramenta: nome.slice(0, 60) });
         await registrarChamada(env, nome, m.params?.arguments, 'bloqueado', 0);
@@ -1074,6 +1110,7 @@ const mcpApi = {
       }
     }
     const cab = { 'content-type': 'application/json', accept: req.headers.get('accept') || 'application/json, text/event-stream',
+      'x-painel-seq': String(ap.seq || 0),
       'x-painel-assinatura': await assinarRequisicao(env, bruto), 'ngrok-skip-browser-warning': '1' };
     for (const h of ['mcp-session-id', 'mcp-protocol-version']) if (req.headers.get(h)) cab[h] = req.headers.get(h);
     // 1º o canal direto (conexão aberta pelo celular: sem túnel); sem canal, o túnel (ngrok); sem os dois, espera o

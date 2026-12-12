@@ -105,14 +105,23 @@ class Controlador:
         ajustar = dict(pedido.get("ajustar") or {})
         estado_pedido = {k: v for k, v in (pedido.get("estado_atual") or {}).items()}
         permitir = bool(pedido.get("permitir_alternancia"))
-        if pedido.get("ligar") is not None:
-            definir["energia"] = "ligado" if pedido["ligar"] else "desligado"
+        if pedido.get("ligar") is not None and not isinstance(pedido["ligar"], bool):
+            plano.erros.append("ligar deve ser true ou false.")
+            return plano
         definir = {normalizar(k).replace(" ", "_"): v for k, v in definir.items()}
         ajustar = {normalizar(k).replace(" ", "_"): v for k, v in ajustar.items()}
         sinonimos_param = {"temp": "temperatura", "ventilador": "ventilacao", "fan": "ventilacao",
                            "swing": "oscilacao", "fonte": "entrada", "input": "entrada", "power": "energia",
                            "ligado": "energia", "vel": "velocidade"}
+        energias = {normalizar_valor(v) for k, v in definir.items() if sinonimos_param.get(k, k) == "energia"}
+        if pedido.get("ligar") is not None:
+            energias.add(normalizar_valor(pedido["ligar"]))
+        if len(energias) > 1:
+            plano.erros.append("O pedido contém opções de energia incompatíveis. Escolha ligar ou desligar.")
+            return plano
         definir = {sinonimos_param.get(k, k): v for k, v in definir.items()}
+        if energias:
+            definir["energia"] = next(iter(energias))
         ajustar = {sinonimos_param.get(k, k): v for k, v in ajustar.items()}
 
         ec = self.perfil.get("estado_completo")
@@ -144,6 +153,10 @@ class Controlador:
                 plano.erros.append(f"o aparelho não tem a tecla “{nome}”. Consulte opcoes para ver as teclas.")
                 continue
             c = self.cmds[chave]
+            if (energias or plano.estado_completo) and (c.get("parametro") == "energia"
+                                                        or "energia" in (c.get("efeitos") or {})):
+                plano.erros.append("Use só a configuração de energia ou só a tecla de energia no mesmo pedido.")
+                continue
             if c.get("risco") and not pedido.get("permitir_servico"):
                 plano.erros.append(f"“{c.get('rotulo')}” parece um comando de serviço/restauração. "
                                    "Repita com permitir_servico=true se tiver certeza.")
@@ -454,6 +467,9 @@ def executar(aparelho: dict, plano: Plano, emissor, simular: bool = False) -> di
         t = agora()
         enviados.append(dict(e.descricao(), ordem=i + 1, hora=hora_legivel(t)))
         for par, (val, certeza) in e.efeitos.items():
+            # Uma transmissão posterior substitui a confirmação, mesmo dentro do mesmo décimo de segundo.
+            # O envio com certeza desconhecida também invalida a confirmação anterior.
+            estado.get("confirmado", {}).pop(par, None)
             estado.setdefault("ultimo_envio", {})[par] = {"valor": val, "certeza": certeza, "hora": t,
                                                           "comando": e.chave}
         if e.chave == "estado_completo" and plano.estado_completo:

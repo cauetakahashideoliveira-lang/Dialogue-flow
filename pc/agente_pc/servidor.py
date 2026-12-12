@@ -43,10 +43,10 @@ class Guardiao:
         r = {"pareado": bool(painel.ler(self.pasta)), "armado": False}
         if e:
             r.update(seq=e.get("seq"), travado_na_central=bool(e.get("travado")),
-                     armado_ate=time.strftime("%d/%m %H:%M", time.localtime(e.get("armado_ate", 0)))
+                     armado_ate=time.strftime("%d/%m %H:%M", time.localtime(e.get("prazo", e.get("armado_ate", 0))))
                      if e.get("armado_ate", 0) > agora else None)
             r["armado"] = not e.get("travado") and e.get("armado_ate", 0) > agora
-        if cfg.get("travado_seq") is not None and (not e or int(e.get("seq", 0)) <= int(cfg["travado_seq"])):
+        if cfg.get("travado_seq") is not None and painel.ultima_armacao(e) <= int(cfg["travado_seq"]):
             r["travado_local"] = cfg.get("travado_motivo") or True
             r["armado"] = False
         return r
@@ -62,7 +62,7 @@ class Guardiao:
         if s.get("travado_na_central"):
             return "EMERGÊNCIA ativa na Central de Controle: só pc_consultar e pc_travar respondem"
         return (f"o PC está DESARMADO: “{nome}” precisa dele armado. O dono arma na Central de Controle, com a "
-                "digital (Armar até a meia-noite / 2 h)")
+                "digital e o prazo desejado")
 
     def travar(self, motivo: str):
         e = painel.estado_valido(self.pasta)

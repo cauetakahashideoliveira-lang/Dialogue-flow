@@ -30,9 +30,9 @@ import urllib.request
 from urllib.parse import urlparse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-BATIDA = 25  # s entre "ping" (a Central responde "pong" sem acordar o objeto: custo zero)
-SILENCIO = 80  # s sem nada recebido = conexão morta
-CABECALHOS_OK = ("x-painel-assinatura", "content-type", "accept", "mcp-session-id", "mcp-protocol-version")
+BATIDA = 15  # s entre "ping" (a Central responde "pong" sem acordar o objeto)
+SILENCIO = 35  # duas batidas sem resposta e margem para rede móvel
+CABECALHOS_OK = ("x-painel-assinatura", "x-painel-seq", "content-type", "accept", "mcp-session-id", "mcp-protocol-version")
 
 
 def _mascarar(dados: bytes, mascara: bytes) -> bytes:
@@ -191,8 +191,7 @@ class Canal:
         return self.ws is not None
 
     def estado(self) -> dict:
-        if self.ws and len(self.rtts) < 3:  # pouca amostra das batidas de 25 s: mede agora (~0,3 s)
-            self.medir_rtt(3, 1.5)
+        # Não bloquear a consulta por até 4,5 s na primeira chamada. As batidas medem o RTT.
         return {"conectado": self.conectado, "desde": int(self.conectado_desde) if self.conectado else None,
                 "atendidas": self.atendidas, **({"erro": self.ultimo_erro} if self.ultimo_erro else {}),
                 **({"quedas": list(self.quedas)[-5:]} if self.quedas else {}),
@@ -304,7 +303,7 @@ class Canal:
 
     def _atender(self):
         ws = self.ws
-        ws.s.settimeout(BATIDA)
+        ws.s.settimeout(5)
         ultimo = time.time()
         fim = threading.Event()
         threading.Thread(target=self._batidas, args=(ws, fim), name="canal-batida", daemon=True).start()
@@ -318,7 +317,7 @@ class Canal:
             try:
                 op, dados = ws.receber()
             except socket.timeout:
-                if time.time() - ultimo > SILENCIO:
+                if time.time() - ultimo >= SILENCIO:
                     raise ConnectionError("canal mudo: reconectando")
                 continue
             ultimo = time.time()
@@ -335,11 +334,11 @@ class Canal:
             if m.get("t") == "req":
                 recebido = time.monotonic()
                 ws.enviar(json.dumps({"t": "ok", "id": m.get("id")}))  # recebido: a Central não cai para o túnel
-                threading.Thread(target=self._repassar, args=(m, recebido), name="canal-req", daemon=True).start()
+                threading.Thread(target=self._repassar, args=(m, recebido, ws), name="canal-req", daemon=True).start()
             elif m.get("t") == "sync" and self.ao_sincronizar:
                 self.ao_sincronizar()
 
-    def _repassar(self, m: dict, recebido: float | None = None):
+    def _repassar(self, m: dict, recebido: float | None = None, origem=None):
         """Entrega a chamada (já assinada pela Central) ao servidor local e devolve a resposta pelo canal."""
         recebido = recebido or time.monotonic()
         cab = {k: v for k, v in (m.get("h") or {}).items() if k.lower() in CABECALHOS_OK}
@@ -359,8 +358,8 @@ class Canal:
                 "b": txt.decode("utf-8", errors="replace")}
         bruto = json.dumps(resp, ensure_ascii=False)
         try:
-            if self.ws:
-                self.ws.enviar(bruto)
+            if origem is not None and self.ws is origem:
+                origem.enviar(bruto)
         except OSError as e:
             self.ultimo_erro = f"resposta perdida: {e}"[:160]
         if metodo != "tools/list":

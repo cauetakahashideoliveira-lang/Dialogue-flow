@@ -59,20 +59,28 @@ Requisitos: **Termux** e **Termux:API**, ambos do F-Droid (mesma fonte).
 **HyperOS/MIUI:** Configurações → Apps → Termux (e Termux:API) → Economia de bateria → **Sem restrições**;
 ative também **Início automático**. O serviço segura um *wake lock* enquanto roda.
 
-### Ligar e desligar com um toque (Termux:Widget)
+### Acesso com a digital e Termux:Widget
 
-Para economizar bateria, deixe o serviço desligado e ligue só quando for usar:
+No celular pareado, toque em **Armar Controle IR**. O atalho inicia o serviço se ele parou e abre a Central.
+Escolha o aparelho e toque em **Por 2 horas**, **Até meia-noite** ou informe de **1 a 168 horas** e toque em
+**Armar por … h**. A Central pede a passkey se a confirmação anterior venceu. Confira a hora final e a indicação
+**✓ aplicado** no cartão do aparelho. O PC e o celular têm prazos independentes.
 
-1. Instale o app **Termux:Widget** do F-Droid (mesma fonte do Termux).
-2. O instalador já cria os atalhos (ou rode `controle-ir atalhos`).
-3. Toque e segure num espaço vazio da tela inicial → **Widgets** → **Termux:Widget** → arraste o
-   **Termux shortcut** e escolha **Ligar Controle IR**; repita com **Desligar Controle IR**.
+**Desarmar** reduz as permissões do aparelho selecionado. **Emergência** trava todos. Para voltar a liberar um
+aparelho, arme-o com a digital. **Conexão e diagnóstico → Sincronizar agora** pede uma atualização sem mudar
+as permissões. Se o Android encerrou o serviço, abra **Armar Controle IR** no próprio celular.
 
-**Ligar** abre o serviço em segundo plano e avisa "Controle IR ligado" na tela; **Desligar** encerra tudo e solta o
-*wake lock* (o que mais gasta bateria). A notificação "Controle IR ativo" também tem o botão **Desligar**.
-No terminal: `controle-ir ligar` / `controle-ir desligar`.
-Outros atalhos criados junto: **Modo autonomo**, **Modo cauteloso** e **Travar** (freio), além de **Reverter**. Com o serviço desligado o Claude não alcança o celular:
-ligar precisa ser no celular.
+1. Instale **Termux:Widget** pela mesma fonte do Termux.
+2. Rode `controle-ir atalhos --compacto` para exibir Armar, Desarmar, Travar, Reiniciar e Reverter.
+   O instalador escolhe esse modo em celulares já pareados. Atalhos pessoais ficam intactos.
+3. Adicione o **Termux shortcut** à tela inicial e escolha **Armar Controle IR**.
+4. Para voltar a exibir também Ligar, Desligar, Modo autonomo, Modo cauteloso e Stockfish, rode
+   `controle-ir atalhos --completo`. A escolha fica salva.
+
+Com Termux:API, `controle-ir recuperacao sim` agenda uma verificação a cada 15 minutos. O Android pode adiar
+a execução. Se o serviço caiu, a tarefa tenta iniciá-lo e mantém a política de acesso. `controle-ir desligar`
+pausa a recuperação até ligar de novo. Consulte com `controle-ir recuperacao status` ou desative com
+`controle-ir recuperacao nao`.
 
 ### Botão Stockfish para estudos
 

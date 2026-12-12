@@ -378,7 +378,8 @@ class ServidorMCP:
         args = {k: v for k, v in args.items() if k in _ARGS[nome]}
         from .seguranca import permitido  # guardião: TODA ferramenta passa aqui (inclusive cap_*)
         try:
-            ok, motivo = permitido(nome, self.servico.exec.politica.efetiva())
+            usa_microfone = nome == "controlar" and args.get("ouvir") and not args.get("simular")
+            ok, motivo = permitido("cap_ouvir_bipe" if usa_microfone else nome, self.servico.exec.politica.efetiva())
         except Exception as e:  # noqa: BLE001 — fiscal indisponível: falha fechada, exceto o freio
             ok, motivo = nome == "travar", f"política ilegível ({e}): só travar responde"
         if not ok:

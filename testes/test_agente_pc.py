@@ -45,10 +45,11 @@ class CentralFalsa:
         self.seq = 0
         self.definir(armado=False)
 
-    def definir(self, armado: bool, travado: bool = False):
+    def definir(self, armado: bool, travado: bool = False, seq_armar=None):
         self.seq += 1
         estado = json.dumps({"v": 1, "aparelho": "pc123", "seq": self.seq, "travado": int(travado),
-                             "armado_ate": time.time() + 3600 if armado else 0, "desarmado_permite": "nada"})
+                             "armado_ate": time.time() + 3600 if armado else 0, "desarmado_permite": "nada",
+                             **({} if seq_armar is None else {"seq_armar": seq_armar})})
         self.cfg.update(estado=estado, assinatura=b64u(self.chave.sign(estado.encode())), seq_max=self.seq)
         (self.pasta / "painel.json").write_text(json.dumps(self.cfg))
 
@@ -146,6 +147,14 @@ class TestAgentePC(unittest.TestCase):
         self.central.definir(armado=True)  # o dono arma de novo: seq maior que o da trava
         d, erro = self.chamar("pc_executar", comando="echo de-volta", aguardar=20)
         self.assertFalse(erro, d)
+
+    def test_preferencia_nao_libera_trava_local(self):
+        self.central.definir(armado=True)
+        self.assertFalse(self.chamar("pc_travar", motivo="teste")[1])
+        self.central.definir(armado=True, seq_armar=self.central.seq)
+        self.assertTrue(self.chamar("pc_listar", caminho=str(self.pasta))[1])
+        self.central.definir(armado=True, seq_armar=self.central.seq + 1)
+        self.assertFalse(self.chamar("pc_listar", caminho=str(self.pasta))[1])
 
     def test_emergencia_na_central_bloqueia(self):
         self.central.definir(armado=True, travado=True)

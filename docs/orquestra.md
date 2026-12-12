@@ -15,6 +15,8 @@ ganhando), e sem pensar nisso no dia a dia.
 - **Muitos agentes juntos (30 a 40)** quando a tarefa pedir.
 - **Plano Max (assinatura):** sem API paga por token.
 - **Sem modelo local:** o Qwen do PC fica fora.
+- **Créditos de API:** o dono tem US$ 100 de crédito na API da Anthropic, separados do Max. A ideia é transformar esse
+  crédito em mais uso: o trabalho bruto roda pago pelo crédito, e a cota do Max fica para o Claude Code.
 
 ## 2. O ambiente hoje
 
@@ -56,22 +58,29 @@ ganhando), e sem pensar nisso no dia a dia.
 `ferramentas/medir_tokens.py`, que lê as transcrições.
 
 **Como ler o custo:** é o equivalente em API. No Max não há cobrança por token, mas essa é a melhor medida do peso na
-cota; a cota real aparece no `/usage`. A divisão usa as proporções de preço em relação à entrada:
-- leitura de cache: 0,1;
-- gravação no cache: 1,25 (5 min) ou 2 (1 h);
-- saída: 5.
+cota; a cota real aparece no `/usage`. A divisão usa os preços da API por milhão de tokens, e com eles o cálculo bate
+com o custo que o Claude Code registra:
+
+| Modelo | Entrada | Saída | Releitura do cache | Gravação no cache (1 h) |
+|---|---|---|---|---|
+| Opus 5.5 | US$ 4 | US$ 20 | US$ 0,20 | US$ 8 |
+| Sonnet 5.5 | US$ 2 | US$ 10 | US$ 0,10 | US$ 4 |
+| Haiku 5.5 | US$ 0,10 | US$ 0,50 | — | — |
+
+O Claude Code grava o cache por 1 hora, a 2× o preço da entrada. Com isso, todo texto novo no contexto paga duas
+vezes: uma ao entrar (gravação) e outra em cada chamada seguinte (releitura).
 
 | Sessão (tipo) | Custo equiv. | Releitura do contexto | Gravação no cache | Saída (% de pensamento) |
 |---|---|---|---|---|
-| Aparelhos da casa, 2 dias | US$ 105,06 | 155 M tokens · 46% | 4,1 M · 22% | 2,17 M · 32% (61%) |
-| Pesquisa de campo + PDF de 34 páginas | US$ 24,89 | 51 M · 59% | 0,8 M · 18% | 0,40 M · 23% (45%) |
-| Ambiente + otimização do PC | US$ 12,05 | 29 M · 65% | 0,3 M · 14% | 0,19 M · 21% (75%) |
-| Edição de vídeo | US$ 8,88 | 26 M · 74% | 0,3 M · 16% | 0,07 M · 10% (21%) |
-| Uma pergunta de matemática | US$ 0,46 | 0,1 M | 0,05 M | 0,003 M |
+| Aparelhos da casa, 2 dias | US$ 105,06 | 155 M tokens · 30% | 4,1 M · 29% | 2,17 M · 41% (61%) |
+| Pesquisa de campo + PDF de 34 páginas | US$ 24,89 | 51 M · 41% | 0,8 M · 26% | 0,40 M · 32% (45%) |
+| Ambiente + otimização do PC | US$ 12,05 | 29 M · 48% | 0,3 M · 20% | 0,19 M · 31% (75%) |
+| Edição de vídeo | US$ 8,88 | 26 M · 59% | 0,3 M · 25% | 0,07 M · 16% (21%) |
+| Uma pergunta de matemática | US$ 0,46 | 0,1 M · 5% | 0,05 M · 80% | 0,003 M · 15% |
 
 1. **O grosso do custo é o contexto.** Toda chamada ao modelo relê o contexto inteiro: vem do cache, mais barato,
-   mas não de graça. Somando a releitura e a gravação no cache, o contexto responde por 68% a 90% do custo. A
-   resposta em si fica com 10% a 32%.
+   mas não de graça. Somando a releitura e a gravação no cache, o contexto responde por 59% a 85% do custo. A
+   resposta, com o pensamento, fica com 15% a 41%.
 2. **Toda chamada já começa com uns 82 a 85 mil tokens.** Composição medida na primeira chamada:
 
    | Parte | Tokens |
@@ -86,7 +95,8 @@ cota; a cota real aparece no `/usage`. A divisão usa as proporções de preço 
    Numa pergunta simples, esse contexto fixo é cerca de 85% do custo.
 3. **O problema são as sessões longas.** O contexto da sessão principal chega a 240–370 mil tokens; nesta sessão a
    mediana foi de 260 mil. A sessão de 2 dias custou US$ 105: releu 155 milhões de tokens e gastou 1,3 milhão em
-   pensamento.
+   pensamento, uns US$ 27 (um quarto da sessão). No esforço máximo, o Opus pensa em toda chamada, inclusive nas
+   mecânicas; quanto menos chamadas o maestro fizer, menos pensamento se paga.
 4. **Ninguém delega.** Nenhuma das cinco sessões usou subagente, e todas rodaram no Opus, no esforço máximo.
 5. **Delegar funciona.** Um subagente Haiku leu a documentação do Claude Code para esta sessão:
    - começou com 5 mil tokens de contexto, contra 85 mil da sessão principal;
@@ -143,6 +153,15 @@ Fonte: documentação oficial, lida em 12/12/2026.
   - reduzir o esforço e delegar o trabalho verboso.
 - **As cotas de 5 h e semanal são compartilhadas entre os modelos:** mais agentes aceleram o trabalho, mas não
   aumentam a cota.
+- **API paga por token (créditos):** é um produto separado do Max.
+  - Com US$ 100 dá para pagar, por exemplo, 1 bilhão de tokens de entrada no Haiku 5.5, 50 milhões no Sonnet 5.5 ou
+    25 milhões no Opus 5.5.
+  - O preço do Haiku 5.5 vale para pedidos de até 100 mil tokens; acima disso, fica 5× mais caro. Material grande vai
+    em partes.
+  - O processamento em lote (Batch API) custa metade, com resposta em até 24 h.
+  - A busca na web custa US$ 10 por mil buscas.
+  - Agentes agendados rodam na própria Anthropic (Managed Agents, em beta), sem servidor; cobram o tempo de sessão
+    além dos tokens.
 
 ## 5. Proposta inicial do Claude Code, como base para o Astra melhorar
 
@@ -200,14 +219,37 @@ deles some quando terminam.
     - equipes só quando os agentes precisam conversar;
     - sessões paralelas na nuvem para trabalhos grandes e independentes, cada uma no seu ramo.
 
-**Decisões já tomadas:**
-- **Sem roteador de modelos no Claude Code.** Ele exigiria API paga e tiraria o uso do Max.
-- **Sem modelo local.**
-- **n8n só para fluxos repetidos com serviços externos.** Não é a peça da economia.
+11. **Créditos de API como força de trabalho extra.** O trabalho bruto sai da cota do Max e vai para o crédito, em
+    modelos baratos:
+    - **`delegar` (uma chamada):** uma ferramenta de linha de comando chama o Haiku ou o Sonnet pela API com o
+      material lido direto do disco (logs, PDFs, páginas, saídas longas, varreduras) e devolve só a resposta. O
+      material não entra na sessão do Max, e a conta vai para o crédito. Fica no plugin, e o maestro a usa sozinho.
+    - **Agentes autônomos pagos pelo crédito:** `claude -p` com chave de API, ou o Agent SDK, em Sonnet ou Haiku,
+      para tarefas longas sem supervisão (corrigir testes, varrer repositório, gerar documentação). O Batch API
+      entra quando não há pressa.
+    - **Fluxos agendados e com serviços externos:** n8n, agentes agendados da Anthropic ou os Workers da Central,
+      usando os mesmos modelos pela API.
+    - **Travas:**
+      - limite de gasto no Console igual ao crédito, para nunca cobrar além dele;
+      - chave guardada só como segredo (credencial do ambiente da nuvem ou do n8n), nunca no repositório nem no
+        chat;
+      - o `delegar` chama `api.anthropic.com` direto, porque a sessão na nuvem tem outro `ANTHROPIC_BASE_URL`;
+      - gasto medido pelo relatório de uso do Console.
+    - **O que fica fora do crédito:** a sessão principal (Opus no Ultra) continua no Max. No Opus, US$ 100 pagam
+      uma única sessão longa como a de 2 dias.
 
-**Estimativa:** aplicada à sessão do PC (US$ 12,05), a estrutura teria custado cerca de metade:
+**Decisões já tomadas:**
+- **Sem roteador de modelos no Claude Code.** Ele exigiria API paga e tiraria a sessão principal do Max; o `delegar`
+  escolhe o modelo sozinho.
+- **Sem modelo local.**
+- **n8n (ou agentes agendados) pago pelo crédito de API,** para fluxos repetidos e trabalho agendado fora do Claude
+  Code.
+
+**Estimativa:** aplicada à sessão do PC (US$ 12,05), a estrutura teria custado de 40% a 50% menos:
 - o maestro faria umas 70 chamadas, com uns 120 mil tokens de contexto;
 - o acompanhamento do PC ficaria num agente Sonnet, com uns 45 mil.
+
+Com esse agente pago pelo crédito de API, a parte que sai da cota do Max cai à volta de metade.
 
 ## 6. O que o Astra precisa decidir
 
@@ -224,6 +266,9 @@ deles some quando terminam.
 7. **Medição:** como medir o ganho sempre, com metas e alarmes, já que o Max só mostra a cota no `/usage` e na linha
    de status?
 8. **Qualidade:** quais são os riscos e como evitá-los?
+9. **Créditos de API:** o que mandar para eles: a leitura bruta (`delegar`), agentes autônomos ou fluxos agendados?
+   Onde hospedar os fluxos: n8n no PC, n8n na nuvem, agentes agendados da Anthropic ou Workers da Central? Como
+   garantir que o gasto nunca passe do crédito?
 
 ## 7. Critérios de sucesso
 

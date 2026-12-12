@@ -99,6 +99,30 @@ class TestMedirTokens(unittest.TestCase):
         self.assertEqual(r["contexto"]["primeira_chamada"], 4002)
         self.assertEqual(r["por_ferramenta"]["WebFetch"]["peso_tokens"], 2000)
 
+    def test_parcelas_usam_o_preco_real_do_modelo(self):
+        # A leitura de cache do Opus 5.5 custa US$ 0,20 por milhão (5% da entrada), não 10%:
+        # com a proporção fixa a releitura saía 65% do custo desta sessão; com o preço, 48%.
+        caminho = self._sessao([
+            _assistente("r1", 1000),
+            {"type": "cost-state", "totalCostUSD": 12.0268, "modelUsage": {"claude-opus-5-5": {
+                "inputTokens": 9381, "cacheReadInputTokens": 29144383,
+                "cacheCreationEphemeral1hInputTokens": 306028, "outputTokens": 185610}}},
+        ])
+        r = medir_tokens.analisar(caminho)
+        self.assertAlmostEqual(r["custo_usd_calculado"], 12.0268, places=2)
+        self.assertAlmostEqual(r["parcela_do_custo"]["leitura_cache"], 0.485, places=2)
+        self.assertAlmostEqual(r["parcela_do_custo"]["saida"], 0.309, places=2)
+
+    def test_modelo_sem_preco_conhecido_usa_proporcoes(self):
+        caminho = self._sessao([
+            {"type": "cost-state", "totalCostUSD": 1.0, "modelUsage": {"modelo-futuro": {
+                "inputTokens": 1000, "cacheReadInputTokens": 10000, "outputTokens": 100}}},
+            _assistente("r1", 10),
+        ])
+        r = medir_tokens.analisar(caminho)
+        self.assertIsNone(r["custo_usd_calculado"])
+        self.assertAlmostEqual(r["parcela_do_custo"]["leitura_cache"], 1000 / 2500, places=3)
+
     def test_linha_de_comando_resume_e_aceita_pasta(self):
         caminho = self._sessao([_assistente("r1", 100, ferramenta=("t1", "Read")),
                                 _resultado("t1", "abc"), _assistente("r2", 200)])

@@ -25,6 +25,37 @@ from pathlib import Path
 from statistics import median
 
 PESO = {"entrada": 1.0, "leitura_cache": 0.1, "escrita_5m": 1.25, "escrita_1h": 2.0, "saida": 5.0}
+# Preço por milhão de tokens na API da Anthropic (tabela de 2026-11): entrada, saída, leitura de cache.
+# A gravação no cache custa 1,25x a entrada (5 min) ou 2x (1 h). Com esta tabela o custo do Opus 5.5
+# bate com o que o Claude Code registra (US$ 12,03 na sessão de 12/12/2026). A leitura de cache do
+# Opus e do Sonnet custa 5% da entrada, não 10%: por isso a parcela usa preço quando o modelo é conhecido.
+PRECOS = {
+    "claude-fable-5-2": (8.0, 40.0, 0.20),
+    "claude-opus-5-5": (4.0, 20.0, 0.20),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.10),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01),
+}
+
+
+def _preco(modelo: str):
+    for nome, preco in PRECOS.items():
+        if modelo.startswith(nome):
+            return preco
+    return None
+
+
+def _custo_por_parte(modelo: str, partes: dict) -> dict | None:
+    preco = _preco(modelo)
+    if not preco:
+        return None
+    entrada, saida, leitura = preco
+    return {
+        "entrada": partes.get("entrada", 0) * entrada / 1e6,
+        "leitura_cache": partes.get("leitura_cache", 0) * leitura / 1e6,
+        "escrita_5m": partes.get("escrita_5m", 0) * entrada * 1.25 / 1e6,
+        "escrita_1h": partes.get("escrita_1h", 0) * entrada * 2 / 1e6,
+        "saida": partes.get("saida", 0) * saida / 1e6,
+    }
 CHARS_POR_TOKEN = 3.5  # estimativa para texto/JSON em português
 
 
@@ -137,7 +168,17 @@ def analisar(caminho: Path) -> dict:
         tot = defaultdict(int, {k: sum(int(u.get(c) or 0) for u in uso_registrado.values())
                                 for k, c in campos.items()})
         tot["pensamento"] = sum(int(u.get("thinkingTokens") or 0) for u in uso_registrado.values())
-    unidades = {k: tot[k] * p for k, p in PESO.items()}
+        partes_por_modelo = {m: {k: int(u.get(c) or 0) for k, c in campos.items()}
+                             for m, u in uso_registrado.items()}
+    else:
+        partes_por_modelo = {m: dict(v) for m, v in por_modelo.items()}
+    custos = {m: _custo_por_parte(m, partes) for m, partes in partes_por_modelo.items()}
+    custo_calculado = None
+    if custos and all(c is not None for c in custos.values()):
+        unidades = {k: sum(c[k] for c in custos.values()) for k in PESO}
+        custo_calculado = round(sum(unidades.values()), 4)
+    else:  # modelo sem preço conhecido: proporções em relação à entrada
+        unidades = {k: tot[k] * p for k, p in PESO.items()}
     soma = sum(unidades.values()) or 1
     ctx = [contexto(c) for c in principais]
     por_ferramenta: dict[str, dict] = defaultdict(lambda: {"vezes": 0, "chars": 0, "peso_tokens": 0})
@@ -154,6 +195,7 @@ def analisar(caminho: Path) -> dict:
         "transcricao_de_subagente": so_subagente,
         "compactacoes": segmento,
         "custo_usd_registrado": custo_usd,
+        "custo_usd_calculado": custo_calculado,
         "tokens": dict(tot),
         "totais_registrados": bool(uso_registrado),
         "parcela_do_custo": {k: round(v / soma, 3) for k, v in unidades.items()},
@@ -186,7 +228,8 @@ def resumo(r: dict) -> str:
     linhas = [
         f"== {Path(r['arquivo']).name}",
         f"chamadas: {r['chamadas']} ({r['chamadas_subagentes']} de subagentes); compactações: {r['compactacoes']}"
-        + (f"; custo registrado: US$ {r['custo_usd_registrado']:.2f}" if r["custo_usd_registrado"] else ""),
+        + (f"; custo registrado: US$ {r['custo_usd_registrado']:.2f}" if r["custo_usd_registrado"] else "")
+        + (f"; calculado: US$ {r['custo_usd_calculado']:.2f}" if r["custo_usd_calculado"] else ""),
         f"tokens: relidos do cache {_mil(t['leitura_cache'])}, gravados no cache "
         f"{_mil(t['escrita_1h'] + t['escrita_5m'])}, entrada nova {_mil(t['entrada'])}, saída {_mil(t['saida'])}"
         + (f" (pensamento {_mil(t['pensamento'])})" if t.get("pensamento") else ""),

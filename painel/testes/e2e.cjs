@@ -300,9 +300,11 @@ async function semSessao(rota, corpo = {}, cab = {}) {
   await pagina.selectOption('#alvo', { label:'PC-teste' });
   await clicar('#btArmar2');
   ok((await apiPainel()).aparelhos[0].estado.seq === antesPC, 'C11 — armar o PC preserva o estado do celular');
-  pcOk = await esperar(async () => { const { d } = await textoDe(await chamarCom('pc_executar', { comando: 'echo pc-ok', aguardar: 20 }));
-    return d.status === 'concluida' && /pc-ok/.test(d.saida?.texto || ''); }, 15000);
-  ok(pcOk, 'armado com a digital: o comando roda no PC e a saída volta (assinatura conferida pelo agente)');
+  const { d: primeiraPC } = await textoDe(await chamarCom('pc_executar', { comando: 'echo pc-ok', aguardar: 20 }));
+  ok(primeiraPC.status === 'concluida' && /pc-ok/.test(primeiraPC.saida?.texto || ''),
+    'C13 — o primeiro comando após armar roda no PC sem nova tentativa');
+  ok(await esperar(async () => (await apiPainel()).aparelhos.find(a => a.nome === 'PC-teste')?.efetivo?.armado),
+    'C13 — o PC confirma o estado efetivo com o próprio guardião');
   const { d: dp } = await textoDe(await chamarCom('executar_capacidade', { nome: 'pc_executar', argumentos: { comando: 'echo via-ponte', aguardar: 20 } }));
   ok(dp.status === 'concluida' && /via-ponte/.test(dp.saida?.texto || '') && await chamadasNoCelular() === 2,
     'conversa antiga (sem pc_* na lista): executar_capacidade(nome="pc_executar") chega ao PC, não ao celular');

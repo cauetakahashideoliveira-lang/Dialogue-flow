@@ -151,7 +151,7 @@ def parear(pasta, url: str, codigo: str, nome: str, versao: str) -> dict:
     return cfg
 
 
-def sincronizar(pasta, versao: str, ao_reduzir=None, url_mcp=None, em_uso=None) -> dict:
+def sincronizar(pasta, versao: str, ao_reduzir=None, url_mcp=None, em_uso=None, efetivo=None) -> dict:
     """Uma rodada: busca o estado assinado, aplica, confirma e envia o histórico novo."""
     cfg = ler(pasta)
     if not cfg:
@@ -194,7 +194,9 @@ def sincronizar(pasta, versao: str, ao_reduzir=None, url_mcp=None, em_uso=None) 
     desde = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(cfg["pareado_em"])) if cfg.get("pareado_em") else ""
     eventos, novo_offset, arquivo = _eventos_novos(pasta, int(cfg.get("offset", 0)), desde)
     corpo = {"seq": e["seq"], "versao": versao, "eventos": eventos, "arquivo": arquivo}
-    if pol:  # o que vale de fato no celular: a Central não mostra "aplicado" com o celular ainda travado
+    if efetivo:  # o agente do PC tem seu próprio guardião, sem politica.json
+        corpo["efetivo"] = efetivo()
+    elif pol:  # o que vale de fato no celular: a Central não mostra "aplicado" com o celular ainda travado
         from .seguranca import armado
         ef = pol.efetiva()
         corpo["efetivo"] = {"armado": armado(ef), "travado": bool(ef["travado"]),
@@ -258,7 +260,9 @@ def _eventos_novos(pasta, offset: int, desde: str = "", maximo: int = MAX_EVENTO
 class Sincronizador:
     """Laço em segundo plano do serviço: busca o estado do painel a cada INTERVALO segundos."""
 
-    def __init__(self, pasta, versao: str, ao_reduzir=None, log=None, url_mcp=None, em_uso=None, quadro=None):
+    def __init__(self, pasta, versao: str, ao_reduzir=None, log=None, url_mcp=None, em_uso=None, quadro=None,
+                 efetivo=None):
+        self.efetivo = efetivo
         self.pasta, self.versao, self.ao_reduzir, self.url_mcp = Path(pasta), versao, ao_reduzir, url_mcp
         self.em_uso, self.quadro = em_uso, quadro
         self.log = log or _log_padrao  # falha de sincronização nunca é muda: sem log próprio, vai para a saída
@@ -325,7 +329,7 @@ class Sincronizador:
             self.despertar.clear()
 
     def _rodada(self) -> dict:
-        return sincronizar(self.pasta, self.versao, self.ao_reduzir, self.url_mcp, self.em_uso)
+        return sincronizar(self.pasta, self.versao, self.ao_reduzir, self.url_mcp, self.em_uso, self.efetivo)
 
     def _transmitir(self):
         """Tela ao vivo: um quadro a cada ~2 s enquanto o painel pedir (o pedido vence em 2 min sem renovação)."""

@@ -860,7 +860,7 @@ const rpc = (id, result, status = 200) => json({ jsonrpc: '2.0', id: id ?? null,
 // tools/list une as ferramentas pc_* às do celular e cada tools/call pc_* vai pelo canal do PC, assinada.
 const NAO_PC = "COALESCE(a.versao, '') NOT LIKE 'pc-%'";
 const ehPC = nome => String(nome || '').startsWith('pc_');
-const pcAtivo = env => env.DB.prepare(`SELECT a.id, e.armado_ate, e.travado FROM aparelhos a
+const pcAtivo = env => env.DB.prepare(`SELECT a.id, e.seq, e.armado_ate, e.travado FROM aparelhos a
   LEFT JOIN estado e ON e.aparelho = a.id WHERE a.revogado = 0 AND a.versao LIKE 'pc-%' ORDER BY a.criado DESC LIMIT 1`)
   .first().catch(() => null);
 const resultadoTexto = (id, dados) => rpc(id, { result: { content: [{ type: 'text', text: JSON.stringify(dados) }],
@@ -868,7 +868,8 @@ const resultadoTexto = (id, dados) => rpc(id, { result: { content: [{ type: 'tex
 async function repassarPC(env, pc, bytes, assinatura) {  // 503 = o PC não está no canal agora
   try {
     return await canalDe(env, pc.id).fetch('https://canal/rpc', { method: 'POST', body: bytes,
-      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-painel-assinatura': assinatura || await assinarRequisicao(env, bytes) } });
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-painel-seq': String(pc.seq || 0),
+        'x-painel-assinatura': assinatura || await assinarRequisicao(env, bytes) } });
   } catch { return new Response('sem canal', { status: 503 }); }
 }
 // O Wi-Fi do PC cai por segundos (26/11: 11 quedas em 24 h). Com 503, espera o canal voltar (até 10 s) e repete UMA vez

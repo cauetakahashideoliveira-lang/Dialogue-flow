@@ -29,6 +29,7 @@ class Guardiao:
     def __init__(self, pasta: Path, cfg_ler, cfg_gravar):
         self.pasta, self.cfg_ler, self.cfg_gravar = Path(pasta), cfg_ler, cfg_gravar
         self.trava = threading.Lock()
+        self.sinc = None
 
     def auditar(self, registro: dict):
         with self.trava:
@@ -51,6 +52,12 @@ class Guardiao:
             r["armado"] = False
         return r
 
+    def efetivo(self) -> dict:
+        e = self.estado()
+        local = bool(e.get("travado_local"))
+        return {"armado": e["armado"], "travado": local or bool(e.get("travado_na_central")),
+                "trava_local": local, "vetado": False}
+
     def motivo_bloqueio(self, nome: str) -> str | None:
         if nome in SEMPRE:
             return None
@@ -71,6 +78,8 @@ class Guardiao:
         cfg["travado_motivo"] = str(motivo)[:200]
         self.cfg_gravar(cfg)
         self.auditar({"evento": "pc_travado", "motivo": motivo})
+        if self.sinc:
+            self.sinc.acordar()
 
 
 class ServidorMCP:
@@ -185,6 +194,14 @@ def criar_servidor(pasta: Path, porta: int, segredo: str, mcp: ServidorMCP, guar
                 msg = json.loads(bruto)
             except ValueError:
                 return self._json(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON inválido"}})
+            seq = self.headers.get("X-Painel-Seq", "")
+            if (exigir_assinatura and guardiao.sinc and seq.isascii() and seq.isdigit() and len(seq) <= 16
+                    and isinstance(msg, dict) and msg.get("method") == "tools/call"
+                    and isinstance(msg.get("params"), dict) and msg["params"].get("name") not in SEMPRE
+                    and not guardiao.sinc.aguardar_estado(int(seq))):
+                resultado = _resultado({"erro": "O PC ainda está sincronizando. Nada foi executado.",
+                                         "pendente": True}, True)
+                return self._json(200, {"jsonrpc": "2.0", "id": msg.get("id"), "result": resultado})
             resp = mcp.tratar(msg)
             if resp is None:
                 self.send_response(202)

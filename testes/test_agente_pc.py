@@ -45,10 +45,11 @@ class CentralFalsa:
         self.seq = 0
         self.definir(armado=False)
 
-    def definir(self, armado: bool, travado: bool = False):
+    def definir(self, armado: bool, travado: bool = False, seq_armar=None):
         self.seq += 1
         estado = json.dumps({"v": 1, "aparelho": "pc123", "seq": self.seq, "travado": int(travado),
-                             "armado_ate": time.time() + 3600 if armado else 0, "desarmado_permite": "nada"})
+                             "armado_ate": time.time() + 3600 if armado else 0, "desarmado_permite": "nada",
+                             **({} if seq_armar is None else {"seq_armar": seq_armar})})
         self.cfg.update(estado=estado, assinatura=b64u(self.chave.sign(estado.encode())), seq_max=self.seq)
         (self.pasta / "painel.json").write_text(json.dumps(self.cfg))
 
@@ -66,6 +67,7 @@ class TestAgentePC(unittest.TestCase):
         self.cfg = config.ler(self.pasta)
         g = Guardiao(self.pasta, lambda: config.ler(self.pasta), lambda c: config.gravar(c, self.pasta))
         self.ferr = Ferramentas(self.pasta, g.auditar, g.estado, g.travar)
+        self.guardiao = g
         self.srv = criar_servidor(self.pasta, 0, self.cfg["segredo"], ServidorMCP(self.ferr, g), g)
         self.porta = self.srv.server_address[1]
         import threading
@@ -78,10 +80,12 @@ class TestAgentePC(unittest.TestCase):
         self.srv.server_close()
         self.tmp.cleanup()
 
-    def rpc(self, metodo, params=None, assinar=True, segredo=None):
+    def rpc(self, metodo, params=None, assinar=True, segredo=None, seq=None):
         self.n += 1
         corpo = json.dumps({"jsonrpc": "2.0", "id": self.n, "method": metodo, "params": params or {}}).encode()
         cab = {"Content-Type": "application/json"}
+        if seq is not None:
+            cab["X-Painel-Seq"] = str(seq)
         if assinar:
             cab["X-Painel-Assinatura"] = self.central.assinar(corpo)
         req = urllib.request.Request(f"http://127.0.0.1:{self.porta}/mcp/{segredo or self.cfg['segredo']}",
@@ -146,6 +150,31 @@ class TestAgentePC(unittest.TestCase):
         self.central.definir(armado=True)  # o dono arma de novo: seq maior que o da trava
         d, erro = self.chamar("pc_executar", comando="echo de-volta", aguardar=20)
         self.assertFalse(erro, d)
+
+    def test_preferencia_nao_libera_trava_local(self):
+        self.central.definir(armado=True)
+        self.assertFalse(self.chamar("pc_travar", motivo="teste")[1])
+        self.central.definir(armado=True, seq_armar=self.central.seq)
+        self.assertTrue(self.guardiao.efetivo()["trava_local"])
+        self.assertTrue(self.chamar("pc_listar", caminho=str(self.pasta))[1])
+        self.central.definir(armado=True, seq_armar=self.central.seq + 1)
+        self.assertFalse(self.guardiao.efetivo()["travado"])
+        self.assertFalse(self.chamar("pc_listar", caminho=str(self.pasta))[1])
+
+    def test_pc_espera_sequencia_sem_confiar_no_cabecalho(self):
+        from unittest.mock import Mock
+        self.guardiao.sinc = Mock()
+        self.guardiao.sinc.aguardar_estado.return_value = False
+        args = {"name": "pc_listar", "arguments": {"caminho": str(self.pasta)}}
+        st, r = self.rpc("tools/call", args, seq=9)
+        self.assertEqual(st, 200)
+        self.assertTrue(json.loads(r["result"]["content"][0]["text"])["pendente"])
+        self.guardiao.sinc.aguardar_estado.return_value = True
+        _, r = self.rpc("tools/call", args, seq=9)
+        self.assertTrue(json.loads(r["result"]["content"][0]["text"])["bloqueado"])
+        self.rpc("tools/call", {"name": "pc_travar"}, seq=9)
+        self.assertEqual(self.guardiao.sinc.aguardar_estado.call_count, 2)
+        self.guardiao.sinc.acordar.assert_called_once()
 
     def test_emergencia_na_central_bloqueia(self):
         self.central.definir(armado=True, travado=True)

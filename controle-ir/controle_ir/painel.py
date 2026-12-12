@@ -73,6 +73,13 @@ def estado_valido(pasta) -> dict | None:
     return e
 
 
+def ultima_armacao(estado: dict | None) -> int:
+    """A seq do último Armar com a digital. Centrais antigas só fornecem a seq geral."""
+    if not estado or estado.get("travado") or estado.get("armado_ate", 0) <= time.time():
+        return -1
+    return min(int(estado["seq"]), int(estado.get("seq_armar", estado["seq"])))
+
+
 # Etapa 1b: o painel (gateway OAuth na borda) assina cada chamada MCP que repassa ao celular:
 # cabeçalho X-Painel-Assinatura = "<unix>.<nonce>.<Ed25519 de '<unix>.<nonce>.<sha256 hex do corpo>'>", com a mesma
 # chave do estado. O nonce (aleatório) torna cada assinatura única: a mesma não é aceita duas vezes.
@@ -144,7 +151,7 @@ def parear(pasta, url: str, codigo: str, nome: str, versao: str) -> dict:
     return cfg
 
 
-def sincronizar(pasta, versao: str, ao_reduzir=None, url_mcp=None, em_uso=None) -> dict:
+def sincronizar(pasta, versao: str, ao_reduzir=None, url_mcp=None, em_uso=None, efetivo=None) -> dict:
     """Uma rodada: busca o estado assinado, aplica, confirma e envia o histórico novo."""
     cfg = ler(pasta)
     if not cfg:
@@ -174,22 +181,27 @@ def sincronizar(pasta, versao: str, ao_reduzir=None, url_mcp=None, em_uso=None) 
     cfg.update(estado=r["estado"], assinatura=r["assinatura"], seq_max=int(e["seq"]), verificado_em=time.time(),
                revogado=False, so_pelo_painel=int(e.get("so_pelo_painel") or 0))
     gravar(pasta, cfg)
-    if pol:  # estado assinado mais novo que a trava local (o dono armou de novo, com a digital): solta a trava
-        pol.soltar_pelo_painel(int(e["seq"]), emergencia=bool(e.get("travado")))
+    seq_armar = ultima_armacao(e)
+    if pol and seq_armar >= 0:
+        # O freio também existe sem trava local, depois de Desarmar ou Emergência na Central.
+        pol.soltar_pelo_painel(seq_armar)
     agora = time.time()
     armado_antes = bool(antes and not antes.get("travado") and antes.get("armado_ate", 0) > agora)
     armado_agora = not e.get("travado") and e.get("armado_ate", 0) > agora
-    if ao_reduzir and (e.get("travado") or (armado_antes and not armado_agora)):
+    entrou_em_emergencia = e.get("travado") and not (antes and antes.get("travado"))
+    if ao_reduzir and (entrou_em_emergencia or (armado_antes and not armado_agora)):
         ao_reduzir("emergência no painel" if e.get("travado") else "desarmado pelo painel")
     desde = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(cfg["pareado_em"])) if cfg.get("pareado_em") else ""
     eventos, novo_offset, arquivo = _eventos_novos(pasta, int(cfg.get("offset", 0)), desde)
     corpo = {"seq": e["seq"], "versao": versao, "eventos": eventos, "arquivo": arquivo}
-    if pol:  # o que vale de fato no celular: a Central não mostra "aplicado" com o celular ainda travado
+    if efetivo:  # o agente do PC tem seu próprio guardião, sem politica.json
+        corpo["efetivo"] = efetivo()
+    elif pol:  # o que vale de fato no celular: a Central não mostra "aplicado" com o celular ainda travado
         from .seguranca import armado
         ef = pol.efetiva()
         corpo["efetivo"] = {"armado": armado(ef), "travado": bool(ef["travado"]),
                             "trava_local": bool(ef.get("trava_local")),
-                            "vetado": int(ef.get("veto_seq", -1)) >= int(e["seq"])}
+                            "vetado": bool(ef.get("vetado"))}
     observar = float(r.get("observar_ate") or 0) > agora  # painel aberto: relatório completo (com Shizuku)
     ao_vivo = float(r.get("ao_vivo_ate") or 0) > agora
     if em_uso:
@@ -248,7 +260,9 @@ def _eventos_novos(pasta, offset: int, desde: str = "", maximo: int = MAX_EVENTO
 class Sincronizador:
     """Laço em segundo plano do serviço: busca o estado do painel a cada INTERVALO segundos."""
 
-    def __init__(self, pasta, versao: str, ao_reduzir=None, log=None, url_mcp=None, em_uso=None, quadro=None):
+    def __init__(self, pasta, versao: str, ao_reduzir=None, log=None, url_mcp=None, em_uso=None, quadro=None,
+                 efetivo=None):
+        self.efetivo = efetivo
         self.pasta, self.versao, self.ao_reduzir, self.url_mcp = Path(pasta), versao, ao_reduzir, url_mcp
         self.em_uso, self.quadro = em_uso, quadro
         self.log = log or _log_padrao  # falha de sincronização nunca é muda: sem log próprio, vai para a saída
@@ -268,6 +282,19 @@ class Sincronizador:
         """Sincroniza agora (a Central avisou pelo canal: armado, desarmado, painel aberto…), sem esperar 30 s."""
         self.despertar.set()
 
+    def aguardar_estado(self, seq: int, limite: float = 3.0) -> bool:
+        """O número é só uma dica de atualização. Apenas o estado assinado autoriza a chamada."""
+        def aplicado():
+            return int((ler(self.pasta) or {}).get("seq_max", 0)) >= seq
+        if aplicado():
+            return True
+        self.acordar()
+        fim = time.monotonic() + limite
+        while not aplicado():
+            if time.monotonic() >= fim or self.parar.wait(0.05):
+                return False
+        return True
+
     def resumo(self) -> dict:
         return dict(self.resultado) if self.resultado else {"ok": None, "quando": None}
 
@@ -284,6 +311,7 @@ class Sincronizador:
             self.log("painel", f"sincronização voltou ao normal (seq {r.get('seq')})")
 
     def _laco(self):
+        retentar = 2
         while not self.parar.is_set():
             try:
                 self.ultimo = self._rodada()
@@ -295,17 +323,19 @@ class Sincronizador:
             except Exception as e:  # noqa: BLE001 — erro de rede ou assinatura: mantém falha fechada
                 self.ultimo = {"erro": f"{type(e).__name__}: {e}"[:200]}
                 self._registrar(self.ultimo)
-            self.despertar.wait(INTERVALO)  # 30 s, ou na hora se a Central avisar pelo canal
+            falha = self.resultado.get("ok") is False and not self.ultimo.get("revogado")
+            self.despertar.wait(retentar if falha else INTERVALO)
+            retentar = min(INTERVALO, retentar * 2) if falha else 2
             self.despertar.clear()
 
     def _rodada(self) -> dict:
-        return sincronizar(self.pasta, self.versao, self.ao_reduzir, self.url_mcp, self.em_uso)
+        return sincronizar(self.pasta, self.versao, self.ao_reduzir, self.url_mcp, self.em_uso, self.efetivo)
 
     def _transmitir(self):
         """Tela ao vivo: um quadro a cada ~2 s enquanto o painel pedir (o pedido vence em 2 min sem renovação)."""
         cfg = ler(self.pasta)
         proxima = time.time() + 10
-        while cfg and not self.parar.is_set() and self.ultimo.get("ao_vivo_ate", 0) > time.time():
+        while cfg and not self.parar.is_set() and not self.despertar.is_set() and self.ultimo.get("ao_vivo_ate", 0) > time.time():
             t0 = time.time()
             b64 = self.quadro()
             if b64:

@@ -31,8 +31,8 @@ A autorização é a mesma pelas duas rotas. Use `capacidades(acao="listar")` se
 
 ```bash
 graphify explain cap_sala
-graphify path "Controle Geral" "controle-ir/controle_ir/mcp.py::controlar"
-graphify path "Controle Geral" "pc/agente_pc/servidor.py::pc_tela"
+graphify path mcp_catalogo "controle-ir/controle_ir/mcp.py::controlar"
+graphify path mcp_catalogo "pc/agente_pc/servidor.py::pc_tela"
 python3 ferramentas/mapa_mcp.py --verificar
 ```
 

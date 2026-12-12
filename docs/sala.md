@@ -277,7 +277,62 @@ nenhuma.
 
 ### Várias posições (sessão)
 
-<!-- POSES: preencher com o poses.py final -->
+Depois da 1ª posição, a mesma sessão aceita outras, cada uma com 5 disparos (`pose:{id, x, y, giro_graus}`).
+O `poses.combinar` junta todas no **referencial da P1**:
+
+- a origem é o centro do celular na P1;
+- +y é para onde o topo apontava na P1, e +x é a direita;
+- z aponta para cima, e o giro é anti-horário visto de cima.
+
+O que a junção faz, em ordem:
+
+1. **Teto, por consenso entre as posições.** Entram os tetos propostos por cada posição e cada par de ecos vindos
+   de cima em h e 2h (regressão S16). Vence o que mais posições confirmam com o teto e o eco duplo.
+2. **Previsões por fontes-imagem.** Para cada parede: o eco direto, a quina com o teto, a parede dupla (2d), a
+   parede com o duplo do teto e as quinas de 2ª e 3ª ordem entre paredes. Cada eco medido vale para uma previsão
+   só; a tolerância é de 3σ, entre 1,5 e 10 cm, e o kappa só veta.
+3. **Paredes como sala-caixa.** Cada eco gera duas hipóteses de direção, α = giro ± arccos(kappa). O ajuste prende
+   as paredes em direções ortogonais (folga de 3°). Uma parede só entra com **apoio exclusivo**: ecos que as outras
+   paredes, até a 3ª ordem, não explicam. Assim um eco de quina não vira parede (regressão S15).
+4. **Categorias**, a mesma legenda do 3D:
+   - **medida**: o apoio exclusivo vem de duas posições ou mais (ou do eco direto e da quina com o teto na mesma
+     posição), e nenhum espelho dela segue aberto;
+   - **inferida**: desenhada pela caixa, mas com apoio de uma posição só, ecos divididos com outra parede ou
+     espelho aberto;
+   - **sem cobertura**: nenhum eco naquela direção; desenhada a 3 m só para fechar a caixa.
+5. **Espelho esquerda/direita.** Fica guardado como ambiguidade até que uma posição preveja, para as duas
+   hipóteses, ecos a mais de 2 cm um do outro (ou kappas a mais de 0,7) e o eco medido confirme uma e negue a
+   outra.
+6. **Objetos.** Um ponto vira objeto se aparece em duas posições ou mais, nenhuma posição que devia vê-lo o
+   desmente, e ele fica dentro das paredes.
+7. **Próxima posição.** É o menor deslocamento ou giro da grade (±0,25, ±0,5 e ±1 m na mesma mesa, ou 90° no
+   lugar) que separa as ambiguidades abertas. Vem com a instrução pronta para o dono, por exemplo: "Mova o celular
+   25 cm para a direita (de quem olha a tela com o topo apontando para longe, como na P1), mesma orientação, e
+   marque o lugar com fita."
+
+Cada parede sai com a distância, o ângulo, a categoria, a incerteza e a **sustentação**: as posições e os ecos
+(distância, kappa, em quantos disparos, tipo) que a sustentam. A sessão grava `sessao.json` e o 3D com todas as
+posições (`modelo3d.html` na pasta da sessão).
+
+Na sessão simulada de ponta a ponta (sala de 3,2 / 2,9 / 2,6 / 3,4 m, teto 2,06 m):
+
+| Posições | Frente | Esquerda | Fundo | Direita | Espelho |
+|---|---|---|---|---|---|
+| só a P1 | 3,199 (inferida) | 2,898 (inferida) | 2,600 (inferida) | 3,403 (inferida) | aberto; pede a P2 25 cm à direita |
+| P1 + P2 | 3,199 (medida) | 2,903 (inferida) | 2,602 (medida) | 3,403 (inferida) | resolvido |
+
+Com a P2, esquerda e direita ficaram à mesma distância (3,15 m) e o eco serve às duas: por isso continuam
+"inferida", com a distância certa.
+
+Em 60 salas sintéticas com 4 posições cada (gerador `testes/sala_cenas.py`), **nenhuma parede "medida" saiu
+errada**, nem com 6 ecos espúrios por posição:
+
+- de 236 a 240 das 240 paredes saíram "medida" e certas (até 10° e 3 cm, no lado certo); as outras saíram
+  "inferida", com a geometria certa;
+- os objetos acertam cerca de 60 %, e os falsos crescem com os ecos espúrios.
+
+As constantes foram ajustadas nessas mesmas salas: não é uma validação independente.
+
 
 ### Registros e coleta
 

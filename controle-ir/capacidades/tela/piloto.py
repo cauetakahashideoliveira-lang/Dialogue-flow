@@ -180,6 +180,7 @@ class Conexao:
         self.host, self.porta, self.seguro = host, porta, seguro
         self.c = None
         self.trava = threading.Lock()
+        self.encerrada = False
 
     def _abrir(self):
         if self.seguro:
@@ -191,6 +192,8 @@ class Conexao:
     def post_stream(self, caminho, corpo, cabecalhos, ao_texto):
         """POST com SSE; chama ao_texto(pedaço) a cada delta; devolve quando o stream termina. Se a conexão ainda
         está ocupada com uma resposta atrasada, usa uma conexão avulsa (a pergunta nova não espera a velha)."""
+        if self.encerrada:
+            raise RuntimeError("Conexão encerrada")
         if not self.trava.acquire(blocking=False):
             extra = Conexao(self.host, self.porta, self.seguro)
             try:
@@ -198,9 +201,13 @@ class Conexao:
             finally:
                 extra.fechar()
         try:
+            if self.encerrada:
+                raise RuntimeError("Conexão encerrada")
             return self._post(caminho, corpo, cabecalhos, ao_texto)
         finally:
             self.trava.release()
+            if self.encerrada:
+                self.fechar()
 
     def _post(self, caminho, corpo, cabecalhos, ao_texto):
         for tentativa in range(2):
@@ -221,7 +228,17 @@ class Conexao:
                         continue
                     dado = linha[5:].strip()
                     if dado == "[DONE]":
-                        break
+                        # O fim do SSE precede o bloco HTTP de tamanho zero. Deixá-lo pendente
+                        # causa ResponseNotReady DEPOIS de o próximo POST já ter sido enviado.
+                        try:
+                            if r.will_close or r.read(4096).strip() or not r.isclosed():
+                                self.fechar()
+                        except (OSError, http.client.HTTPException):
+                            # A resposta já terminou. Uma falha no fechamento não autoriza reenviar.
+                            self.fechar()
+                        finally:
+                            r.close()
+                        return
                     try:
                         ev = json.loads(dado)
                     except ValueError:
@@ -238,10 +255,18 @@ class Conexao:
     def aquecer(self):
         with self.trava:
             try:
-                if self.c is None:
+                if not self.encerrada and self.c is None:
                     self._abrir()
             except OSError:
-                self.c = None
+                self.fechar()
+        if self.encerrada:
+            self.fechar()
+
+    def encerrar(self):
+        # Não atrasar a parada enquanto a última resposta ainda está chegando.
+        self.encerrada = True
+        if not self.trava.locked():
+            self.fechar()
 
     def fechar(self):
         try:
@@ -656,7 +681,16 @@ class Piloto:
         self.parar = threading.Event()
         self.desde = time.time()
         alvo = self._laco_xadrez if self.cfg.get("modo") == "xadrez" else self._laco
-        self.th = threading.Thread(target=alvo, name="piloto", daemon=True)
+
+        def executar():
+            try:
+                alvo()
+            finally:
+                for con in [self.cerebros.local, *self.cerebros.conexoes.values()]:
+                    if con:
+                        con.encerrar()
+
+        self.th = threading.Thread(target=executar, name="piloto", daemon=True)
         self.th.start()
         return self.estado()
 

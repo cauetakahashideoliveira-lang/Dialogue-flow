@@ -500,9 +500,11 @@ class TestCanal(unittest.TestCase):
 
         local = ThreadingHTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=local.serve_forever, daemon=True).start()
+        self.addCleanup(local.server_close)
         self.addCleanup(local.shutdown)
         # "Central" mínima: aceita o WebSocket, confere o token, manda um aviso e uma chamada, lê a resposta
         srv = so.socket()
+        self.addCleanup(srv.close)
         srv.bind(("127.0.0.1", 0))
         srv.listen(1)
         porta_ws = srv.getsockname()[1]
@@ -691,6 +693,7 @@ class TestServidorMCP(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.http.shutdown()
+        cls.http.server_close()
 
     def post(self, caminho, corpo, cab=None):
         req = urllib.request.Request(f"http://127.0.0.1:{self.porta}{caminho}", json.dumps(corpo).encode(),
@@ -700,7 +703,8 @@ class TestServidorMCP(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=20) as r:
                 return r.status, (json.loads(r.read() or b"null"))
         except urllib.error.HTTPError as e:
-            return e.code, json.loads(e.read() or b"null")
+            with e:
+                return e.code, json.loads(e.read() or b"null")
 
     def test_fluxo_mcp(self):
         url = f"/mcp/{self.segredo}"
@@ -764,7 +768,8 @@ class TestServidorMCP(unittest.TestCase):
             urllib.request.urlopen(f"http://127.0.0.1:{self.porta}/mcp/{self.segredo}", timeout=5)
             self.fail("GET deveria ser recusado")
         except urllib.error.HTTPError as e:
-            self.assertEqual(e.code, 405)
+            with e:
+                self.assertEqual(e.code, 405)
         st, _ = self.post("/api/pausar", {})
         self.assertEqual(st, 401)
 
@@ -982,6 +987,7 @@ class TestPainel(unittest.TestCase):
 
         srv = ThreadingHTTPServer(("127.0.0.1", 0), P)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         self.p.gravar(self.pasta, {**self.cfg, "url": f"http://127.0.0.1:{srv.server_address[1]}"})
         reduzidos = []
@@ -1044,6 +1050,7 @@ class TestPainel(unittest.TestCase):
         segredo = "segredo-de-teste-456"
         http = criar_servidor(self.s, segredo, 0)
         threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.addCleanup(http.server_close)
         self.addCleanup(http.shutdown)
         url = f"http://127.0.0.1:{http.server_address[1]}/mcp/{segredo}"
 
@@ -1053,7 +1060,8 @@ class TestPainel(unittest.TestCase):
                 with urllib.request.urlopen(req, timeout=10) as r:
                     return r.status
             except urllib.error.HTTPError as e:
-                return e.code
+                with e:
+                    return e.code
         corpo = b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
         self.assertEqual(post(corpo, {"X-Painel-Assinatura": self.assinar_req(corpo)}), 200)
         self.assertEqual(post(corpo, {"X-Painel-Assinatura": "123.abcdefgh.falsa"}), 401)
@@ -1089,6 +1097,7 @@ class TestPainel(unittest.TestCase):
 
         srv = ThreadingHTTPServer(("127.0.0.1", 0), P)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         self.p.gravar(self.pasta, {**self.cfg, "url": f"http://127.0.0.1:{srv.server_address[1]}"})
         return estados, recebidos
@@ -2763,8 +2772,13 @@ for linha in sys.stdin:
                '</node></hierarchy>')
         orig = self.m.dump_ui
         self.m.dump_ui = lambda: xml
-        self.m._injetar = lambda c: (jan.write_text("com.android.settings|com.android.settings.Principal|"),
-                                     open(self.registro, "a").write("leitor " + c + "\n"))[0] is None
+        def injetar(c):
+            jan.write_text("com.android.settings|com.android.settings.Principal|")
+            with self.registro.open("a") as f:
+                f.write("leitor " + c + "\n")
+            return False
+
+        self.m._injetar = injetar
         r = self.m.fechar_anuncio("com.android.settings", limite=3)
         self.assertEqual(r["anuncio"], "fechado")
         self.assertIn("leitor tocar 1180 260", self.registro.read_text())  # tocou o fechar, não o anúncio
@@ -3118,7 +3132,7 @@ class TestPiloto(unittest.TestCase):
         self.assertEqual((ops[1]["x"], ops[1]["y"]), (640, 1420))  # toca no botão, não no texto
         self.assertIsNone(self.m.quiz_da_tela(self.tela()[:3]))  # sem opções não é quiz
 
-    def _servidor_sse(self, texto, atraso=0.0):
+    def _servidor_sse(self, texto, atraso=0.0, recebidas=None):
         class H(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
@@ -3126,7 +3140,9 @@ class TestPiloto(unittest.TestCase):
                 pass
 
             def do_POST(self):
-                self.rfile.read(int(self.headers["Content-Length"]))
+                dados = self.rfile.read(int(self.headers["Content-Length"]))
+                if recebidas is not None:
+                    recebidas.append(json.loads(dados))
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Transfer-Encoding", "chunked")
@@ -3144,12 +3160,37 @@ class TestPiloto(unittest.TestCase):
 
         srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         return f"http://127.0.0.1:{srv.server_address[1]}"
 
+    def _cerebros(self, cfg):
+        motores = self.m.Cerebros(cfg)
+
+        def fechar(con):
+            # Uma resposta atrasada pode ainda estar em curso ao terminar o teste.
+            with con.trava:
+                con.fechar()
+
+        for con in [motores.local, *motores.conexoes.values()]:
+            if con is not None:
+                self.addCleanup(fechar, con)
+        return motores
+
+    def test_duas_perguntas_sse_sem_post_repetido(self):
+        recebidas = []
+        url = self._servidor_sse(["1"], recebidas=recebidas)
+        con = self._cerebros({"cerebros": ["local"], "local_url": url}).local
+        con.post_stream("/v1/chat/completions", {"n": 1}, {}, lambda *args: None)
+        canal = con.c
+        self.assertIsNotNone(canal)
+        con.post_stream("/v1/chat/completions", {"n": 2}, {}, lambda *args: None)
+        self.assertEqual(recebidas, [{"n": 1}, {"n": 2}])
+        self.assertIs(con.c, canal)
+
     def test_corrida_streaming_memoria_e_prazo(self):
         url = self._servidor_sse(["Resposta", ": 2"])
-        c = self.m.Cerebros({"cerebros": ["local"], "local_url": url})
+        c = self._cerebros({"cerebros": ["local"], "local_url": url})
         ops = [{"texto": t} for t in ("Sydney", "Canberra", "Melbourne")]
         idx, fonte, seg, erros = c.decidir("Capital da Austrália?", ops, 3)
         self.assertEqual((idx, fonte), (1, "local"), erros)
@@ -3159,7 +3200,7 @@ class TestPiloto(unittest.TestCase):
         idx, fonte, seg, _ = c.decidir("Qual a cor do céu?", [{"texto": "Verde"}, {"texto": "Azul"}], 3)
         self.assertEqual((idx, fonte), (1, "memoria"))
         self.assertLess(seg, 0.05)
-        lento = self.m.Cerebros({"cerebros": ["local"], "local_url": self._servidor_sse(["1"], atraso=1.5)})
+        lento = self._cerebros({"cerebros": ["local"], "local_url": self._servidor_sse(["1"], atraso=1.5)})
         idx, fonte, seg, _ = lento.decidir("x?", ops, 0.4)  # prazo estoura: ninguém respondeu
         self.assertIsNone(idx)
         self.assertLess(seg, 1.0)
@@ -3187,6 +3228,7 @@ class TestPiloto(unittest.TestCase):
 
         srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         return f"http://127.0.0.1:{srv.server_address[1]}"
 
@@ -3202,21 +3244,21 @@ class TestPiloto(unittest.TestCase):
         self.m.ler_chave = lambda: "chave-falsa"
         base = {"cerebros": ["local", "api"], "api_base": api, "modelos": ["forte"]}
         # local com certeza alta: vai na hora, sem esperar a API
-        c = self.m.Cerebros(dict(base, local_url=local("1", 0.99)))
+        c = self._cerebros(dict(base, local_url=local("1", 0.99)))
         idx, fonte, seg, _ = c.decidir("p?", ops, 3)
         self.assertEqual((idx, fonte), (0, "local 99%"))
         self.assertLess(seg, 0.25)
         # local em dúvida: espera o forte, que discorda — vale o forte
-        c = self.m.Cerebros(dict(base, local_url=local("1", 0.40)))
+        c = self._cerebros(dict(base, local_url=local("1", 0.40)))
         idx, fonte, seg, _ = c.decidir("p?", ops, 3)
         self.assertEqual((idx, fonte), (2, "forte"))
         # prazo curto: o forte não chega a tempo — vale a melhor que chegou (o local em dúvida)
-        c = self.m.Cerebros(dict(base, local_url=local("2", 0.40)))
+        c = self._cerebros(dict(base, local_url=local("2", 0.40)))
         idx, fonte, seg, _ = c.decidir("p?", ops, 0.15)
         self.assertEqual((idx, fonte), (1, "local 40%"))
         # aprende durante a partida: o local tocou sozinho (99%), o forte discorda depois → a precisão medida cai,
         # o local deixa de agir sozinho e a memória corrige
-        c = self.m.Cerebros(dict(base, local_url=local("1", 0.99)))
+        c = self._cerebros(dict(base, local_url=local("1", 0.99)))
         idx, fonte, *_ = c.decidir("Moeda do Japão?", ops, 3)
         self.assertEqual(idx, 0)
         fim = time.time() + 3
@@ -3231,7 +3273,7 @@ class TestPiloto(unittest.TestCase):
         idx, fonte, *_ = c.decidir("Outra?", ops, 3)
         self.assertEqual(fonte, "forte")  # sem confiança, espera o forte
         # o forte passa a CONFIRMAR o local (mesmo dígito): a precisão medida volta e o local é liberado de novo
-        c.local = self.m.Cerebros(dict(base, local_url=local("3", 0.99))).local
+        c.local = self._cerebros(dict(base, local_url=local("3", 0.99))).local
         for k in range(18):  # 2 discordâncias: (18+9)/(18+2+10) = 0,90
             c.decidir(f"Pergunta {k}?", ops, 3)
         fim = time.time() + 3
@@ -3263,6 +3305,10 @@ class TestPiloto(unittest.TestCase):
         while not tocados and time.time() < fim:
             time.sleep(0.02)
         p.encerrar()
+        fim = time.time() + 2
+        while p.cerebros.local.c is not None and time.time() < fim:
+            time.sleep(0.01)
+        self.assertIsNone(p.cerebros.local.c)
         self.assertEqual(tocados[0], (640, 1200))  # "Canberra" estava agora na 1ª posição
         e = p.estado()
         self.assertEqual(e["ultimas"][0]["escolha"], "Canberra")

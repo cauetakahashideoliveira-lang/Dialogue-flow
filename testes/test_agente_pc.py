@@ -94,7 +94,8 @@ class TestAgentePC(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=60) as r:
                 return r.status, json.loads(r.read())
         except urllib.error.HTTPError as e:
-            return e.code, json.loads(e.read() or b"{}")
+            with e:
+                return e.code, json.loads(e.read() or b"{}")
 
     def chamar(self, nome, **args):
         st, r = self.rpc("tools/call", {"name": nome, "arguments": args})
@@ -118,7 +119,8 @@ class TestAgentePC(unittest.TestCase):
             self.assertEqual(r.status, 200)
         with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(urllib.request.Request(url, corpo, cab, method="POST"), timeout=10)
-        self.assertEqual(e.exception.code, 401)
+        with e.exception:
+            self.assertEqual(e.exception.code, 401)
 
     def test_lista_so_ferramentas_pc(self):
         st, r = self.rpc("tools/list")

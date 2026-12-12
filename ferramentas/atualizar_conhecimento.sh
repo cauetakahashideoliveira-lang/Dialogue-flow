@@ -5,7 +5,14 @@ cd "$(dirname "$0")/.."
 graphify update .
 python3 ferramentas/mapa_mcp.py
 graphify cluster-only .
-cp graphify-out/graph.json controle-ir/conhecimento/graph.json
+# O leitor da missão deve enxergar uma cópia completa mesmo se a cópia for interrompida.
+mkdir -p controle-ir/conhecimento
+temporario=$(mktemp controle-ir/conhecimento/.graph.XXXXXXXX)
+trap 'rm -f -- "$temporario"' EXIT
+cp graphify-out/graph.json "$temporario"
+chmod 644 "$temporario"
+mv -f -- "$temporario" controle-ir/conhecimento/graph.json
+trap - EXIT
 for habilidade in best-tool god-mode godmode graphify; do
   origem=".claude/skills/$habilidade"
   destino="controle-ir/conhecimento/skills/$habilidade"

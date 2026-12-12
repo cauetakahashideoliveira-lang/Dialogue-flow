@@ -86,6 +86,19 @@ class TestMedirTokens(unittest.TestCase):
         self.assertEqual(r["tokens"]["pensamento"], 200)
         self.assertEqual(r["chamadas"], 1)  # as chamadas continuam vindo da transcrição
 
+    def test_transcricao_de_subagente_tem_contexto_e_peso(self):
+        # No arquivo do subagente todas as chamadas são laterais; antes o contexto saía 0.
+        caminho = self._sessao([
+            _assistente("r1", 0, escrita=4000, ferramenta=("t1", "WebFetch"), lateral=True),
+            _resultado("t1", "y" * 7000),
+            _assistente("r2", 4000, escrita=2000, lateral=True),
+        ])
+        r = medir_tokens.analisar(caminho)
+        self.assertTrue(r["transcricao_de_subagente"])
+        self.assertEqual(r["chamadas_subagentes"], 2)
+        self.assertEqual(r["contexto"]["primeira_chamada"], 4002)
+        self.assertEqual(r["por_ferramenta"]["WebFetch"]["peso_tokens"], 2000)
+
     def test_linha_de_comando_resume_e_aceita_pasta(self):
         caminho = self._sessao([_assistente("r1", 100, ferramenta=("t1", "Read")),
                                 _resultado("t1", "abc"), _assistente("r2", 200)])

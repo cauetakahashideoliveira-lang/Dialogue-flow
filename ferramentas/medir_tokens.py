@@ -107,10 +107,14 @@ def analisar(caminho: Path) -> dict:
                             })
 
     principais = [chamadas[r] for r in ordem if not chamadas[r]["lateral"]]
+    # Na transcrição de um subagente todas as chamadas são laterais: aí elas são as principais.
+    so_subagente = not principais
+    if so_subagente:
+        principais = [chamadas[r] for r in ordem]
     # Quantas chamadas principais houve depois de cada posição, no mesmo segmento.
     for r in resultados:
         r["relido"] = sum(1 for i, rid in enumerate(ordem)
-                          if i >= r["posicao"] and not chamadas[rid]["lateral"]
+                          if i >= r["posicao"] and (so_subagente or not chamadas[rid]["lateral"])
                           and chamadas[rid]["segmento"] == r["segmento"])
         r["peso_tokens"] = int(r["chars"] / CHARS_POR_TOKEN * r["relido"])
 
@@ -146,7 +150,8 @@ def analisar(caminho: Path) -> dict:
         "arquivo": str(caminho),
         "chamadas": len(chamadas),
         "chamadas_principais": len(principais),
-        "chamadas_subagentes": len(chamadas) - len(principais),
+        "chamadas_subagentes": len(chamadas) if so_subagente else len(chamadas) - len(principais),
+        "transcricao_de_subagente": so_subagente,
         "compactacoes": segmento,
         "custo_usd_registrado": custo_usd,
         "tokens": dict(tot),

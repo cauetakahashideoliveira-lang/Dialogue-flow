@@ -1,125 +1,234 @@
-# Orquestra: muitos agentes com pouco token (plano Max)
+# Orquestra: economia de tokens integrada ao Claude (plano Max)
 
-Objetivo: gastar o mínimo da cota do Max sem perder qualidade nem nenhuma função, em trabalho real (sites,
-aplicações, código, a casa) e com muitos agentes ao mesmo tempo (30–40). O princípio: **o maestro decide, os músicos
-leem.** O modelo forte trabalha com contexto pequeno; os modelos baratos absorvem o material bruto e somem, levando o
-contexto deles junto.
+> Dossiê para arquitetar a estrutura. Foi escrito pelo Claude Code em 12/12/2026, a partir de medições das sessões
+> reais do dono. A implantação será feita pelo Claude Code neste repositório, e este arquivo é a referência do projeto.
 
-## 1. O que a medição mostrou (12/12/2026)
+## 1. O pedido
 
-Medidor: `python3 ferramentas/medir_tokens.py [transcrição.jsonl | pasta]` (lê as transcrições do Claude Code). O
-custo é o equivalente em API que o próprio Claude Code registra; no Max não há cobrança por token, mas é a melhor medida
-do peso na cota (o `/usage` mostra a cota de verdade).
+O dono quer gastar bem menos da cota do plano Max, em todos os projetos, sem perder qualidade (de preferência
+ganhando), e sem pensar nisso no dia a dia.
 
-| Sessão | Custo equivalente | Releitura do contexto | Saída (com pensamento) | Contexto por chamada |
+- **Integração completa ("liga uma vez e esquece").** Depois de instalada, ele usa o Claude normalmente: Opus 5.5 no
+  esforço máximo ("Ultra"). A economia funciona por baixo, sem ele pedir.
+- **Nada do operacional atual pode se perder:** conectores, celular, PC, Central, skills e testes.
+- **Trabalho real:** sites, aplicações e código, além da automação da casa (celular e PC pelo conector Controle Geral).
+- **Muitos agentes juntos (30 a 40)** quando a tarefa pedir.
+- **Plano Max (assinatura):** sem API paga por token.
+- **Sem modelo local:** o Qwen do PC fica fora.
+
+## 2. O ambiente hoje
+
+- **Onde roda:** quase tudo em sessões do Claude Code na nuvem, abertas pelo celular (Android e iOS) e pelo app de
+  desktop.
+  - Cada sessão é um contêiner novo que começa do ramo principal do repositório.
+  - O trabalho vai para um ramo da sessão e só entra no principal por merge aprovado pelo dono.
+  - Versão: Claude Code 2.1.346, com o Opus 5.5 (janela de até 1 milhão de tokens) no esforço máximo.
+- **Também:** o chat do claude.ai, com os mesmos conectores, e o Claude Code no PC Windows, pouco usado.
+- **Conectores da conta (MCP):**
+  - Controle Geral: a casa (celular Android e PC Windows), servido pela Central, um Cloudflare Worker do dono;
+  - Higgsfield (228 ferramentas), Gmail (31), Google Drive (15), Claude Docs e artefatos.
+
+  As ferramentas MCP entram "adiadas": só o nome fica no contexto até a ferramenta ser usada.
+- **Ajustes da plataforma nas sessões na nuvem** (lidos nas variáveis de ambiente):
+  - a compactação automática só acontece em 92% da janela (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=92`);
+  - subagente não pode criar subagente (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`);
+  - a sincronização de plugins da conta está ligada (`CLAUDE_CODE_SYNC_PLUGINS=1`), mas hoje não há nenhum plugin.
+- **O que chega sozinho a toda sessão na nuvem** (pela documentação; skills e sincronização conferidas no contêiner):
+  - **chega:**
+    - skills e plugins adicionados na conta do claude.ai, em Personalizar > Plugins: envio de um .zip ou um
+      marketplace no GitHub, que pode ser privado se o app do Claude no GitHub tiver acesso;
+    - o `.claude/` do repositório (agentes, skills, hooks), em sessões de um repositório só;
+  - **não chega:** o CLAUDE.md e as configurações do usuário (`~/.claude`), os plugins instalados pelo terminal e os
+    marketplaces declarados no repositório;
+  - **ajuste que vale para todas as sessões:** variáveis de ambiente do ambiente da nuvem, como
+    `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, que a documentação cita.
+- **Repositórios:** um por projeto. Este (celular, Central e PC) é o principal; há outros, como edição de vídeo e
+  pesquisas.
+- **Regras de segurança da casa que a estrutura não pode afrouxar:**
+  - o sistema fica desarmado por padrão;
+  - só o dono arma, destrava ou aprova, no celular ou na Central;
+  - nenhuma aprovação é contornada;
+  - segredos ficam fora do repositório.
+
+## 3. Medições (12/12/2026)
+
+**Fontes:** os totais que o próprio Claude Code registra por sessão (`modelUsage`) e o medidor
+`ferramentas/medir_tokens.py`, que lê as transcrições.
+
+**Como ler o custo:** é o equivalente em API. No Max não há cobrança por token, mas essa é a melhor medida do peso na
+cota; a cota real aparece no `/usage`. A divisão usa as proporções de preço em relação à entrada:
+- leitura de cache: 0,1;
+- gravação no cache: 1,25 (5 min) ou 2 (1 h);
+- saída: 5.
+
+| Sessão (tipo) | Custo equiv. | Releitura do contexto | Gravação no cache | Saída (% de pensamento) |
 |---|---|---|---|---|
-| Esta (ambiente + PC/Ollama), ~118 chamadas | US$ 12,05 | 29,1 M tokens = 65% | 187 mil = 21% | 1ª 85 mil; mediana 260 mil; máx. 368 mil |
-| Edição de vídeo (03/12) | US$ 8,88 | 26,1 M tokens ≈ 74% | 70 mil ≈ 10% | ≈ 240 mil no fim |
+| Aparelhos da casa, 2 dias | US$ 105,06 | 155 M tokens · 46% | 4,1 M · 22% | 2,17 M · 32% (61%) |
+| Pesquisa de campo + PDF de 34 páginas | US$ 24,89 | 51 M · 59% | 0,8 M · 18% | 0,40 M · 23% (45%) |
+| Ambiente + otimização do PC | US$ 12,05 | 29 M · 65% | 0,3 M · 14% | 0,19 M · 21% (75%) |
+| Edição de vídeo | US$ 8,88 | 26 M · 74% | 0,3 M · 16% | 0,07 M · 10% (21%) |
+| Uma pergunta de matemática | US$ 0,46 | 0,1 M | 0,05 M | 0,003 M |
 
-1. **O custo está em reler o contexto, não no trabalho.** Toda chamada ao modelo relê o contexto inteiro (do cache,
-   mais barato, mas não de graça). Numa sessão de ~118 chamadas com 260 mil de mediana, isso dá 29 milhões de
-   tokens. Na sessão de vídeo, uma resposta curta (201 tokens de saída) custou US$ 0,06 porque releu 241 mil tokens.
-2. **Cada chamada começa com ~85 mil tokens fixos** (sistema, ferramentas, conectores, skills, CLAUDE.md). Só uns
-   12 mil dependem de nós: nomes e instruções dos conectores que não servem para programar (Higgsfield: 228
-   ferramentas; Gmail: 31; Drive: 15) e o CLAUDE.md (~3 mil). O resto é da plataforma.
-3. **O contexto cresce até 250–370 mil porque a sessão principal faz tudo**: lê saídas longas, acompanha tarefas
-   demoradas (18 consultas ao `pc_tarefa` só no benchmark do PC), escreve scripts grandes pela ferramenta (o texto
-   enviado também fica no contexto) e recebe resultados de 5–12 KB (`consultar`: 7 KB relidos 89 vezes).
-4. **Tudo rodou no Opus, no esforço máximo, sem nenhum subagente.** Três quartos da saída desta sessão foram
-   pensamento (141 mil de 187 mil).
-5. **Aviso de tarefa em segundo plano acorda a sessão grande**: cada aviso relê o contexto inteiro.
-6. **O CLAUDE.md manda ler `docs/estado-atual.md` (74 KB ≈ 21 mil tokens) e o `GRAPH_REPORT.md` (27 KB ≈ 8 mil)
-   no começo.** Quem obedece carrega 29 mil tokens que serão relidos em todas as chamadas seguintes.
+1. **O grosso do custo é o contexto.** Toda chamada ao modelo relê o contexto inteiro: vem do cache, mais barato,
+   mas não de graça. Somando a releitura e a gravação no cache, o contexto responde por 68% a 90% do custo. A
+   resposta em si fica com 10% a 32%.
+2. **Toda chamada já começa com uns 82 a 85 mil tokens.** Composição medida na primeira chamada:
 
-Estimativa para esta sessão com a Orquestra: o maestro faria ~70 chamadas com ~120 mil de contexto, e o operador
-(Sonnet) faria o acompanhamento do PC com ~45 mil. O custo cairia para **cerca de metade**. Meta da fase 1: −40%
-medido numa tarefa típica.
+   | Parte | Tokens |
+   |---|---|
+   | Plataforma (sistema, ferramentas embutidas e da nuvem) | ~61 mil |
+   | Nomes de ferramentas dos conectores (71% são do Higgsfield) | ~7 mil |
+   | Instruções dos conectores | ~7 mil |
+   | Lista de skills | ~6 mil |
+   | CLAUDE.md | ~3 mil |
+   | Lista de agentes | ~1,5 mil |
 
-## 2. A estrutura
+   Numa pergunta simples, esse contexto fixo é cerca de 85% do custo.
+3. **O problema são as sessões longas.** O contexto da sessão principal chega a 240–370 mil tokens; nesta sessão a
+   mediana foi de 260 mil. A sessão de 2 dias custou US$ 105: releu 155 milhões de tokens e gastou 1,3 milhão em
+   pensamento.
+4. **Ninguém delega.** Nenhuma das cinco sessões usou subagente, e todas rodaram no Opus, no esforço máximo.
+5. **Delegar funciona.** Um subagente Haiku leu a documentação do Claude Code para esta sessão:
+   - começou com 5 mil tokens de contexto, contra 85 mil da sessão principal;
+   - leu 166 mil tokens de páginas;
+   - devolveu uns 1,5 mil à sessão principal.
 
-### 2.1 Maestro (a sessão principal)
-- Modelo forte (Opus ou Fable), esforço alto; máximo só em decisão difícil.
-- **Não lê material bruto.** Logs, saídas longas, varreduras, benchmarks e acompanhamento de tarefas vão para o
-  elenco. O maestro planeja, escreve os cartões, confere resultados curtos, revisa diffs e fala com o dono.
-- **Orçamento de contexto: até ~120 mil.** Passou disso: compacta com foco ou passa o bastão para uma sessão nova.
-- Uma tarefa por sessão; a continuidade vem do bastão (arquivo curto), não da conversa.
+   Se a sessão principal tivesse lido essas páginas, elas seriam relidas em todas as chamadas seguintes.
+6. **Saída grande fica no contexto até a próxima compactação.** Uma saída de 12 KB foi relida 103 vezes. O resumo do
+   celular (`consultar`, 7 KB) foi relido 89 vezes.
+7. **Aviso de tarefa em segundo plano acorda a sessão grande.** Cada aviso relê o contexto inteiro. Na sessão de
+   vídeo, uma resposta de 201 tokens custou US$ 0,06 porque releu 241 mil.
+8. **O CLAUDE.md deste repositório manda ler dois documentos no início (uns 29 mil tokens).** Quem obedece paga isso
+   em toda chamada seguinte.
 
-### 2.2 Elenco (`.claude/agents/`)
-Cada agente tem só as ferramentas de que precisa (menos ferramentas = prompt menor) e, quando não precisa das regras
-do projeto, `omitClaudeMd: true`.
+## 4. O que o Claude Code oferece
 
-| Agente | Modelo | Esforço | Ferramentas | Devolve |
-|---|---|---|---|---|
-| batedor | haiku | baixo | Read, Grep, Glob | onde está (arquivo:linha) + 10 linhas |
-| leitor | haiku | baixo | Read, Grep, Glob, Bash de leitura | resposta a UMA pergunta sobre material longo, ≤ 10 linhas |
-| testador | haiku | baixo | Bash, Read | só as falhas (nome + 5 linhas) e as contagens |
-| documentador | haiku | baixo | Read, Edit, Write | docs atualizados pelas regras do projeto |
-| executor | sonnet | médio | Read, Edit, Write, Bash, Grep, Glob; worktree em paralelo | o que mudou, teste que passou, pendências (≤ 15 linhas) |
-| designer | sonnet | médio | executor + Playwright | telas prontas + 1–2 capturas para o maestro |
-| pesquisador | sonnet | médio | WebSearch, WebFetch | resumo com fontes, ≤ 20 linhas |
-| operador | sonnet | médio | Controle Geral (celular e PC) + Bash | resultado de rotinas longas nos aparelhos |
-| revisor | opus | alto | Read, Grep, Glob, Bash (git diff) | problemas do diff contra o critério de aceite |
+Fonte: documentação oficial, lida em 12/12/2026.
 
-### 2.3 Cartão de tarefa e retorno curto
-- Cartão (≤ 30 linhas): objetivo; arquivos; **critério de aceite** (comando que tem que passar); limites (o que não
-  tocar); formato de retorno.
-- O agente devolve no máximo 15 linhas. Detalhe longo vai para `.orquestra/relatorios/<tarefa>.md`, e o maestro abre
-  só se precisar.
+- **Subagentes** (`.claude/agents/*.md`). Campos:
+  - `model`: haiku, sonnet, opus, fable, um ID de modelo ou inherit;
+  - `tools` e `disallowedTools`, `effort`, `maxTurns`, `isolation: worktree`, `background`;
+  - `skills`, `mcpServers`, `hooks`, `memory`, `omitClaudeMd`, `autoCompactWindow`, `permissionMode`, `initialPrompt`.
 
-### 2.4 Saídas curtas automáticas
-- Hook `PostToolUse` com `updatedToolOutput` (vale para o Bash e para as ferramentas MCP): saída acima de ~8 mil
-  caracteres vira começo + fim + linhas de erro; a saída inteira fica em `.orquestra/saidas/` e o modelo recebe o
-  caminho. Nada se perde, só sai do contexto.
-- `consultar` do celular compacto por padrão (19 KB → ~1 KB), com o detalhe sob pedido.
+  Rodam pelo menos 20 em paralelo, e `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` sobe esse teto. Cada um tem contexto
+  próprio e devolve só o relatório.
+- **Equipes de agentes** (experimental, `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`):
+  - cada companheiro tem contexto próprio e caixa de mensagens, e pode usar outro modelo;
+  - todos compartilham uma lista de tarefas.
 
-### 2.5 Contexto fixo mínimo
-- CLAUDE.md com até ~60 linhas (regras + índice). As seções longas (celular, PC, Central, PS4, agente de tela,
-  publicação) viram skills, que só carregam quando o assunto aparece.
-- "Leia primeiro estado-atual.md" vira "busque na memória": índice curto + busca.
-- Conectores que não servem para programar ficam desligados nas sessões de código e continuam no chat.
+  A documentação avisa que gastam bem mais tokens e recomenda Sonnet.
+- **Hooks** (34 eventos):
+  - `PostToolUse` pode trocar a saída de qualquer ferramenta, inclusive MCP, antes que o modelo a veja
+    (`updatedToolOutput`);
+  - `PreToolUse` reescreve a entrada;
+  - `SessionStart` injeta contexto;
+  - também há `PreCompact`/`PostCompact`, `SubagentStart`/`SubagentStop`, `Stop` e `SessionEnd`.
+- **Linha de status:** recebe o uso do contexto, o custo, o esforço e as cotas de 5 h e de 7 dias (`rate_limits`).
+- **Plugins:** empacotam agentes, skills, hooks, servidores MCP, estilos de saída, executáveis (`bin/`) e fluxos.
+  - Na nuvem, valem os plugins adicionados na conta do claude.ai, que são sincronizados quando a sessão começa.
+  - No terminal, valem os instalados com `claude plugin install`.
+  - A documentação diz que, num plugin sincronizado, skills, agentes, hooks e MCP carregam no terminal; não detalha a
+    nuvem.
+- **Modelos e esforço:**
+  - aliases `opusplan`, `sonnet`, `haiku`, `best` e `fable`;
+  - esforço por sessão, por modelo e por agente;
+  - `CLAUDE_CODE_SUBAGENT_MODEL` define o modelo dos subagentes.
+- **Compactação:** `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (ou `autoCompactWindow`), mais instruções de compactação no
+  CLAUDE.md.
+- **Guia oficial de custos:**
+  - limpar o contexto entre tarefas e compactar com foco;
+  - Sonnet para trabalho leve e Haiku em subagentes simples;
+  - desligar servidores MCP sem uso e filtrar saídas com hooks;
+  - mover fluxos do CLAUDE.md para skills e manter o CLAUDE.md com menos de 200 linhas;
+  - reduzir o esforço e delegar o trabalho verboso.
+- **As cotas de 5 h e semanal são compartilhadas entre os modelos:** mais agentes aceleram o trabalho, mas não
+  aumentam a cota.
 
-### 2.6 Memória fora do contexto
-- `ferramentas/memoria.py buscar "pergunta"`: 5 trechos curtos com o caminho; busca local, sem modelo, custo zero.
-  O graphify continua para o código.
-- Documentos grandes viram notas pequenas com índice (como `docs/aparelhos/`).
-- Bastão: `/bastao` escreve até 20 linhas (feito, decidido, próximo passo). A sessão seguinte recebe isso no início.
-  Como cada sessão na nuvem começa do ramo principal, o lugar certo do bastão e da memória é a Central (ferramentas
-  `memoria_*` no Controle Geral): assim vale em toda sessão, no chat e no celular.
+## 5. Proposta inicial do Claude Code, como base para o Astra melhorar
 
-### 2.7 Painel de combustível
-Linha de status com o contexto atual, a cota de 5 h e a semanal (%) e o custo equivalente. Com a cota de 5 h acima
-de 70%, o maestro reduz o paralelismo.
+Princípio: **o maestro decide, os músicos leem.** O Opus no esforço máximo continua sendo o cérebro, mas trabalha com
+contexto pequeno e só nas decisões. O material bruto e o trabalho mecânico vão para agentes mais baratos, e o contexto
+deles some quando terminam.
 
-## 3. Trinta, quarenta agentes
-- **Subagentes**: é o caminho barato. Pelo menos 20 rodam juntos (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` sobe esse
-  teto) e há até 3 níveis de aninhamento. Cada um tem contexto próprio e pequeno e devolve só a conclusão.
-- **Equipes de agentes** (experimental, `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`): servem quando os agentes precisam
-  conversar entre si. A documentação diz que gastam bem mais tokens. Ficam para casos específicos, com Sonnet.
-- **Sessões na nuvem em paralelo** (`create_session`): para trabalho grande e independente, como um site inteiro,
-  cada uma no seu ramo. Cada chamada carrega os 85 mil fixos, então só compensam em trabalho grande.
-- **Limite real**: a cota de 5 h e a semanal são compartilhadas entre os modelos. Mais agentes aceleram o trabalho,
-  mas não aumentam a cota. O que rende mais trabalho por cota é o modelo certo, o contexto pequeno e os scripts.
+1. **Distribuição "liga uma vez":** um plugin "orquestra" com agentes, skills, hooks e medidor.
+   - O marketplace fica num repositório privado no GitHub e é adicionado uma vez no claude.ai (Personalizar >
+     Plugins). A partir daí, o plugin chega sozinho a toda sessão na nuvem, em qualquer repositório, e à aba Code do
+     app. Para atualizar, basta publicar no repositório.
+   - No PC, o mesmo marketplace entra com `claude plugin install`.
+   - O que o plugin não leva (limite de compactação, teto de paralelismo) vai, uma vez, como variável de ambiente
+     nos ambientes da nuvem.
+   - Primeiro teste da implantação: confirmar que os hooks e os agentes do plugin carregam na nuvem. Se não
+     carregarem, o mesmo kit vai para o `.claude/` de cada repositório por um script.
+2. **Delegação automática:** agentes com descrição "use proativamente" e regras do maestro injetadas pelo plugin no
+   `SessionStart`. Assim o Opus delega sozinho, sem o dono pedir.
+3. **Elenco.** Modelo e esforço ficam fixos na definição, porque o maestro está no Opus:
 
-## 4. n8n, "roteador de LLM" e o Qwen local
-- **Roteador (LiteLLM/OpenRouter) no Claude Code: não.** O Max só vale falando direto com a Anthropic; com roteador,
-  passa a ser chave de API paga por token. Quem faz a rota é o elenco, com um modelo por papel.
-- **n8n**: entra para fluxos repetitivos com serviços externos (publicar site, webhooks, agendas, integrações). O
-  Claude chama o fluxo e recebe uma linha, em vez de fazer 15 passos. Ele não reduz tokens sozinho, e as capacidades
-  do Controle Geral já fazem esse papel no celular e no PC. Entra na fase 3, quando houver um fluxo concreto.
-- **Qwen local (grátis)**: ajudante para resumir ou extrair material que já está no PC, uma tarefa por vez
-  (~28 tokens/s). Entra na fase 3, depois de medir a qualidade numa tarefa real.
+   | Papel | Modelo | Esforço | Ferramentas | Devolve |
+   |---|---|---|---|---|
+   | batedor (acha coisas) | haiku | baixo | Read, Grep, Glob | arquivo:linha + 10 linhas |
+   | leitor (logs, docs, saídas longas) | haiku | baixo | Read, Grep, Glob, Bash só de leitura | resposta a uma pergunta, até 10 linhas |
+   | testador | haiku | baixo | Bash, Read | só as falhas e as contagens |
+   | documentador | haiku | baixo | Read, Edit, Write | docs no padrão do projeto |
+   | executor (código) | sonnet | médio | Read, Edit, Write, Bash, Grep, Glob; worktree | o que mudou e o teste que passou, até 15 linhas |
+   | designer (sites e telas) | sonnet | médio | as do executor + Playwright | telas e 1–2 capturas |
+   | pesquisador (web) | sonnet | médio | WebSearch, WebFetch | resumo com fontes, até 20 linhas |
+   | operador (celular e PC) | sonnet | médio | Controle Geral + Bash | resultado de rotinas longas |
+   | revisor | opus | alto | Read, Grep, Glob, git diff | problemas do diff frente ao critério de aceite |
+4. **Cartão de tarefa:**
+   - objetivo, arquivos e limites;
+   - critério de aceite objetivo: teste, build ou captura;
+   - formato do retorno.
 
-## 5. Fases (cada uma medida com o medidor)
-- **Fase 0 (feita):** medidor e linha de base.
-- **Fase 1:** elenco, hook de saídas curtas, CLAUDE.md enxuto com skills, painel de combustível, regras do maestro.
-  Meta: contexto mediano do maestro abaixo de 120 mil e −40% de custo equivalente numa tarefa típica.
-- **Fase 2:** memória e bastão na Central (valem em toda sessão), `consultar` compacto, conectores por projeto e o
-  kit instalável em outros repositórios e no PC.
-- **Fase 3:** fábrica de sites e apps (fluxo padrão com testes e capturas), Qwen local e n8n onde houver fluxo
-  concreto.
+   Detalhe longo vai para arquivo, não para o contexto.
+5. **Saídas curtas automáticas:** um hook `PostToolUse` corta saídas grandes, deixando o começo, o fim e as linhas de
+   erro. A íntegra fica em arquivo, e o modelo recebe o caminho.
+6. **Contexto fixo mínimo:**
+   - conectores que não servem para programar ficam desligados nas sessões de código, mas continuam no chat;
+   - o CLAUDE.md fica curto e o resto vira skill;
+   - "leia primeiro" é trocado por busca.
+7. **Higiene de contexto automática:**
+   - compactar mais cedo, por exemplo em 200–250 mil tokens em vez de 92% de 1 milhão, com instruções do que
+     preservar;
+   - trocar de sessão com um bastão curto quando a tarefa muda.
+8. **Memória fora do contexto:**
+   - busca local nos documentos, que devolve 5 trechos em vez de arquivos inteiros;
+   - memória e bastão guardados na Central, para valer em toda sessão, no chat e no celular.
+9. **Painel e medição:** linha de status com o contexto e as cotas, e o medidor rodando no fim das tarefas grandes.
+10. **Escala:**
+    - fan-out plano a partir do maestro, porque na nuvem subagente não cria subagente;
+    - teto de paralelismo ajustado pela cota de 5 h;
+    - equipes só quando os agentes precisam conversar;
+    - sessões paralelas na nuvem para trabalhos grandes e independentes, cada uma no seu ramo.
 
-## 6. Como não perder qualidade
-- O modelo forte continua decidindo, planejando e revisando. Só saem dele a leitura bruta e o trabalho mecânico.
-- Todo cartão tem critério de aceite objetivo (teste, build, captura): nada é aceito pela palavra do agente.
-- O revisor (modelo forte) lê o diff antes de juntar.
-- Tarefa difícil ou sensível (segurança, arquitetura, bug delicado) fica com o modelo forte do começo ao fim.
+**Decisões já tomadas:**
+- **Sem roteador de modelos no Claude Code.** Ele exigiria API paga e tiraria o uso do Max.
+- **Sem modelo local.**
+- **n8n só para fluxos repetidos com serviços externos.** Não é a peça da economia.
+
+**Estimativa:** aplicada à sessão do PC (US$ 12,05), a estrutura teria custado cerca de metade:
+- o maestro faria umas 70 chamadas, com uns 120 mil tokens de contexto;
+- o acompanhamento do PC ficaria num agente Sonnet, com uns 45 mil.
+
+## 6. O que o Astra precisa decidir
+
+1. **Distribuição:** o plugin da conta serve como canal principal? O que fazer se os hooks dele não carregarem na
+   nuvem? Como atualizar sem o dono pensar?
+2. **Delegação:** como fazer o Opus no esforço máximo delegar sozinho, de forma confiável e sem perder qualidade? Por
+   exemplo: descrições dos agentes, regras injetadas ou hooks que impedem o maestro de ler material bruto grande.
+3. **Compactação:** qual limite de compactação e qual regra de troca de sessão preservam a qualidade?
+4. **Elenco:** quais papéis, com qual modelo e esforço? Quando usar Sonnet, Haiku ou Opus?
+5. **Escala:** como orquestrar 30 a 40 agentes com o aninhamento desligado? Fan-out do maestro, equipes ou sessões
+   paralelas? E o git: worktrees, ramos e merge.
+6. **Memória:** onde guardar, para valer em toda sessão e no chat? No repositório, na Central (Cloudflare) ou nas
+   skills da conta?
+7. **Medição:** como medir o ganho sempre, com metas e alarmes, já que o Max só mostra a cota no `/usage` e na linha
+   de status?
+8. **Qualidade:** quais são os riscos e como evitá-los?
+
+## 7. Critérios de sucesso
+
+- O dono não muda o jeito de usar: Opus 5.5, esforço máximo, qualquer repositório, no celular ou no desktop.
+- O custo equivalente por tarefa típica cai pelo menos 40%, medido.
+- A mediana do contexto da sessão principal fica abaixo de 120 mil tokens, e o contexto nunca passa de 250 mil.
+- Nenhuma função se perde, e os testes do projeto continuam passando.
+- A qualidade fica igual ou melhor: toda tarefa tem critério de aceite objetivo e passa pela revisão do modelo forte.

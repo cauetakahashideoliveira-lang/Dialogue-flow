@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITULO__</title>
+<meta name="claude:search" content="Maquete 3D de uma sala medida por sonar acústico, com um celular deitado na mesa e sem câmera: paredes, teto, mesa, pessoas e objetos, cada medida com o seu grau de confiança. Dá para girar e aproximar a maquete com o dedo ou o mouse, ver de cima, de frente ou de lado e copiar o modelo em formato OBJ. Também conhecida como levantamento por eco, ecolocalização ou planta 3D do ambiente.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE técnico e calmo, como a prancha de um levantamento de arquitetura
+   IDEA a maquete de estudo de um arquiteto: caixa de concreto aberta, com cotas e a certeza de cada parede
+   PICTURE a sala em 3D, grande e girável: paredes medidas em traço cheio, estimadas tracejadas, celular amarelo na mesa
+   COLOUR branco e preto, planos cor de concreto, amarelo de segurança só no celular; à noite #1a1a19
+   TYPE Hanken Grotesk 500 em títulos, cotas e rótulos; 400 no texto
+   LAYOUT laptop: título no alto, maquete larga à esquerda e medidas à direita; celular: título, maquete, botões, medidas */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#151514,#efefe9);--mut:light-dark(#5a5a55,#a9a9a1);--plane:light-dark(#e3e3df,#262624);--faint:light-dark(#c4c4bd,#45453f);--floor:light-dark(#f7f7f4,#30302d);--wall:light-dark(#cdcdc7,#3e3e3a);--desk:light-dark(#8d8d86,#7a7a72);--y:#ffe600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.plane{background:var(--plane)}
+h1{font-weight:500;font-size:clamp(30px,4.2vw,46px);line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0 0 12px;max-width:26ch}
+h2{font-weight:500;font-size:22px;line-height:1.2;margin:0 0 14px}
+h2+ol,h2+ul{margin-top:0}
+p{margin:0 0 12px;max-width:68ch}
+.lede{color:var(--mut)}
+.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:clamp(20px,3vw,52px);align-items:start;margin-top:26px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,52px);align-items:start}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+.fig{position:relative;aspect-ratio:4/3;max-height:78vh;min-height:300px;background:var(--plane)}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.fig canvas:active{cursor:grabbing}
+.fig canvas:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+.zoom{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{padding:0;width:44px;font-size:20px;line-height:1}
+@media(max-width:600px){.fig{aspect-ratio:1/1}}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:15px;font-weight:500;min-height:44px;min-width:44px;padding:0 14px;border:1.5px solid var(--ink);border-radius:0;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{background:var(--plane)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:14px 0 0;padding:0;list-style:none}
+.leg li{display:flex;align-items:center;gap:8px}
+.leg svg{flex:none;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:72ch}
+dl{margin:0;border-top:2px solid var(--ink)}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:11px 0;border-bottom:1px solid var(--faint)}
+dt{font-size:14px;color:var(--mut)}
+dd{margin:0}
+.v{font-size:25px;font-weight:500;line-height:1.15;white-space:nowrap}
+.v small{font-size:15px;color:var(--mut);font-weight:400}
+.p{grid-column:1/-1;font-size:14px;color:var(--mut)}
+.c{grid-row:1/3;grid-column:2;font-size:13px;white-space:nowrap;display:flex;gap:3px;align-items:center;align-self:start;padding-top:3px}
+.c i{display:inline-block;width:9px;height:9px;border:1.5px solid var(--ink)}
+.c i.f{background:var(--ink)}
+.c span{margin-left:5px}
+ul.q,ol{margin:0 0 22px;padding-left:1.2em}
+ul.q li,ol li{margin-bottom:9px;max-width:64ch}
+.copia{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+#aviso{font-size:14px}
+details{margin-top:10px;font-size:14px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+pre{overflow:auto;max-height:220px;background:var(--bg);border:1px solid var(--faint);padding:10px;font-size:13px;margin:0}
+footer{font-size:14px;color:var(--mut)}
+.k0{color:var(--bg)}.k1{color:var(--ink)}.k2{color:var(--mut)}.k3{color:var(--faint)}.k4{color:var(--plane)}.k5{color:var(--floor)}.k6{color:var(--wall)}.k7{color:var(--desk)}.k8{color:var(--y)}
+#amostras{display:none}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <h1>__H1__</h1>
+  <p class="lede">__LEDE__</p>
+  <div class="grid">
+    <figure>
+      <div class="fig" id="fig"><canvas id="tela" tabindex="0" role="img" aria-label="Maquete 3D da sala"></canvas>
+        <div class="zoom"><button type="button" id="mais" aria-label="Aproximar">+</button><button type="button" id="menos" aria-label="Afastar">−</button></div>
+      </div>
+      <div class="bar">
+        <div class="seg" role="group" aria-label="Vista">
+          <button type="button" id="v3d" data-v aria-pressed="true">3D</button>
+          <button type="button" id="vcima" data-v aria-pressed="false">De cima</button>
+          <button type="button" id="vfrente" data-v aria-pressed="false">De frente</button>
+          <button type="button" id="vlado" data-v aria-pressed="false">De lado</button>
+        </div>
+        <div class="seg" role="group" aria-label="Mostrar na maquete">
+          <button type="button" id="tpessoas" data-t="pessoas" aria-pressed="true">Pessoas</button>
+          <button type="button" id="tobjetos" data-t="objetos" aria-pressed="true">Objetos</button>
+          <button type="button" id="tcotas" data-t="cotas" aria-pressed="true">Cotas</button>
+        </div>
+      </div>
+      <ul class="leg">
+        <li><svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="4"/></svg>superfície sustentada por medição</li>
+        <li><svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2" stroke-dasharray="7 5"/></svg>inferida pelo modelo da sala</li>
+        <li><svg width="26" height="10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2" stroke-dasharray="2 4"/></svg>sem cobertura suficiente</li>
+        <li><svg width="26" height="12" aria-hidden="true"><rect x="1" y="1" width="24" height="10" fill="currentColor" opacity=".14"/><line x1="1" y1="6" x2="25" y2="6" stroke="currentColor" stroke-width="2"/></svg>faixa de incerteza da parede</li>
+        <li><svg width="12" height="20" aria-hidden="true"><rect x="1" y="1" width="10" height="18" rx="2" fill="#ffe600" stroke="currentColor" stroke-width="1.5"/></svg>seu celular</li>
+        <li><svg width="14" height="24" aria-hidden="true"><circle cx="7" cy="5" r="4" fill="currentColor"/><line x1="7" y1="12" x2="7" y2="18" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><line x1="7" y1="18" x2="7" y2="23" stroke="currentColor" stroke-width="2"/></svg>pessoa</li>
+        <li><svg width="26" height="12" aria-hidden="true"><line x1="5" y1="6" x2="21" y2="6" stroke="currentColor" stroke-opacity=".22" stroke-width="10" stroke-linecap="round"/></svg>onde a pessoa pode estar</li>
+        <li><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="currentColor" opacity=".55"/></svg>eco parado na altura da mesa</li>
+        <li><svg width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" fill="none" stroke="currentColor" stroke-dasharray="3 2"/></svg>objeto no teto</li>
+      </ul>
+      <figcaption>Grade de 1 m no chão. Arraste para girar; aproxime com dois dedos, com Ctrl e a roda do mouse ou com os botões; dois toques voltam à vista inicial. <span id="espelho"></span></figcaption>
+    </figure>
+    <dl>__MEDIDAS__</dl>
+  </div>
+</div></section>
+
+<section class="band plane"><div class="wrap two">
+  <div>
+    <h2>O que é medida e o que é estimativa</h2>
+    <ul class="q">__NOTAS__</ul>
+  </div>
+  <div>
+    <h2>Como a maquete é montada</h2>
+    <ol>
+      <li>O celular toca varreduras de som nos dois alto-falantes e grava os dois microfones. Cada eco vira distância: metade do tempo de ida e volta vezes a velocidade do som, corrigida pela temperatura.</li>
+      <li>O teto se separa das paredes pelo eco duplo teto–mesa–teto e pelo alto-falante de cima, virado para ele.</li>
+      <li>A sala é a caixa de quatro paredes em ângulo reto que melhor explica os ecos. As quinas entre parede e teto, acima das cabeças, confirmam cada parede.</li>
+      <li>Pessoas aparecem pelo que muda de um pulso de som para o outro, como a respiração e os gestos. Objetos são ecos fortes que a caixa não explica.</li>
+    </ol>
+    <h2>Levar para outro programa</h2>
+    <p>O modelo também sai em OBJ, em metros, com cada parte num grupo próprio e a confiança no nome de cada parede. Abre no Blender, no Visualizador 3D do Windows e em apps de 3D.</p>
+    <div class="copia"><button type="button" id="copiar">Copiar o modelo em OBJ</button><span id="aviso" role="status"></span></div>
+    <details id="det"><summary>Ver o texto do OBJ</summary><pre id="objtxt"></pre></details>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">__RODAPE__</div></footer>
+<div id="amostras"><i class="k0" data-c="bg"></i><i class="k1" data-c="ink"></i><i class="k2" data-c="mut"></i><i class="k3" data-c="faint"></i><i class="k4" data-c="plane"></i><i class="k5" data-c="floor"></i><i class="k6" data-c="wall"></i><i class="k7" data-c="desk"></i><i class="k8" data-c="y"></i></div>
+<script type="application/json" id="cena">__CENA__</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const C = JSON.parse($('cena').textContent);
+const fig = $('fig'), cv = $('tela'), g = cv.getContext('2d');
+const W = C.sala.largura, L = C.sala.comprimento, H = C.sala.altura;
+const ALVO = [W / 2, L / 2, H * 0.4], DIST = 1.6 * Math.hypot(W, L, H);
+const FONTE = '"Hanken Grotesk", system-ui, sans-serif';
+const ESTILO = {alta: [3, []], media: [2.2, []], baixa: [1.6, [8, 6]], nao_vista: [1.4, [2, 5]]};
+const OPAC = {alta: 0.95, media: 0.8, baixa: 0.55, nao_vista: 0.35};
+const NIVEL = {nao_vista: 0, baixa: 1, media: 2, alta: 3};
+const LUZ = [0.6, 0.45, 0.66];
+const conf = {};
+for (const p of C.paredes) conf[p.lado] = p;
+const nivel = lado => NIVEL[(conf[lado] || {}).confianca] || 0;
+const VISTAS = {v3d: [-34, 30], vcima: [0, 89.5], vfrente: [0, 10], vlado: [nivel('direita') >= nivel('esquerda') ? -90 : 90, 10]};
+const PAREDES = [
+  {lado: 'fundo', q: [[0, 0, 0], [W, 0, 0], [W, 0, H], [0, 0, H]], n: [0, 1, 0]},
+  {lado: 'direita', q: [[W, 0, 0], [W, L, 0], [W, L, H], [W, 0, H]], n: [-1, 0, 0]},
+  {lado: 'frente', q: [[W, L, 0], [0, L, 0], [0, L, H], [W, L, H]], n: [0, -1, 0]},
+  {lado: 'esquerda', q: [[0, L, 0], [0, 0, 0], [0, 0, H], [0, L, H]], n: [1, 0, 0]}
+];
+const CANTOS = [];
+for (const x of [0, W]) for (const y of [0, L]) for (const z of [0, H]) CANTOS.push([x, y, z]);
+const cam = {y: VISTAS.v3d[0], p: VISTAS.v3d[1], z: 1};
+const ver = {pessoas: true, objetos: true, cotas: true};
+const reduz = matchMedia('(prefers-reduced-motion: reduce)');
+let w = 0, h = 0, dpr = 1, ajuste = {s: 1, cx: 0, cy: 0}, alvo = VISTAS.v3d, cor = {}, quadro = 0, anim = null, K = null;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmt = (v, c = 1) => v.toFixed(c).replace('.', ',');
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+function cores() { for (const el of $('amostras').children) cor[el.dataset.c] = getComputedStyle(el).color; }
+function base(y = cam.y, p = cam.p) {
+  const a = y * Math.PI / 180, b = p * Math.PI / 180;
+  const d = [Math.cos(b) * Math.sin(a), -Math.cos(b) * Math.cos(a), Math.sin(b)];
+  return {o: [ALVO[0] + DIST * d[0], ALVO[1] + DIST * d[1], ALVO[2] + DIST * d[2]], f: [-d[0], -d[1], -d[2]],
+          r: [Math.cos(a), Math.sin(a), 0], u: [-Math.sin(a) * Math.sin(b), Math.cos(a) * Math.sin(b), Math.cos(b)]};
+}
+function cru(k, q) {
+  const v = sub(q, k.o), z = dot(v, k.f), zz = Math.max(z, 0.1);
+  return [dot(v, k.r) / zz, -dot(v, k.u) / zz, z];
+}
+function enquadrar(y, p) {
+  const k = base(y, p);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const q of CANTOS) { const [a, b] = cru(k, q); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+  const m = w < 520 ? 26 : 48;
+  return {s: Math.max(1, Math.min((w - 2 * m) / (x1 - x0), (h - 2 * m) / (y1 - y0))), cx: (x0 + x1) / 2, cy: (y0 + y1) / 2};
+}
+function P(q) { const [a, b, z] = cru(K, q), s = ajuste.s * cam.z; return [w / 2 + s * (a - ajuste.cx), h / 2 + s * (b - ajuste.cy), z]; }
+const px = (m, z) => ajuste.s * cam.z * m / Math.max(z, 0.1);
+function caminho(pts) { g.beginPath(); pts.forEach((q, i) => { const s = P(q); if (i) g.lineTo(s[0], s[1]); else g.moveTo(s[0], s[1]); }); }
+function encher(pts, c, a = 1) { if (a <= 0) return; caminho(pts); g.closePath(); g.globalAlpha = a; g.fillStyle = c; g.fill(); g.globalAlpha = 1; }
+function tracar(pts, c, lw, dash = [], a = 1, fechar = false) {
+  caminho(pts); if (fechar) g.closePath();
+  g.globalAlpha = a; g.strokeStyle = c; g.lineWidth = lw; g.setLineDash(dash); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+}
+function circulo(x, y, z, r, n = 18) { const o = []; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; o.push([x + r * Math.cos(a), y + r * Math.sin(a), z]); } return o; }
+
+function chao() {
+  encher([[0, 0, 0], [W, 0, 0], [W, L, 0], [0, L, 0]], cor.floor);
+  for (let x = 1; x < W - 0.05; x++) tracar([[x, 0, 0], [x, L, 0]], cor.faint, 1);
+  for (let y = 1; y < L - 0.05; y++) tracar([[0, y, 0], [W, y, 0]], cor.faint, 1);
+}
+function parede(pa, atras) {
+  const c = (conf[pa.lado] || {}).confianca || 'nao_vista', [lw, dash] = ESTILO[c];
+  if (atras) { encher(pa.q, cor.wall, OPAC[c]); encher(pa.q, cor.ink, 0.11 - 0.15 * Math.max(0, dot(pa.n, LUZ))); }
+  tracar([pa.q[1], pa.q[2]], cor.mut, 1);
+  tracar([pa.q[0], pa.q[3]], cor.mut, 1);
+  tracar([pa.q[0], pa.q[1]], cor.ink, lw, dash);
+  tracar([pa.q[3], pa.q[2]], cor.ink, lw, dash);
+}
+function caixa(x0, y0, z0, x1, y1, z1, c, a = 1) {
+  const V = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+  const F = [[[0, 3, 2, 1], [0, 0, -1]], [[4, 5, 6, 7], [0, 0, 1]], [[0, 1, 5, 4], [0, -1, 0]], [[2, 3, 7, 6], [0, 1, 0]], [[3, 0, 4, 7], [-1, 0, 0]], [[1, 2, 6, 5], [1, 0, 0]]];
+  const m = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], e = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2];
+  for (const [f, n] of F) {
+    if (dot(sub(K.o, [m[0] + n[0] * e[0], m[1] + n[1] * e[1], m[2] + n[2] * e[2]]), n) <= 0) continue;
+    const pts = f.map(i => V[i]);
+    encher(pts, c, a);
+    if (n[2] <= 0) encher(pts, cor.ink, 0.06 + 0.1 * (1 - Math.max(0, dot(n, LUZ))));
+    tracar(pts, cor.ink, 0.8, [], 0.4 * a, true);
+  }
+}
+function mesa() {
+  const m = C.mesa, [cx, cy] = m.centro, a = m.altura, lx = m.largura / 2, ly = m.profundidade / 2;
+  const lw = Math.max(1.5, px(0.035, P([cx, cy, a / 2])[2]));
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) tracar([[cx + sx * (lx - 0.04), cy + sy * (ly - 0.04), 0], [cx + sx * (lx - 0.04), cy + sy * (ly - 0.04), a - 0.03]], cor.desk, lw);
+  caixa(cx - lx, cy - ly, a - 0.03, cx + lx, cy + ly, a, cor.desk);
+  celular(C.celular.pos, C.celular.angulo_graus);
+}
+function celular(pos, ang) {
+  const t = ang * Math.PI / 180, u = [-Math.sin(t), Math.cos(t)], v = [u[1], -u[0]];
+  const [x, y, z] = pos, pt = (s, r) => [x + u[0] * s + v[0] * r, y + u[1] * s + v[1] * r, z + 0.01];
+  const topo = [pt(-0.083, -0.038), pt(-0.083, 0.038), pt(0.083, 0.038), pt(0.083, -0.038)];
+  encher(topo, cor.y); tracar(topo, cor.ink, 1.3, [], 1, true);
+  tracar([pt(0.064, -0.012), pt(0.064, 0.012)], cor.ink, 1.3);
+}
+const OUTRAS = (C.poses || []).slice(1);
+function pose(p) {
+  tracar([[p.pos[0], p.pos[1], 0], [p.pos[0], p.pos[1], p.pos[2]]], cor.ink, 1, [2, 3], 0.5);
+  celular(p.pos, p.angulo_graus);
+}
+function pessoa(p) {
+  const [x, y] = p.pos, alt = p.altura, quadril = alt < 1.4 ? 0.46 : 0.86;
+  const a = P([x, y, 0]), b = P([x, y, quadril]), c = P([x, y, quadril + 0.16]), d = P([x, y, alt - 0.34]), e = P([x, y, alt - 0.11]);
+  g.globalAlpha = p.fraco ? 0.5 : 1; g.strokeStyle = cor.ink; g.fillStyle = cor.ink; g.lineCap = 'round';
+  g.lineWidth = Math.max(2, px(0.08, b[2])); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+  g.lineWidth = Math.max(5, px(0.32, d[2])); g.beginPath(); g.moveTo(c[0], c[1]); g.lineTo(d[0], d[1]); g.stroke();
+  g.beginPath(); g.arc(e[0], e[1], Math.max(3, px(0.105, e[2])), 0, 2 * Math.PI); g.fill();
+  g.lineCap = 'butt'; g.globalAlpha = 1;
+}
+function objeto(o) {
+  const [x, y, z] = o.pos;
+  if (o.no_teto) {
+    const lo = [[x - 0.25, y - 0.25, H - 0.1], [x + 0.25, y - 0.25, H - 0.1], [x + 0.25, y + 0.25, H - 0.1], [x - 0.25, y + 0.25, H - 0.1]];
+    tracar(lo, cor.ink, 1.3, [4, 3], 0.9, true);
+    for (const q of lo) tracar([q, [q[0], q[1], H]], cor.ink, 1, [3, 3], 0.6);
+    return;
+  }
+  tracar([[x, y, 0], [x, y, z - 0.12]], cor.ink, 1, [2, 3], 0.45);
+  caixa(x - 0.12, y - 0.12, z - 0.12, x + 0.12, y + 0.12, z + 0.12, cor.mut, 0.75);
+}
+function faixas() {
+  for (const p of C.paredes) {
+    const e = p.incerteza_m;
+    if (!e || p.confianca === 'nao_vista') continue;
+    const q = {fundo: [[0, -e], [W, -e], [W, e], [0, e]], frente: [[0, L - e], [W, L - e], [W, L + e], [0, L + e]],
+      esquerda: [[-e, 0], [e, 0], [e, L], [-e, L]], direita: [[W - e, 0], [W + e, 0], [W + e, L], [W - e, L]]}[p.lado];
+    if (q) encher(q.map(v => [v[0], v[1], 0.003]), cor.ink, 0.1);
+  }
+}
+function marcas() {
+  faixas();
+  const m = C.mesa, [cx, cy] = m.centro, lx = m.largura / 2, ly = m.profundidade / 2;
+  encher([[cx - lx, cy - ly, 0.002], [cx + lx, cy - ly, 0.002], [cx + lx, cy + ly, 0.002], [cx - lx, cy + ly, 0.002]], cor.ink, 0.06);
+  if (ver.objetos) for (const o of C.objetos) if (!o.no_teto) encher(circulo(o.pos[0], o.pos[1], 0.002, 0.1, 10), cor.ink, 0.1);
+  if (!ver.pessoas) return;
+  for (const p of C.pessoas) {
+    encher(circulo(p.pos[0], p.pos[1], 0.002, 0.26), cor.ink, 0.07);
+    if (!p.arco) continue;
+    const pts = p.arco.map(q => [q[0], q[1], 0.004]), meio = P(pts[pts.length >> 1]);
+    g.lineCap = 'round'; tracar(pts, cor.ink, Math.max(7, px(0.32, meio[2])), [], 0.16); g.lineCap = 'butt';
+  }
+}
+function cota(a, b, t, pri, lista) {
+  const s = P(a), e = P(b), n = Math.hypot(e[0] - s[0], e[1] - s[1]);
+  if (n < 60) return;
+  tracar([a, b], cor.ink, 1.2, [], 0.9);
+  const nx = -(e[1] - s[1]) / n * 5, ny = (e[0] - s[0]) / n * 5;
+  g.beginPath(); for (const q of [s, e]) { g.moveTo(q[0] - nx, q[1] - ny); g.lineTo(q[0] + nx, q[1] + ny); }
+  g.lineWidth = 1.5; g.strokeStyle = cor.ink; g.stroke();
+  lista.push({t, q: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], pri, b: true});
+}
+const quase = (lados, v) => (lados.every(l => nivel(l) === 3) ? '' : '≈ ') + fmt(v, 1) + ' m';
+function cotas(lista) {
+  const [x, y, a] = C.celular.pos, z = a + 0.012;
+  const fim = {esquerda: [0, y, z], direita: [W, y, z], fundo: [x, 0, z], frente: [x, L, z]};
+  for (const lado in fim) {
+    const p = conf[lado], q = fim[lado];
+    if (!p) continue;
+    tracar([[x, y, z], q], cor.ink, 1.2, [2, 4], 0.8);
+    const s = P(q); g.beginPath(); g.arc(s[0], s[1], 2.5, 0, 2 * Math.PI); g.fillStyle = cor.ink; g.fill();
+    const t = p.confianca === 'nao_vista' ? '?' : (p.confianca === 'alta' ? '' : '≈ ') + fmt(p.distancia, p.confianca === 'baixa' ? 1 : 2) + ' m';
+    lista.push({t, q: [(x + q[0]) / 2, (y + q[1]) / 2, z], pri: 3, b: true});
+  }
+  const t0 = P([x, y, a]), t1 = P([x, y, H]);
+  if (Math.hypot(t1[0] - t0[0], t1[1] - t0[1]) > 30) {
+    tracar([[x, y, a + 0.02], [x, y, H]], cor.ink, 1.2, [2, 4], 0.8);
+    lista.push({t: fmt(C.teto.acima_da_mesa, 2) + ' m', q: [x, y, (a + H) / 2], pri: 2, b: true});
+  }
+  if (w < 520) return;
+  const yN = K.o[1] < L / 2 ? 0 : L, xN = K.o[0] < W / 2 ? 0 : W, oy = yN ? 0.5 : -0.5, ox = xN ? 0.5 : -0.5;
+  cota([0, yN + oy, 0], [W, yN + oy, 0], quase(['esquerda', 'direita'], W), 6, lista);
+  cota([xN + ox, 0, 0], [xN + ox, L, 0], quase(['fundo', 'frente'], L), 6, lista);
+  if (cam.p < 70) cota([xN + ox, yN + oy, 0], [xN + ox, yN + oy, H], '≈ ' + fmt(H, 1) + ' m', 6, lista);
+}
+function rotular(lista) {
+  lista.sort((a, b) => a.pri - b.pri);
+  const feitos = [];
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
+  for (const r of lista) {
+    const tam = r.pri >= 7 ? 13 : 14;
+    g.font = `${r.b ? 700 : 500} ${tam}px ${FONTE}`;
+    const lw = g.measureText(r.t).width, s = P(r.q), x = s[0] - lw / 2, y = s[1] + (r.dy || 0) + 5;
+    let ok = null;
+    for (const [dx, dy] of [[0, 0], [0, -18], [0, 18], [lw / 2 + 12, 0], [-lw / 2 - 12, 0]]) {
+      const b = [x + dx - 3, y + dy - tam, x + dx + lw + 3, y + dy + 4];
+      if (b[0] < 2 || b[2] > w - 2 || b[1] < 2 || b[3] > h - 2) continue;
+      if (feitos.some(f => b[0] < f[2] && b[2] > f[0] && b[1] < f[3] && b[3] > f[1])) continue;
+      ok = [dx, dy, b]; break;
+    }
+    if (!ok) continue;
+    feitos.push(ok[2]);
+    g.lineWidth = 4; g.strokeStyle = cor.plane; g.strokeText(r.t, x + ok[0], y + ok[1]);
+    g.fillStyle = r.m ? cor.mut : cor.ink; g.fillText(r.t, x + ok[0], y + ok[1]);
+  }
+}
+function desenhar() {
+  if (!w || !h) return;
+  K = base();
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.lineJoin = 'round'; g.lineCap = 'butt';
+  const tras = [], diante = [];
+  for (const pa of PAREDES) (dot(sub(K.o, pa.q[0]), pa.n) > 0 ? tras : diante).push(pa);
+  const prof = pa => P([(pa.q[0][0] + pa.q[2][0]) / 2, (pa.q[0][1] + pa.q[2][1]) / 2, H / 2])[2];
+  chao();
+  marcas();
+  tras.sort((a, b) => prof(b) - prof(a)).forEach(pa => parede(pa, true));
+  const itens = [{z: P([C.mesa.centro[0], C.mesa.centro[1], C.mesa.altura])[2], f: mesa}];
+  for (const p of OUTRAS) itens.push({z: P(p.pos)[2], f: () => pose(p)});
+  if (ver.pessoas) for (const p of C.pessoas) itens.push({z: P([p.pos[0], p.pos[1], p.altura / 2])[2], f: () => pessoa(p)});
+  if (ver.objetos) for (const o of C.objetos) itens.push({z: P(o.pos)[2], f: () => objeto(o)});
+  itens.sort((a, b) => b.z - a.z).forEach(i => i.f());
+  diante.forEach(pa => parede(pa, false));
+  const lista = [{t: OUTRAS.length ? (C.poses[0].id || 'P1') : 'celular', q: C.celular.pos, pri: 0, dy: 20}];
+  for (const p of OUTRAS) lista.push({t: p.rotulo || p.id, q: p.pos, pri: 0, dy: 20});
+  for (const pa of tras) lista.push({t: pa.lado, q: [(pa.q[2][0] + pa.q[3][0]) / 2 - pa.n[0] * 0.4, (pa.q[2][1] + pa.q[3][1]) / 2 - pa.n[1] * 0.4, H], pri: 5, m: true});
+  for (const pa of diante) lista.push({t: pa.lado, q: [0.75 * pa.q[0][0] + 0.25 * pa.q[1][0] - pa.n[0] * 0.35, 0.75 * pa.q[0][1] + 0.25 * pa.q[1][1] - pa.n[1] * 0.35, 0], pri: 5, m: true});
+  if (ver.pessoas) for (const p of C.pessoas) lista.push({t: p.rotulo, q: [p.pos[0], p.pos[1], p.altura + 0.1], pri: p.rotulo === 'você' ? 1 : 4, dy: -6});
+  if (ver.objetos) for (const o of C.objetos) lista.push({t: o.rotulo, q: o.pos, pri: 7, m: true, dy: -12});
+  if (ver.cotas) cotas(lista);
+  rotular(lista);
+}
+function pedir() { if (!quadro) quadro = requestAnimationFrame(passo); }
+function passo(t) { quadro = 0; if (anim) anim(t); desenhar(); if (anim) pedir(); }
+function marcar(id) { for (const b of document.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', String(b.id === id)); }
+function ir(id) {
+  marcar(id);
+  const [y1, p1] = VISTAS[id], y0 = cam.y, p0 = cam.p, z0 = cam.z, dy = ((y1 - y0) % 360 + 540) % 360 - 180;
+  const a0 = {...ajuste}, a1 = enquadrar(y0 + dy, p1);
+  alvo = [y0 + dy, p1];
+  if (reduz.matches) { cam.y = y0 + dy; cam.p = p1; cam.z = 1; ajuste = a1; anim = null; pedir(); return; }
+  const t0 = performance.now();
+  anim = t => {
+    const k = Math.min(1, (t - t0) / 500), e = 1 - (1 - k) ** 3;
+    cam.y = y0 + dy * e; cam.p = p0 + (p1 - p0) * e; cam.z = z0 + (1 - z0) * e;
+    ajuste = {s: a0.s + (a1.s - a0.s) * e, cx: a0.cx + (a1.cx - a0.cx) * e, cy: a0.cy + (a1.cy - a0.cy) * e};
+    if (k >= 1) anim = null;
+  };
+  pedir();
+}
+function zoom(f) { cam.z = clamp(cam.z * f, 0.6, 4); pedir(); }
+
+const toques = new Map();
+let pinca = 0, zPinca = 1;
+cv.addEventListener('pointerdown', e => {
+  try { cv.setPointerCapture(e.pointerId); } catch (err) { /* sem captura, segue */ }
+  toques.set(e.pointerId, [e.clientX, e.clientY]);
+  anim = null; alvo = null;
+  if (toques.size === 2) { const [a, b] = [...toques.values()]; pinca = Math.hypot(a[0] - b[0], a[1] - b[1]); zPinca = cam.z; }
+});
+cv.addEventListener('pointermove', e => {
+  const t = toques.get(e.pointerId);
+  if (!t) return;
+  const dx = e.clientX - t[0], dy = e.clientY - t[1];
+  toques.set(e.pointerId, [e.clientX, e.clientY]);
+  if (toques.size === 1) { cam.y -= dx * 0.4; cam.p = clamp(cam.p + dy * 0.3, 4, 89.5); marcar(null); }
+  else if (pinca) { const [a, b] = [...toques.values()]; cam.z = clamp(zPinca * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinca, 0.6, 4); }
+  pedir();
+});
+for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { toques.delete(e.pointerId); if (toques.size < 2) pinca = 0; });
+cv.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.004)); }, {passive: false});
+cv.addEventListener('dblclick', () => ir('v3d'));
+cv.addEventListener('keydown', e => {
+  const k = {ArrowLeft: [8, 0], ArrowRight: [-8, 0], ArrowUp: [0, -6], ArrowDown: [0, 6]}[e.key];
+  if (k) { anim = null; cam.y += k[0]; cam.p = clamp(cam.p + k[1], 4, 89.5); marcar(null); pedir(); e.preventDefault(); }
+  else if (e.key === '+' || e.key === '=') zoom(1.15);
+  else if (e.key === '-') zoom(1 / 1.15);
+  else if (e.key === '0' || e.key === 'Home') ir('v3d');
+});
+for (const b of document.querySelectorAll('[data-v]')) b.addEventListener('click', () => ir(b.id));
+for (const b of document.querySelectorAll('[data-t]')) b.addEventListener('click', () => {
+  ver[b.dataset.t] = !ver[b.dataset.t]; b.setAttribute('aria-pressed', String(ver[b.dataset.t])); pedir();
+});
+$('mais').addEventListener('click', () => zoom(1.25));
+$('menos').addEventListener('click', () => zoom(1 / 1.25));
+$('copiar').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(C.obj); $('aviso').textContent = 'Copiado. Cole num arquivo com a extensão .obj.'; }
+  catch (err) { $('det').open = true; $('aviso').textContent = 'O navegador não deixou copiar: selecione o texto abaixo.'; }
+});
+
+$('objtxt').textContent = C.obj;
+$('espelho').textContent = C.espelho_possivel ? 'Esquerda e direita podem estar trocadas: foi uma medição só.' : '';
+cv.setAttribute('aria-label', `Maquete 3D da sala: ${fmt(W)} por ${fmt(L)} m e ${fmt(H)} m de altura, com a mesa e o celular, ${C.pessoas.length} pessoa(s) e ${C.objetos.length} objeto(s).`);
+cores();
+if (!reduz.matches) {
+  const y1 = VISTAS.v3d[0], y0 = y1 - 70, t0 = performance.now();
+  cam.y = y0;
+  anim = t => { const k = Math.min(1, (t - t0) / 1600), e = 1 - (1 - k) ** 3; cam.y = y0 + (y1 - y0) * e; if (k >= 1) anim = null; };
+}
+const ro = new ResizeObserver(() => {
+  const r = fig.getBoundingClientRect();
+  w = Math.round(r.width); h = Math.round(r.height); dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  ajuste = alvo ? enquadrar(alvo[0], alvo[1]) : enquadrar(cam.y, cam.p);
+  desenhar(); if (anim) pedir();
+});
+ro.observe(fig);
+const mo = new MutationObserver(() => { cores(); pedir(); });
+mo.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme', 'class', 'style']});
+const escuro = matchMedia('(prefers-color-scheme: dark)');
+if (escuro.addEventListener) escuro.addEventListener('change', () => { cores(); pedir(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(pedir);
+}
+</script>
+</body>
+</html>

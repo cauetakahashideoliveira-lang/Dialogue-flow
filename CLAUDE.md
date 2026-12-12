@@ -1,7 +1,7 @@
 # Contexto para o Claude Code
 
 - Comece por [CONTRIBUTING.md](CONTRIBUTING.md) para instalar e testar. [docs/HANDOFF.md](docs/HANDOFF.md) traz as decisões, as medições e o trabalho seguinte, inclusive a integração com ChatGPT.
-- Leia primeiro `graphify-out/GRAPH_REPORT.md` (grafo do código) e `docs/estado-atual.md` (instalação real do usuário).
+- Localize a ferramenta em [docs/MCP.md](docs/MCP.md) ou consulte o grafo por símbolo. Veja [AGENTS.md](AGENTS.md) para exemplos. Leia apenas a seção relevante do diário histórico em `docs/estado-atual.md` quando a tarefa exigir.
 - **Para operar aparelhos**, use `docs/aparelhos/README.md`: mapa cômodo → aparelho → controle, com uma ficha por
   aparelho (nome exato no conector, perfil, comandos testados, sinais extras `.ir`, ressalvas). Ao cadastrar ou
   testar um aparelho, atualize a ficha, o índice e `docs/estado-atual.md`.
@@ -31,13 +31,8 @@
   `dist/controle-ir.zip` daquele commit, não o código solto. Suba a versão em `controle_ir/__init__.py` para
   conferir com `consultar`. Se o conector der "Not Found" após atualizar, peça `controle-ir desligar; pkill ngrok;
   controle-ir ligar` (a 1.0.15+ já limpa o ngrok órfão sozinha).
-- **Capacidades embutidas:** estado_celular, diagnostico_rede, descobrir_rede, ouvir_bipe, foto, termometro, tela,
-  sono, sonar, bluetooth, modos, ps4 (`controle-ir/capacidades/`, com testes em `testes/`). **modos** (1.0.99): ajustes do
-  próprio celular direto no Android (toque por `cmd audio set-ringer-mode` via Shizuku; volumes pelo `termux-volume`,
-  porque o `--set` do shell é ignorado no HyperOS); guarda e restaura, aprende método+condições e cria atalho no widget.
-- **Instruções do conector:** o Claude Code lê só os primeiros 4096 caracteres. `mcp.py` monta AJA PRIMEIRO →
-  aparelhos → modos → REGRAS dentro de `VISIVEL`; o resto (DETALHES, capacidades) pode ser cortado. Aparelho do
-  resumo = `controlar` direto, sem `consultar`/`opcoes` antes (teste `test_instrucoes_poem_aparelhos_e_regras_no_trecho_lido`).
+- **Capacidades.** Use `capacidades(acao="mapa")` e `capacidades(nome="...")` sob demanda. A conversa pode ter uma lista antiga. Para o PC, use a ponte descrita em [AGENTS.md](AGENTS.md).
+- **Instruções do conector.** `mcp.py` mantém a ação inicial, o mapa, os aparelhos, os modos e as regras essenciais em `VISIVEL`. Teste com `test_mapa_mcp.py` e `test_instrucoes_poem_aparelhos_e_regras_no_trecho_lido`.
 - **Central da Casa** (https://claude.ai/artifact/XSh6ivS8Cc6BsKakes2pCh, fonte `artefatos/central-da-casa.html`):
   app do claude.ai com o Gênio (controla, programa o celular, cria painéis). Republique com o mesmo arquivo;
   os dados (`widgets`, `memoria`, `eventos`) ficam no banco do artefato (ferramenta ArtifactData).

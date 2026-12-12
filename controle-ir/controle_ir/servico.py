@@ -514,15 +514,24 @@ class Servico:
     # ------------------------------------------------------------- capacidades plugáveis
     def capacidades(self, acao="listar", nome=None, nota=None) -> dict:
         try:
-            if acao == "listar":
-                return {"capacidades": self.reg.listar()}
+            if acao in ("listar", "mapa"):
+                itens = self.reg.ativas() if acao == "mapa" else self.reg.listar()
+                if nome is not None:
+                    itens = [c for c in itens if c["nome"] == nome]
+                    if not itens:
+                        raise ErroUso("Capacidade não encontrada nesta lista. Consulte capacidades sem nome.")
+                if acao == "mapa":
+                    itens = [{"nome": c["nome"], "ferramenta": "cap_" + c["nome"],
+                              "titulo": c.get("titulo") or c["nome"], "efeito": c["efeito"],
+                              "obrigatorios": c["entrada"].get("required", [])} for c in itens]
+                return {"capacidades": itens}
             if acao == "ver":
                 return self.reg.ver(str(nome))
             if acao == "anotar":
                 return self.reg.anotar(str(nome), nota or "")
         except ErroCapacidade as e:
             raise ErroUso(str(e)) from e
-        raise ErroUso("acao deve ser listar, ver ou anotar")
+        raise ErroUso("acao deve ser listar, mapa, ver ou anotar")
 
     def executar_capacidade(self, nome, argumentos=None) -> dict:
         from .seguranca import armado, permitido

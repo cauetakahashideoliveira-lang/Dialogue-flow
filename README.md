@@ -2,6 +2,8 @@
 
 O Dialogue-flow transforma um Android com Termux em servidor MCP. O ChatGPT ou o Claude pode enviar um objetivo e receber o resultado do aparelho. O POCO executa o infravermelho, os gestos e os motores locais. Nas missões com Sonnet, a decisão usa a API Anthropic e o celular executa e confere as etapas.
 
+**Para usar o Controle Geral**, veja o [guia para agentes](AGENTS.md) e o [mapa das ferramentas](docs/MCP.md). O índice mostra o aparelho, a permissão, os campos exigidos e os testes de cada chamada.
+
 **Para começar como desenvolvedor**, rode o teste do SDK com o emissor simulado. Ele funciona no computador ou em um ambiente de desenvolvimento na nuvem. [Instalação, testes e primeiro PR](CONTRIBUTING.md)
 
 **Para continuar o projeto**, consulte a arquitetura, o histórico dos PRs, as medições de velocidade e autonomia e as próximas verificações. [Passagem de bastão](docs/HANDOFF.md)
@@ -174,15 +176,13 @@ Uma capacidade é uma pasta com `capacidade.json` (nome, descrição, argumentos
 tempo limite) e um script `.py` ou `.sh` que lê os argumentos em JSON na entrada e escreve o resultado em JSON.
 O servidor relê as pastas a cada chamada: não precisa reiniciar.
 
-* **Embutidas** (`controle-ir/capacidades/`): `diagnostico_rede` — Wi-Fi (sinal, frequência, enlace), perda e
-  latência até o roteador e a internet, DNS, download, histórico em `~/.controle-ir/medicoes/rede.jsonl` e um
-  diagnóstico (Wi-Fi × roteador × provedor × DNS) com sugestões reversíveis; `estado_celular` — bateria, Wi-Fi,
-  armazenamento, carga, comandos do Termux:API disponíveis.
-* **No Claude:** `capacidades` (listar, ver código, anotar resultado confirmado), `executar_capacidade` e uma
-  ferramenta `cap_<nome>` por capacidade ativa (aparece nas conversas novas).
-* **Criar durante a conversa:** o Claude escreve o script e chama `propor_capacidade`. Nada roda até você tocar em
-  **Aprovar** na notificação (ou **Ver código** antes). A aprovação grava o SHA-256 dos arquivos: se o código mudar,
-  volta a exigir aprovação. As suas ficam em `~/.controle-ir/capacidades/` e sobrevivem a reinícios e atualizações.
+* O [mapa MCP](docs/MCP.md) lista todas as capacidades embarcadas, inclusive [Sala](docs/sala.md) e [PS4](docs/ps4.md).
+* Com o celular armado, consulte `capacidades(acao="mapa")` para descobrir o que está ativo. Use
+  `capacidades(nome="modos")` para ler só um esquema. Sem o atalho `cap_modos`, chame
+  `executar_capacidade(nome="modos", argumentos={"acao":"listar"})`.
+* Novas propostas seguem a política do aparelho. No perfil autônomo podem ser ativadas imediatamente.
+  Alterar uma capacidade local já aprovada invalida a aprovação anterior. Os arquivos do usuário ficam em
+  `~/.controle-ir/capacidades/`.
 * Terminal: `controle-ir capacidade listar | ver NOME [--abrir] | aprovar NOME | recusar NOME | remover NOME |
   executar NOME --args '{"rapido": true}'`.
 

@@ -1,5 +1,7 @@
 # Passagem de bastão do Dialogue-flow
 
+Para operar a versão atual, consulte [AGENTS.md](../AGENTS.md) e o [mapa do MCP](MCP.md). As medições a seguir são históricas.
+
 Este guia acompanha a revisão de 21/11/2026. A base auditada foi o merge do PR #21 (`6ba61cc`, serviço 1.0.64). A atualização 1.0.65 sincroniza o grafo usado nas missões e o pacote instalável. Consulte o SHA do pacote para distinguir alterações que compartilharam o número 1.0.64.
 
 **Pacote de referência** · [commit instalável 5237933](https://github.com/cauetakahashideoliveira-lang/Dialogue-flow/commit/52379333a86d8bfdefcc924ebaae648763a8f90c). O ZIP da versão 1.0.65 contém 65 arquivos. O SHA-256 é `c4058a18f43cff83d24d8e1a6156cfbb1850fd461e2aba97cabd9c7909071adc`. Duas compilações em um checkout separado produziram o mesmo ZIP que o GitHub Actions. O grafo embarcado é idêntico ao grafo do repositório, com 1.820 nós e 4.231 relações. A consulta ao POCO de referência nesta revisão ainda informou 1.0.64.

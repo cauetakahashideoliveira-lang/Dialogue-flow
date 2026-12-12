@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 graphify update .
+python3 ferramentas/mapa_mcp.py
+graphify cluster-only .
 cp graphify-out/graph.json controle-ir/conhecimento/graph.json
 for habilidade in best-tool god-mode godmode graphify; do
   origem=".claude/skills/$habilidade"
@@ -11,3 +13,4 @@ for habilidade in best-tool god-mode godmode graphify; do
     if [[ -f "$arquivo" ]]; then cp "$arquivo" "$destino/"; fi
   done
 done
+python3 ferramentas/mapa_mcp.py --verificar

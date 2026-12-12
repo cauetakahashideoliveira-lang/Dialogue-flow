@@ -2,7 +2,7 @@
 
 A revisão de **21/11/2026** consolidou as entregas até o PR #21 na branch padrão, inclusive os PRs #19 e #20 pelo #18. Os números de versão e a lista de pendências de 19/11 abaixo descrevem aquela data. O estado do pacote, a história das missões, as medições de 20/11 e as próximas verificações estão no [guia de passagem](HANDOFF.md). Para saber o que está instalado no seu aparelho, consulte o serviço.
 
-## 12/12 tarde — PC: Ollama com o qwen4-cloudroom otimizado (XMP pendente)
+## 12/12 tarde — PC: Ollama com o qwen4-cloudroom otimizado e XMP ligado
 
 **Modelo:** `qwen4-cloudroom:3bit` (Qwen4 35B-A3B Cloudroom em IQ3_S, 27 GB; o Ollama 0.40.22 informa 55,5B
 parâmetros e roda o `llama-server` do llama.cpp). Com 8 GB de VRAM, o ajuste automático (`fit`) põe as 41 camadas
@@ -31,9 +31,17 @@ na GPU, mas cerca de 22 GB de especialistas ficam na RAM. A geração é limitad
 - As cópias para desfazer estão em `%USERPROFILE%\.ollama\backup-qwen4-cloudroom-otimizacao-2026-12-12`:
   `Modelfile.desfazer`, variáveis, memória virtual e o banco do app.
 
-**Pendente — XMP:** os pentes (2 × 16 GB Hikstorage, chips SK Hynix) têm perfil XMP 2.0 de DDR4-3200, mas rodam no
-JEDEC de 2400. A placa (ASRock H610M-HVS/M.2 R2.0, BIOS 2.09) aceita XMP 2.0 até 3200. Ligar o perfil exige a
-BIOS, com o dono na frente do PC.
+**XMP ligado (14:45):** os pentes (2 × 16 GB Hikstorage, chips SK Hynix) têm perfil XMP 2.0 de DDR4-3200 e rodavam
+no JEDEC de 2400. A placa (ASRock H610M-HVS/M.2 R2.0, BIOS 2.09) aceita XMP 2.0 até 3200. O dono ligou o Profile 1 na
+BIOS. O `shutdown /r /fw` não funciona neste PC (erro 203): use reinício normal e F2 ou Del.
+
+Depois do reinício, com o cache do disco já quente:
+- **128k:** leitura 796 tok/s e geração 28,6 tok/s. Numa resposta de 2.500 tokens foram 29,8 tok/s, sem queda.
+- **64k:** leitura 754 tok/s e geração 30,6 tok/s.
+
+O XMP rendeu só uns 5%. O ganho com as threads extras sugere que o gargalo passou a ser o processador
+decodificando o IQ3_S, e não a banda da RAM. A primeira resposta depois do boot é mais lenta (18,6 tok/s), porque o
+modelo ainda não está no cache do disco.
 
 ## 26/11 noite — incidente "sessão nova sem as ferramentas do celular" e correção (Central 2026-11-26.5, celular 1.0.129)
 

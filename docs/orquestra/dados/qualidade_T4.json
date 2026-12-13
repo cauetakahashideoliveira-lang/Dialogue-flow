@@ -1,0 +1,727 @@
+{
+ "h_T4_leitura_off_r1": {
+  "citacoes": 20,
+  "validas": 20,
+  "verificaveis": 16,
+  "ancoradas": 16,
+  "pontos_chave": 5,
+  "palavras": 802,
+  "usd": 0.012593920000000002,
+  "agentes": [],
+  "model": "haiku",
+  "cond": "off",
+  "task": "T4_leitura"
+ },
+ "h_T4_leitura_off_r2": {
+  "citacoes": 53,
+  "validas": 53,
+  "verificaveis": 30,
+  "ancoradas": 28,
+  "pontos_chave": 5,
+  "palavras": 921,
+  "usd": 0.015029150000000002,
+  "agentes": [],
+  "model": "haiku",
+  "cond": "off",
+  "task": "T4_leitura"
+ },
+ "h_T4_leitura_on_r1": {
+  "citacoes": 64,
+  "validas": 64,
+  "verificaveis": 39,
+  "ancoradas": 36,
+  "pontos_chave": 5,
+  "palavras": 841,
+  "usd": 0.014073270000000002,
+  "agentes": [],
+  "model": "haiku",
+  "cond": "on",
+  "task": "T4_leitura"
+ },
+ "h_T4_leitura_on_r2": {
+  "citacoes": 32,
+  "validas": 32,
+  "verificaveis": 28,
+  "ancoradas": 27,
+  "pontos_chave": 5,
+  "palavras": 808,
+  "usd": 0.00986463,
+  "agentes": [],
+  "model": "haiku",
+  "cond": "on",
+  "task": "T4_leitura"
+ },
+ "o_T4_delegado_leitor15_r1": {
+  "citacoes": 39,
+  "validas": 39,
+  "verificaveis": 18,
+  "ancoradas": 16,
+  "pontos_chave": 5,
+  "palavras": 785,
+  "usd": 0.35428743500000004,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "leitor15",
+  "task": "T4_delegado"
+ },
+ "o_T4_delegado_leitor15_r2": {
+  "citacoes": 33,
+  "validas": 33,
+  "verificaveis": 11,
+  "ancoradas": 10,
+  "pontos_chave": 5,
+  "palavras": 558,
+  "usd": 0.20305655999999997,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "leitor15",
+  "task": "T4_delegado"
+ },
+ "o_T4_delegado_leitor15_r3": {
+  "citacoes": 36,
+  "validas": 36,
+  "verificaveis": 15,
+  "ancoradas": 14,
+  "pontos_chave": 5,
+  "palavras": 694,
+  "usd": 0.258451735,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "leitor15",
+  "task": "T4_delegado"
+ },
+ "o_T4_delegado_on_r1": {
+  "citacoes": 33,
+  "validas": 33,
+  "verificaveis": 17,
+  "ancoradas": 15,
+  "pontos_chave": 5,
+  "palavras": 720,
+  "usd": 0.26247622,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "on",
+  "task": "T4_delegado"
+ },
+ "o_T4_delegado_on_r2": {
+  "citacoes": 36,
+  "validas": 36,
+  "verificaveis": 22,
+  "ancoradas": 19,
+  "pontos_chave": 5,
+  "palavras": 743,
+  "usd": 0.246487115,
+  "agentes": [
+   "orquestra:leitor",
+   "orquestra:leitor",
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "on",
+  "task": "T4_delegado"
+ },
+ "o_T4_delegado_on_r3": {
+  "citacoes": 48,
+  "validas": 48,
+  "verificaveis": 20,
+  "ancoradas": 19,
+  "pontos_chave": 5,
+  "palavras": 927,
+  "usd": 0.32230446,
+  "agentes": [
+   "orquestra:leitor",
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "on",
+  "task": "T4_delegado"
+ },
+ "o_T4_leitura_off_r1": {
+  "citacoes": 67,
+  "validas": 67,
+  "verificaveis": 42,
+  "ancoradas": 40,
+  "pontos_chave": 5,
+  "palavras": 1109,
+  "usd": 0.5154481999999999,
+  "agentes": [],
+  "model": "opus",
+  "cond": "off",
+  "task": "T4_leitura"
+ },
+ "o_T4_leitura_off_r2": {
+  "citacoes": 41,
+  "validas": 41,
+  "verificaveis": 30,
+  "ancoradas": 28,
+  "pontos_chave": 5,
+  "palavras": 1119,
+  "usd": 0.42785860000000003,
+  "agentes": [],
+  "model": "opus",
+  "cond": "off",
+  "task": "T4_leitura"
+ },
+ "o_T4_leitura_on_r1": {
+  "citacoes": 59,
+  "validas": 59,
+  "verificaveis": 32,
+  "ancoradas": 28,
+  "pontos_chave": 5,
+  "palavras": 1023,
+  "usd": 0.627605,
+  "agentes": [],
+  "model": "opus",
+  "cond": "on",
+  "task": "T4_leitura"
+ },
+ "o_T4_leitura_on_r2": {
+  "citacoes": 51,
+  "validas": 51,
+  "verificaveis": 31,
+  "ancoradas": 28,
+  "pontos_chave": 5,
+  "palavras": 1085,
+  "usd": 0.45419639999999994,
+  "agentes": [],
+  "model": "opus",
+  "cond": "on",
+  "task": "T4_leitura"
+ },
+ "o_T4_leitura_roteador_r1": {
+  "citacoes": 18,
+  "validas": 18,
+  "verificaveis": 9,
+  "ancoradas": 9,
+  "pontos_chave": 5,
+  "palavras": 594,
+  "usd": 0.24585878500000002,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "roteador",
+  "task": "T4_leitura"
+ },
+ "o_T4_leitura_roteador_r2": {
+  "citacoes": 33,
+  "validas": 33,
+  "verificaveis": 23,
+  "ancoradas": 23,
+  "pontos_chave": 5,
+  "palavras": 754,
+  "usd": 0.26338736000000007,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "roteador",
+  "task": "T4_leitura"
+ },
+ "o_T4_leitura_roteador_r3": {
+  "citacoes": 64,
+  "validas": 64,
+  "verificaveis": 38,
+  "ancoradas": 35,
+  "pontos_chave": 5,
+  "palavras": 996,
+  "usd": 0.398979035,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "roteador",
+  "task": "T4_leitura"
+ },
+ "o_T4_leitura_roteadorforte_r1": {
+  "citacoes": 54,
+  "validas": 54,
+  "verificaveis": 24,
+  "ancoradas": 23,
+  "pontos_chave": 5,
+  "palavras": 892,
+  "usd": 0.37640623,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "roteador_forte",
+  "task": "T4_leitura"
+ },
+ "o_T4_leitura_roteadorforte_r2": {
+  "citacoes": 46,
+  "validas": 46,
+  "verificaveis": 28,
+  "ancoradas": 27,
+  "pontos_chave": 5,
+  "palavras": 1001,
+  "usd": 0.303935265,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "opus",
+  "cond": "roteador_forte",
+  "task": "T4_leitura"
+ },
+ "s_T4_delegado_leitor15_r1": {
+  "citacoes": 25,
+  "validas": 25,
+  "verificaveis": 8,
+  "ancoradas": 7,
+  "pontos_chave": 5,
+  "palavras": 427,
+  "usd": 0.115092605,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "leitor15",
+  "task": "T4_delegado"
+ },
+ "s_T4_delegado_leitor15_r2": {
+  "citacoes": 14,
+  "validas": 14,
+  "verificaveis": 4,
+  "ancoradas": 3,
+  "pontos_chave": 5,
+  "palavras": 360,
+  "usd": 0.07381023,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "leitor15",
+  "task": "T4_delegado"
+ },
+ "s_T4_delegado_leitor15_r3": {
+  "citacoes": 21,
+  "validas": 21,
+  "verificaveis": 6,
+  "ancoradas": 4,
+  "pontos_chave": 5,
+  "palavras": 421,
+  "usd": 0.07085574500000001,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "leitor15",
+  "task": "T4_delegado"
+ },
+ "s_T4_delegado_leitor15_r4": {
+  "citacoes": 10,
+  "validas": 10,
+  "verificaveis": 3,
+  "ancoradas": 3,
+  "pontos_chave": 5,
+  "palavras": 359,
+  "usd": 0.076871775,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "leitor15",
+  "task": "T4_delegado"
+ },
+ "s_T4_delegado_on_r1": {
+  "citacoes": 21,
+  "validas": 21,
+  "verificaveis": 7,
+  "ancoradas": 6,
+  "pontos_chave": 5,
+  "palavras": 441,
+  "usd": 0.08236641,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_delegado"
+ },
+ "s_T4_delegado_on_r2": {
+  "citacoes": 24,
+  "validas": 24,
+  "verificaveis": 6,
+  "ancoradas": 6,
+  "pontos_chave": 5,
+  "palavras": 413,
+  "usd": 0.10140326999999999,
+  "agentes": [
+   "orquestra:leitor",
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_delegado"
+ },
+ "s_T4_delegado_on_r3": {
+  "citacoes": 18,
+  "validas": 18,
+  "verificaveis": 7,
+  "ancoradas": 7,
+  "pontos_chave": 5,
+  "palavras": 373,
+  "usd": 0.068591335,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_delegado"
+ },
+ "s_T4_delegado_on_r4": {
+  "citacoes": 19,
+  "validas": 19,
+  "verificaveis": 9,
+  "ancoradas": 9,
+  "pontos_chave": 5,
+  "palavras": 390,
+  "usd": 0.0694474,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_delegado"
+ },
+ "s_T4_delegado_on_r5": {
+  "citacoes": 24,
+  "validas": 24,
+  "verificaveis": 10,
+  "ancoradas": 9,
+  "pontos_chave": 5,
+  "palavras": 358,
+  "usd": 0.076378805,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_delegado"
+ },
+ "s_T4_delegado_on_r6": {
+  "citacoes": 15,
+  "validas": 15,
+  "verificaveis": 9,
+  "ancoradas": 9,
+  "pontos_chave": 5,
+  "palavras": 361,
+  "usd": 0.07579572000000001,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_delegado"
+ },
+ "s_T4_leitura_off_r1": {
+  "citacoes": 59,
+  "validas": 59,
+  "verificaveis": 41,
+  "ancoradas": 38,
+  "pontos_chave": 5,
+  "palavras": 966,
+  "usd": 0.1959002,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "off",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_off_r2": {
+  "citacoes": 54,
+  "validas": 54,
+  "verificaveis": 34,
+  "ancoradas": 31,
+  "pontos_chave": 5,
+  "palavras": 835,
+  "usd": 0.1673729,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "off",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_off_r3": {
+  "citacoes": 32,
+  "validas": 32,
+  "verificaveis": 24,
+  "ancoradas": 22,
+  "pontos_chave": 5,
+  "palavras": 871,
+  "usd": 0.1796272,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "off",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_off_r4": {
+  "citacoes": 49,
+  "validas": 49,
+  "verificaveis": 37,
+  "ancoradas": 33,
+  "pontos_chave": 5,
+  "palavras": 824,
+  "usd": 0.19057380000000002,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "off",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_off_r5": {
+  "citacoes": 69,
+  "validas": 69,
+  "verificaveis": 41,
+  "ancoradas": 34,
+  "pontos_chave": 5,
+  "palavras": 989,
+  "usd": 0.1654284,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "off",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_on_r1": {
+  "citacoes": 51,
+  "validas": 51,
+  "verificaveis": 37,
+  "ancoradas": 36,
+  "pontos_chave": 5,
+  "palavras": 912,
+  "usd": 0.19007009999999996,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_on_r2": {
+  "citacoes": 53,
+  "validas": 53,
+  "verificaveis": 39,
+  "ancoradas": 37,
+  "pontos_chave": 5,
+  "palavras": 920,
+  "usd": 0.1819288,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_on_r3": {
+  "citacoes": 61,
+  "validas": 61,
+  "verificaveis": 42,
+  "ancoradas": 37,
+  "pontos_chave": 5,
+  "palavras": 1015,
+  "usd": 0.2162244,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_on_r4": {
+  "citacoes": 46,
+  "validas": 46,
+  "verificaveis": 29,
+  "ancoradas": 26,
+  "pontos_chave": 5,
+  "palavras": 926,
+  "usd": 0.18384430000000002,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_on_r5": {
+  "citacoes": 61,
+  "validas": 61,
+  "verificaveis": 45,
+  "ancoradas": 42,
+  "pontos_chave": 5,
+  "palavras": 925,
+  "usd": 0.18691199999999997,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "on",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteador_r1": {
+  "citacoes": 50,
+  "validas": 50,
+  "verificaveis": 35,
+  "ancoradas": 33,
+  "pontos_chave": 5,
+  "palavras": 854,
+  "usd": 0.22873079999999998,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "roteador",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteador_r2": {
+  "citacoes": 58,
+  "validas": 58,
+  "verificaveis": 39,
+  "ancoradas": 38,
+  "pontos_chave": 5,
+  "palavras": 907,
+  "usd": 0.2246974,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "roteador",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteador_r3": {
+  "citacoes": 56,
+  "validas": 56,
+  "verificaveis": 38,
+  "ancoradas": 37,
+  "pontos_chave": 5,
+  "palavras": 946,
+  "usd": 0.16967449999999998,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "roteador",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteador_r4": {
+  "citacoes": 48,
+  "validas": 48,
+  "verificaveis": 33,
+  "ancoradas": 32,
+  "pontos_chave": 5,
+  "palavras": 891,
+  "usd": 0.20718939999999997,
+  "agentes": [],
+  "model": "sonnet",
+  "cond": "roteador",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteadorforte_r1": {
+  "citacoes": 37,
+  "validas": 37,
+  "verificaveis": 21,
+  "ancoradas": 19,
+  "pontos_chave": 5,
+  "palavras": 589,
+  "usd": 0.135820155,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "roteador_forte",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteadorforte_r2": {
+  "citacoes": 25,
+  "validas": 25,
+  "verificaveis": 6,
+  "ancoradas": 6,
+  "pontos_chave": 5,
+  "palavras": 355,
+  "usd": 0.10640868500000002,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "roteador_forte",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteadorforte_r3": {
+  "citacoes": 39,
+  "validas": 39,
+  "verificaveis": 16,
+  "ancoradas": 13,
+  "pontos_chave": 5,
+  "palavras": 498,
+  "usd": 0.12385739000000001,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "roteador_forte",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteadorforte_r4": {
+  "citacoes": 24,
+  "validas": 24,
+  "verificaveis": 5,
+  "ancoradas": 5,
+  "pontos_chave": 5,
+  "palavras": 419,
+  "usd": 0.09069592500000001,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "roteador_forte",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteadorverifica_r1": {
+  "citacoes": 35,
+  "validas": 35,
+  "verificaveis": 23,
+  "ancoradas": 21,
+  "pontos_chave": 5,
+  "palavras": 725,
+  "usd": 0.13243214999999997,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "roteador_verifica",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteadorverifica_r2": {
+  "citacoes": 35,
+  "validas": 35,
+  "verificaveis": 21,
+  "ancoradas": 18,
+  "pontos_chave": 5,
+  "palavras": 755,
+  "usd": 0.15104415,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "roteador_verifica",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteadorverifica_r3": {
+  "citacoes": 36,
+  "validas": 36,
+  "verificaveis": 20,
+  "ancoradas": 18,
+  "pontos_chave": 5,
+  "palavras": 647,
+  "usd": 0.13608483500000002,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "roteador_verifica",
+  "task": "T4_leitura"
+ },
+ "s_T4_leitura_roteadorverifica_r4": {
+  "citacoes": 28,
+  "validas": 28,
+  "verificaveis": 17,
+  "ancoradas": 15,
+  "pontos_chave": 5,
+  "palavras": 625,
+  "usd": 0.140160935,
+  "agentes": [
+   "orquestra:leitor"
+  ],
+  "model": "sonnet",
+  "cond": "roteador_verifica",
+  "task": "T4_leitura"
+ }
+}

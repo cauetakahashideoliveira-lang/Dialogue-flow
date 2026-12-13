@@ -1,0 +1,35 @@
+{
+ "requisicoes": 280,
+ "compactacoes_do_claude_code_em": [
+  135,
+  230
+ ],
+ "base_1a_req": 90700,
+ "contexto_atual": 219000,
+ "tokens_total": 65285369,
+ "custo_estimado_usd": 27.379749,
+ "eventos": [
+  {
+   "apos_req": 18,
+   "texto": "============================= test session starts ==============================\nplatform linux -- Python 3.13.18, pytes",
+   "pytest": true,
+   "tokens_poupados": 2516,
+   "reqs_seguintes": 117
+  },
+  {
+   "apos_req": 19,
+   "texto": "test_teclado_aberto_por_cima_nao_descreve_a_pagina (test_objetivo.TestAreaCegaComTeclado.test_teclado_aberto_por_cima_na",
+   "pytest": false,
+   "tokens_poupados": 3176,
+   "reqs_seguintes": 116
+  }
+ ],
+ "economia_tok": 662788.0,
+ "overhead_tok": 180040,
+ "liquido_tok": 482748.0,
+ "liquido_pct_tok": 0.7340152372007245,
+ "economia_usd": 0.1769552,
+ "overhead_usd": 0.0410234,
+ "liquido_usd": 0.1359318,
+ "liquido_pct_usd": 0.494015761369059
+}

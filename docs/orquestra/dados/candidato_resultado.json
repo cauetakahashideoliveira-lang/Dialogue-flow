@@ -1,0 +1,282 @@
+[
+ {
+  "id": "df_pytest",
+  "modo": "intacto",
+  "tok_sem": 419,
+  "tok_033": 419,
+  "tok_cand": 419
+ },
+ {
+  "id": "df_pytest_q",
+  "modo": "intacto",
+  "tok_sem": 98,
+  "tok_033": 98,
+  "tok_cand": 98
+ },
+ {
+  "id": "df_pytest_v",
+  "modo": "previa-inteligente",
+  "tok_sem": 1135,
+  "tok_033": 1135,
+  "tok_cand": 978
+ },
+ {
+  "id": "df_unittest",
+  "modo": "previa",
+  "tok_sem": 945,
+  "tok_033": 945,
+  "tok_cand": 945
+ },
+ {
+  "id": "df_unittest_v",
+  "modo": "previa",
+  "tok_sem": 1110,
+  "tok_033": 1110,
+  "tok_cand": 1110
+ },
+ {
+  "id": "dfbug_pytest_v",
+  "modo": "falhou: intacto",
+  "tok_sem": 1043,
+  "tok_033": 1043,
+  "tok_cand": 1043
+ },
+ {
+  "id": "dfbug_unittest_v",
+  "modo": "falhou: intacto",
+  "tok_sem": 1134,
+  "tok_033": 1134,
+  "tok_cand": 1134
+ },
+ {
+  "id": "dff_p_test_agente_pc",
+  "modo": "intacto",
+  "tok_sem": 1181,
+  "tok_033": 1181,
+  "tok_cand": 1181
+ },
+ {
+  "id": "dff_p_test_bluetooth",
+  "modo": "intacto",
+  "tok_sem": 1257,
+  "tok_033": 1257,
+  "tok_cand": 1257
+ },
+ {
+  "id": "dff_p_test_capacidades_aparelho",
+  "modo": "intacto",
+  "tok_sem": 1182,
+  "tok_033": 1182,
+  "tok_cand": 1182
+ },
+ {
+  "id": "dff_p_test_consistencia",
+  "modo": "intacto",
+  "tok_sem": 952,
+  "tok_033": 952,
+  "tok_cand": 952
+ },
+ {
+  "id": "dff_p_test_controle_ir",
+  "modo": "compactado",
+  "tok_sem": 9106,
+  "tok_033": 342,
+  "tok_cand": 342
+ },
+ {
+  "id": "dff_p_test_god_mode",
+  "modo": "intacto",
+  "tok_sem": 1040,
+  "tok_033": 1040,
+  "tok_cand": 1040
+ },
+ {
+  "id": "dff_p_test_modos",
+  "modo": "intacto",
+  "tok_sem": 790,
+  "tok_033": 790,
+  "tok_cand": 790
+ },
+ {
+  "id": "dff_p_test_objetivo",
+  "modo": "compactado",
+  "tok_sem": 2884,
+  "tok_033": 368,
+  "tok_cand": 368
+ },
+ {
+  "id": "dff_p_test_ps4",
+  "modo": "intacto",
+  "tok_sem": 1097,
+  "tok_033": 1097,
+  "tok_cand": 1097
+ },
+ {
+  "id": "dff_p_test_stockfish_local",
+  "modo": "intacto",
+  "tok_sem": 635,
+  "tok_033": 635,
+  "tok_cand": 635
+ },
+ {
+  "id": "dff_p_test_vigia",
+  "modo": "intacto",
+  "tok_sem": 975,
+  "tok_033": 975,
+  "tok_cand": 975
+ },
+ {
+  "id": "dff_u_test_agente_pc",
+  "modo": "intacto",
+  "tok_sem": 1462,
+  "tok_033": 1462,
+  "tok_cand": 1462
+ },
+ {
+  "id": "dff_u_test_bluetooth",
+  "modo": "intacto",
+  "tok_sem": 1296,
+  "tok_033": 1296,
+  "tok_cand": 1296
+ },
+ {
+  "id": "dff_u_test_capacidades_aparelho",
+  "modo": "intacto",
+  "tok_sem": 1295,
+  "tok_033": 1295,
+  "tok_cand": 1295
+ },
+ {
+  "id": "dff_u_test_consistencia",
+  "modo": "intacto",
+  "tok_sem": 983,
+  "tok_033": 983,
+  "tok_cand": 983
+ },
+ {
+  "id": "dff_u_test_controle_ir",
+  "modo": "previa",
+  "tok_sem": 1088,
+  "tok_033": 1088,
+  "tok_cand": 1088
+ },
+ {
+  "id": "dff_u_test_god_mode",
+  "modo": "intacto",
+  "tok_sem": 1014,
+  "tok_033": 1014,
+  "tok_cand": 1014
+ },
+ {
+  "id": "dff_u_test_modos",
+  "modo": "intacto",
+  "tok_sem": 887,
+  "tok_033": 887,
+  "tok_cand": 887
+ },
+ {
+  "id": "dff_u_test_objetivo",
+  "modo": "compactado",
+  "tok_sem": 3462,
+  "tok_033": 286,
+  "tok_cand": 286
+ },
+ {
+  "id": "dff_u_test_ps4",
+  "modo": "intacto",
+  "tok_sem": 1647,
+  "tok_033": 1647,
+  "tok_cand": 1647
+ },
+ {
+  "id": "dff_u_test_stockfish_local",
+  "modo": "intacto",
+  "tok_sem": 555,
+  "tok_033": 555,
+  "tok_cand": 555
+ },
+ {
+  "id": "dff_u_test_vigia",
+  "modo": "intacto",
+  "tok_sem": 1058,
+  "tok_033": 1058,
+  "tok_cand": 1058
+ },
+ {
+  "id": "go",
+  "modo": "intacto",
+  "tok_sem": 16,
+  "tok_033": 16,
+  "tok_cand": 16
+ },
+ {
+  "id": "go_v",
+  "modo": "compactado",
+  "tok_sem": 6874,
+  "tok_033": 6874,
+  "tok_cand": 148
+ },
+ {
+  "id": "node",
+  "modo": "compactado",
+  "tok_sem": 12166,
+  "tok_033": 6477,
+  "tok_cand": 289
+ },
+ {
+  "id": "node_npm",
+  "modo": "compactado",
+  "tok_sem": 12185,
+  "tok_033": 6496,
+  "tok_cand": 308
+ },
+ {
+  "id": "node_tap",
+  "modo": "compactado",
+  "tok_sem": 12166,
+  "tok_033": 6477,
+  "tok_cand": 289
+ },
+ {
+  "id": "py_param",
+  "modo": "intacto",
+  "tok_sem": 150,
+  "tok_033": 150,
+  "tok_cand": 150
+ },
+ {
+  "id": "py_param_v",
+  "modo": "compactado",
+  "tok_sem": 2574,
+  "tok_033": 1857,
+  "tok_cand": 303
+ },
+ {
+  "id": "pyu",
+  "modo": "intacto",
+  "tok_sem": 34,
+  "tok_033": 34,
+  "tok_cand": 34
+ },
+ {
+  "id": "pyu_v",
+  "modo": "intacto",
+  "tok_sem": 1253,
+  "tok_033": 1253,
+  "tok_cand": 1253
+ },
+ {
+  "id": "rust",
+  "modo": "compactado",
+  "tok_sem": 3108,
+  "tok_033": 429,
+  "tok_cand": 429
+ },
+ {
+  "id": "rust_q",
+  "modo": "intacto",
+  "tok_sem": 138,
+  "tok_033": 138,
+  "tok_cand": 138
+ }
+]

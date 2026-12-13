@@ -1,0 +1,120 @@
+{
+ "formatos": {
+  "unittest -v (py3.11+)": {
+   "reduz": true,
+   "omitidos": 78,
+   "reducaoBytesPct": 96.1
+  },
+  "unittest -v com docstring": {
+   "reduz": false
+  },
+  "pytest -v": {
+   "reduz": true,
+   "omitidos": 78,
+   "reducaoBytesPct": 95.5
+  },
+  "pytest -v parametrizado": {
+   "reduz": false
+  },
+  "pytest -v classe": {
+   "reduz": true,
+   "omitidos": 78,
+   "reducaoBytesPct": 95.9
+  },
+  "cargo test": {
+   "reduz": true,
+   "omitidos": 78,
+   "reducaoBytesPct": 76.9
+  },
+  "cargo doctest": {
+   "reduz": false
+  },
+  "go test -v (sem RUN)": {
+   "reduz": true,
+   "omitidos": 78,
+   "reducaoBytesPct": 53.8
+  },
+  "go test -v (real, com === RUN)": {
+   "reduz": false
+  },
+  "go subteste": {
+   "reduz": false
+  },
+  "node --test spec ASCII": {
+   "reduz": true,
+   "omitidos": 78,
+   "reducaoBytesPct": 47.9
+  },
+  "node --test spec com acento": {
+   "reduz": false
+  },
+  "node --test spec com aspas": {
+   "reduz": false
+  },
+  "TAP (ok N - nome)": {
+   "reduz": true,
+   "omitidos": 78,
+   "reducaoBytesPct": 40.3
+  },
+  "TAP tape (sem hífen)": {
+   "reduz": false
+  },
+  "jest": {
+   "reduz": false
+  },
+  "vitest": {
+   "reduz": false
+  },
+  "mocha": {
+   "reduz": false
+  },
+  "rspec doc": {
+   "reduz": false
+  },
+  "phpunit testdox": {
+   "reduz": false
+  },
+  "playwright list": {
+   "reduz": false
+  },
+  "dotnet": {
+   "reduz": false
+  }
+ },
+ "elegibilidade": {
+  "python3 -m unittest discover -s testes": true,
+  "python3 -m unittest discover -s testes -v": true,
+  "python3 -m unittest discover -s testes 2>&1 | tail -40": false,
+  "python3 -m unittest discover -s testes 2>&1": false,
+  "python3 -m pytest testes -v": true,
+  "python3 -m pytest -x -q": true,
+  "pytest tests/ -v --tb=short": true,
+  "pytest -v 2>&1 | tail -50": false,
+  "python -m pytest -k \"soma and not lenta\"": true,
+  "timeout 300 python3 -m pytest": false,
+  "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest": false,
+  "cd painel && npm test": false,
+  "npm test": true,
+  "npm run test": true,
+  "npm run test:e2e": false,
+  "npm run test:unit": false,
+  "CI=1 npm test": false,
+  "npx jest": false,
+  "npx vitest run": false,
+  "yarn test": false,
+  "pnpm test": false,
+  "bun test": false,
+  "node --test": true,
+  "node --test test/": true,
+  "go test ./...": true,
+  "go test -v ./... 2>&1 | tail": false,
+  "cargo test": true,
+  "cargo test --workspace": true,
+  "make test": false,
+  "tox": false,
+  "uv run pytest": false,
+  "python3 -m pytest; echo \"EXIT=$?\"": true,
+  "python3 -m pytest > /tmp/out.txt 2>&1; tail -5 /tmp/out.txt": false,
+  "python3 -m pytest | grep -E \"FAIL|passed\"": false
+ }
+}

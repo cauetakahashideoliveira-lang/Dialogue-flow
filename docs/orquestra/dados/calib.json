@@ -1,0 +1,22 @@
+{
+ "Bash(teste)": {
+  "amostras": 8,
+  "bytes_por_token": 1.97
+ },
+ "Bash": {
+  "amostras": 8,
+  "bytes_por_token": 2.18
+ },
+ "Grep": {
+  "amostras": 8,
+  "bytes_por_token": 2.15
+ },
+ "Read": {
+  "amostras": 8,
+  "bytes_por_token": 2.42
+ },
+ "Glob": {
+  "amostras": 1,
+  "bytes_por_token": 1.97
+ }
+}

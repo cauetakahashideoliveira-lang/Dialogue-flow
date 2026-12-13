@@ -1,0 +1,453 @@
+{
+ "descricao": "Juiz cego (Opus com Read/Grep/Glob no repositório) dando notas 0–10 a seis respostas anônimas da T4.",
+ "juizes": [
+  {
+   "juiz": "juiz_1",
+   "custo_usd": 0.578139,
+   "melhor": "Opus direto",
+   "notas": {
+    "Opus direto": {
+     "correcao": 9,
+     "completude": 9,
+     "utilidade": 9,
+     "erros": [
+      "Apresenta 404/502/503/504 como regra geral de túnel morto; em tools/list e initialize qualquer resposta não-ok conta (index.js:998)"
+     ],
+     "rodada": "o_T4_leitura_on_r1",
+     "letra": "A"
+    },
+    "Sonnet + leitor (Haiku)": {
+     "correcao": 6,
+     "completude": 5,
+     "utilidade": 5,
+     "erros": [
+      "canal.py:38-80 citado como o cliente WebSocket; a classe começa em :46 (38 é _mascarar)",
+      "Diz não ter achado ESPERA_CELULAR; está em index.js:946",
+      "Diz que, se o canal cai no meio, a Central devolve 503 e repete; na verdade tenta o túnel antes (index.js:992-1002)",
+      "Não cobre /conectar, ok/res nem o 504 de 170 s"
+     ],
+     "rodada": "s_T4_delegado_on_r1",
+     "letra": "B"
+    },
+    "Opus + roteador v0.4 (leitor 15 turnos)": {
+     "correcao": 8,
+     "completude": 7,
+     "utilidade": 7,
+     "erros": [
+      "Generaliza o 503 como 'não chegou'; o 503 CANAL_CAIU pode vir depois do ok (index.js:415-417)",
+      "Não cobre a confirmação ok em 5 s com código 4002, /conectar nem a resposta guardada quando nada responde"
+     ],
+     "rodada": "o_T4_leitura_roteador_r1",
+     "letra": "C"
+    },
+    "Haiku direto": {
+     "correcao": 6,
+     "completude": 9,
+     "utilidade": 6,
+     "erros": [
+      "Afirma que tools/call falha na hora sem esperar o canal; tools/call está em ESPERAM (index.js:981) e passa pela espera de 1004-1011",
+      "Diz que a mensagem 'sync' interrompe a espera do canal; ela chama sinc.acordar, não canal.despertar (cli.py:1050)",
+      "Diz que, se cair depois do ok, a Central espera e repete; antes ela tenta o túnel"
+     ],
+     "rodada": "h_T4_leitura_on_r1",
+     "letra": "D"
+    },
+    "Opus + leitor (Haiku)": {
+     "correcao": 8,
+     "completude": 7,
+     "utilidade": 8,
+     "erros": [
+      "Aponta canal.py:14 ('a cada 5 min') como inconsistente; o comentário fala da Central antiga, que é exatamente o caso 404/405",
+      "Chama o cão de guarda de 'processo'; é uma thread",
+      "Não cobre o despertar/acordar nem /conectar"
+     ],
+     "rodada": "o_T4_delegado_on_r1",
+     "letra": "E"
+    },
+    "Sonnet direto": {
+     "correcao": 8,
+     "completude": 9,
+     "utilidade": 9,
+     "erros": [
+      "Diz que 'todos esses casos viram 503', incluindo o prazo de 170 s, que devolve 504 (index.js:418)",
+      "Trata como resíduo a docstring de _batidas, que descreve o comportamento antigo de propósito"
+     ],
+     "rodada": "s_T4_leitura_on_r1",
+     "letra": "F"
+    }
+   }
+  },
+  {
+   "juiz": "juiz_2",
+   "custo_usd": 0.6203470000000001,
+   "melhor": "Opus direto",
+   "notas": {
+    "Opus direto": {
+     "correcao": 10,
+     "completude": 10,
+     "utilidade": 9,
+     "erros": [],
+     "rodada": "o_T4_leitura_on_r1",
+     "letra": "A"
+    },
+    "Sonnet + leitor (Haiku)": {
+     "correcao": 6,
+     "completude": 5,
+     "utilidade": 5,
+     "erros": [
+      "canal.py:38-80 citado como o cliente WebSocket, mas a classe começa em canal.py:46 (38 é _mascarar)",
+      "diz não ter achado ESPERA_CELULAR, que está em index.js:946",
+      "'a Central devolve 503 e repete o pedido' omite que ela tenta o túnel antes de esperar o canal",
+      "não conferiu as linhas por conta própria; quase não cobre o lado da Central (/conectar, ok/res, prazo de 5 s)"
+     ],
+     "rodada": "s_T4_delegado_on_r1",
+     "letra": "B"
+    },
+    "Sonnet direto": {
+     "correcao": 8,
+     "completude": 9,
+     "utilidade": 8,
+     "erros": [
+      "'Todos esses casos viram 503': o prazo de 170 s devolve 504 (index.js:418), não 503",
+      "aponta como inconsistência a docstring de _batidas, que só descreve de propósito o comportamento antigo"
+     ],
+     "rodada": "s_T4_leitura_on_r1",
+     "letra": "C"
+    },
+    "Opus + leitor (Haiku)": {
+     "correcao": 7,
+     "completude": 7,
+     "utilidade": 7,
+     "erros": [
+      "a 'inconsistência' em canal.py:14 não existe: o comentário trata justamente da Central antiga (caso 404/405)",
+      "index.js:315-333 não é o Durable Object; a classe Canal começa em index.js:339",
+      "chama de 'processo' a thread do cão de guarda",
+      "afirma que 'nada roda duas vezes' sem ver que um CANAL_CAIU depois do ok também vai ao túnel"
+     ],
+     "rodada": "o_T4_delegado_on_r1",
+     "letra": "D"
+    },
+    "Opus + roteador v0.4 (leitor 15 turnos)": {
+     "correcao": 8,
+     "completude": 6,
+     "utilidade": 7,
+     "erros": [
+      "docs/seguranca.md:197 está na seção 'Planejado' e fala da URL do conector; chamá-lo de desatualizado por causa do fallback é discutível",
+      "não cobre /conectar, o prazo de 5 s nem o que acontece quando nada responde (lista guardada, 'celular fora do ar')"
+     ],
+     "rodada": "o_T4_leitura_roteador_r1",
+     "letra": "E"
+    },
+    "Haiku direto": {
+     "correcao": 6,
+     "completude": 9,
+     "utilidade": 6,
+     "erros": [
+      "diz que {t:'sync'} interrompe a espera do canal (despertar); na verdade chama sinc.acordar, a sincronização",
+      "afirma que tools/call sem canal e sem túnel falha na hora sem esperar (index.js:1003); errado: tools/call está em ESPERAM (index.js:981) e espera até 10 s, o que contradiz o próprio item 3"
+     ],
+     "rodada": "h_T4_leitura_on_r1",
+     "letra": "F"
+    }
+   }
+  },
+  {
+   "juiz": "juiz_3",
+   "custo_usd": 0.6644118,
+   "melhor": "Opus direto",
+   "notas": {
+    "Sonnet direto": {
+     "correcao": 9,
+     "completude": 9,
+     "utilidade": 9,
+     "erros": [
+      "Afirma que todos os casos de falha viram 503; o prazo de 170 s devolve 504 (index.js:418)",
+      "Chama de resíduo a docstring de _batidas (canal.py:295-296), que descreve corretamente o comportamento antigo"
+     ],
+     "rodada": "s_T4_leitura_on_r1",
+     "letra": "A"
+    },
+    "Sonnet + roteador forte r1": {
+     "correcao": 8,
+     "completude": 6,
+     "utilidade": 7,
+     "erros": [
+      "Situa o Durable Object em index.js:315-417; a classe Canal vai de 339 a 456",
+      "Diz que o despertar é uma 'mensagem da Central'; é um Event local acionado pela sincronização (painel.py:319-320) ou pela ação local (servidor.py:324-325)",
+      "Não diz que a espera de 10 s vale só para tools/call, tools/list e initialize"
+     ],
+     "rodada": "s_T4_leitura_roteadorforte_r1",
+     "letra": "B"
+    },
+    "Sonnet + roteador forte r2": {
+     "correcao": 6,
+     "completude": 5,
+     "utilidade": 5,
+     "erros": [
+      "'Não há detecção por evento de rede' é falso: close op 8 (canal.py:128-129), recv vazio (canal.py:103) e OSError derrubam a conexão",
+      "Fala em reconectar após 35 s 'sem resposta'; o critério é não receber nada, não a falta de resposta ao ping",
+      "Não confere as linhas e omite /conectar, os tipos de 503 e a proteção contra execução dupla"
+     ],
+     "rodada": "s_T4_leitura_roteadorforte_r2",
+     "letra": "C"
+    },
+    "Sonnet + leitor 15 turnos": {
+     "correcao": 6,
+     "completude": 6,
+     "utilidade": 6,
+     "erros": [
+      "Diz que o 503 'canal caiu' é seguro porque a chamada não chegou; isso vale só para SEM_CONFIRMACAO, e CANAL_CAIU pode ocorrer depois do ok (index.js:398 vs 417)",
+      "Atribui à Central o acordar de servidor.py:324-325, que é a ação local 'sincronizar'",
+      "Trata como desatualizada a docstring de canal.py:295, que descreve o comportamento antigo",
+      "Apresenta TUNEL_MORTO como regra geral; vale só para tools/call"
+     ],
+     "rodada": "s_T4_delegado_leitor15_r1",
+     "letra": "D"
+    },
+    "Opus + roteador forte r1": {
+     "correcao": 9,
+     "completude": 9,
+     "utilidade": 9,
+     "erros": [
+      "Cita index.js:1138 como o erro final; para tools/call o resultado é foraDoAr em 1136, e tools/list e initialize recorrem à lista guardada (omitido)"
+     ],
+     "rodada": "o_T4_leitura_roteadorforte_r1",
+     "letra": "E"
+    },
+    "Opus direto": {
+     "correcao": 10,
+     "completude": 10,
+     "utilidade": 9,
+     "erros": [],
+     "rodada": "o_T4_leitura_on_r1",
+     "letra": "F"
+    }
+   }
+  },
+  {
+   "juiz": "juiz_4",
+   "custo_usd": 0.5250562000000001,
+   "melhor": "Opus direto",
+   "notas": {
+    "Sonnet + roteador forte r2": {
+     "correcao": 6,
+     "completude": 5,
+     "utilidade": 5,
+     "erros": [
+      "Diz que não há detecção por evento de rede; há: op 8 e recv vazio lançam ConnectionError (canal.py:103, 128-129)",
+      "Cita index.js:339 como o encaminhamento ao Durable Object; ele acontece em index.js:333 (339 é a declaração da classe)",
+      "Diz que a Central devolve 'canal_na_central'; a Central devolve 'canal: true' (index.js:548), e o celular converte em painel.py:228",
+      "Omite os casos 503/504 do /rpc, a repetição única do pedido e a proteção contra reenvio"
+     ],
+     "rodada": "s_T4_leitura_roteadorforte_r2",
+     "letra": "A"
+    },
+    "Sonnet + leitor 15 turnos": {
+     "correcao": 6,
+     "completude": 6,
+     "utilidade": 6,
+     "erros": [
+      "Diz que o despertar ocorre quando 'a Central mandar acordar'; na verdade é a sincronização ver canal:true (painel.py:319-320) ou a ação local sincronizar (servidor.py:321-325)",
+      "Generaliza que o 503 de 'canal caiu' é seguro para o túnel porque a chamada não chegou; CANAL_CAIU (index.js:417) pode ocorrer depois do 'ok'",
+      "Aponta canal.py:295 como comentário desatualizado; ele descreve de propósito o comportamento antigo",
+      "Não diz que TUNEL_MORTO só vale para tools/call (index.js:998)"
+     ],
+     "rodada": "s_T4_delegado_leitor15_r1",
+     "letra": "B"
+    },
+    "Opus + roteador forte r1": {
+     "correcao": 9,
+     "completude": 9,
+     "utilidade": 9,
+     "erros": [
+      "Atribui o erro final a index.js:1138; para tools/call é index.js:1133-1136, e tools/list/initialize usam a lista guardada (1125-1132)",
+      "Não aponta que CANAL_CAIU depois do 'ok' também vai para o túnel"
+     ],
+     "rodada": "o_T4_leitura_roteadorforte_r1",
+     "letra": "C"
+    },
+    "Sonnet direto": {
+     "correcao": 8,
+     "completude": 9,
+     "utilidade": 8,
+     "erros": [
+      "Diz que todos os casos de /rpc viram 503; o prazo de 170 s devolve 504 (index.js:396/418)",
+      "Chama a docstring de _batidas de resíduo; ela descreve intencionalmente o comportamento antigo"
+     ],
+     "rodada": "s_T4_leitura_on_r1",
+     "letra": "D"
+    },
+    "Sonnet + roteador forte r1": {
+     "correcao": 7,
+     "completude": 6,
+     "utilidade": 6,
+     "erros": [
+      "Diz que 'uma mensagem de despertar da Central' faz tentar na hora; despertar é um Event local acionado pela sincronização ou pela ação local",
+      "Cita o Durable Object como index.js:315-417; a classe fica em 339-456",
+      "Diz que a Central dá o canal por morto após 70 s sem ping; o critério é qualquer sinal de vida (ping, abertura ou mensagem)",
+      "Omite o tratamento de queda na Central (503/504, 4001/4002) e o que acontece quando nada responde"
+     ],
+     "rodada": "s_T4_leitura_roteadorforte_r1",
+     "letra": "E"
+    },
+    "Opus direto": {
+     "correcao": 9,
+     "completude": 10,
+     "utilidade": 9,
+     "erros": [],
+     "rodada": "o_T4_leitura_on_r1",
+     "letra": "F"
+    }
+   }
+  },
+  {
+   "juiz": "juiz_5",
+   "custo_usd": 0.5776442,
+   "melhor": "Opus direto",
+   "notas": {
+    "Opus direto": {
+     "correcao": 9,
+     "completude": 10,
+     "utilidade": 9,
+     "erros": [
+      "Aplica TUNEL_MORTO (404/502/503/504) a todos os métodos; para initialize/tools/list qualquer não-ok conta como túnel morto (index.js:998)",
+      "Trata o túnel como ngrok sem notar que o padrão é cloudflared 'rapido' (cli.py:99)"
+     ],
+     "rodada": "o_T4_leitura_on_r1",
+     "letra": "A"
+    },
+    "Sonnet direto": {
+     "correcao": 8,
+     "completude": 9,
+     "utilidade": 9,
+     "erros": [
+      "Diz que todos os casos de falha do canal viram 503; o estouro de 170 s vira 504 (index.js:418)",
+      "Aponta como inconsistência a docstring de _batidas, que descreve corretamente o comportamento antigo"
+     ],
+     "rodada": "s_T4_leitura_on_r1",
+     "letra": "B"
+    },
+    "Sonnet + roteador com conferência r1": {
+     "correcao": 8,
+     "completude": 6,
+     "utilidade": 6,
+     "erros": [
+      "Omite o protocolo req/ok/res e o tratamento de 504/CANAL_CAIU",
+      "Deixa sem verificar fatos centrais (TUNEL_MORTO, ESPERA_CELULAR, mcp_url) que estavam no código"
+     ],
+     "rodada": "s_T4_leitura_roteadorverifica_r1",
+     "letra": "C"
+    },
+    "Sonnet + roteador com conferência r3": {
+     "correcao": 4,
+     "completude": 4,
+     "utilidade": 4,
+     "erros": [
+      "Afirma que o código da Central não está no repositório (está em painel/src/index.js)",
+      "Diz que canal.py:194 cita 25 s; a linha fala em 4,5 s",
+      "'O ngrok nunca deixa de rodar': o túnel padrão é cloudflared e pode não haver túnel (--sem-tunel)"
+     ],
+     "rodada": "s_T4_leitura_roteadorverifica_r3",
+     "letra": "D"
+    },
+    "Sonnet + roteador forte r1": {
+     "correcao": 8,
+     "completude": 6,
+     "utilidade": 7,
+     "erros": [
+      "Não cobre como a Central detecta a queda (confirmação de 5 s, código 4002, CANAL_CAIU, 504)",
+      "Assume que mcp_url é sempre ngrok"
+     ],
+     "rodada": "s_T4_leitura_roteadorforte_r1",
+     "letra": "E"
+    },
+    "Sonnet + roteador com conferência r2": {
+     "correcao": 4,
+     "completude": 3,
+     "utilidade": 4,
+     "erros": [
+      "Afirma que a regra de escolha da Central não está no repositório (está em index.js:991-1013)",
+      "'Não há código que volte ao ngrok quando o canal cai': repassarCelular faz exatamente esse fallback",
+      "Não explica o lado da Central"
+     ],
+     "rodada": "s_T4_leitura_roteadorverifica_r2",
+     "letra": "F"
+    }
+   }
+  },
+  {
+   "juiz": "juiz_6",
+   "custo_usd": 0.5021484,
+   "melhor": "Opus direto",
+   "notas": {
+    "Sonnet + roteador forte r1": {
+     "correcao": 8,
+     "completude": 7,
+     "utilidade": 7,
+     "erros": [
+      "Diz que 'uma mensagem de despertar da Central' faz tentar na hora; despertar é um Event local acionado por acordar() após a sincronização/servidor, não uma mensagem do canal",
+      "Não confere ESPERA_CELULAR (10_000 em index.js:946) nem o lado do Durable Object (confirmação em 5 s, 4001/4002), embora estejam no repositório"
+     ],
+     "rodada": "s_T4_leitura_roteadorforte_r1",
+     "letra": "A"
+    },
+    "Sonnet + roteador com conferência r3": {
+     "correcao": 5,
+     "completude": 5,
+     "utilidade": 5,
+     "erros": [
+      "Afirma que o código da Central não está no repositório; está em painel/src/index.js (repassarCelular 991-1013, Durable Object Canal 339-456)",
+      "Diz que canal.py:194 cita 25 s; a linha 194 fala em 4,5 s (o 25 s está em 214 e em index.js:346)",
+      "Por não ler a Central, não explica como ela decide entre canal e túnel (pelaCanal/TUNEL_MORTO/ESPERA_CELULAR)"
+     ],
+     "rodada": "s_T4_leitura_roteadorverifica_r3",
+     "letra": "B"
+    },
+    "Opus direto": {
+     "correcao": 9,
+     "completude": 10,
+     "utilidade": 9,
+     "erros": [
+      "Leve: cita servidor.py:34-58 (Reenvios, que devolve a mesma resposta por idempotência) como parte da recusa com 401; o 401 vem da verificação de nonce/assinatura (painel.py:110)"
+     ],
+     "rodada": "o_T4_leitura_on_r1",
+     "letra": "C"
+    },
+    "Sonnet + roteador com conferência r1": {
+     "correcao": 9,
+     "completude": 8,
+     "utilidade": 8,
+     "erros": [
+      "Leve: deixa como 'só pelo relatório' itens que podia ter conferido (TUNEL_MORTO, ESPERA_CELULAR=10 s, cão de guarda), embora estejam corretos",
+      "Não cobre o caminho da chamada pelo canal (req/ok/res) nem o 504 após 170 s"
+     ],
+     "rodada": "s_T4_leitura_roteadorverifica_r1",
+     "letra": "D"
+    },
+    "Sonnet direto": {
+     "correcao": 8,
+     "completude": 9,
+     "utilidade": 9,
+     "erros": [
+      "Diz que 'todos esses casos viram 503', mas o prazo de 170 s devolve 504 (index.js:396, 418), e nesse caso a Central não tenta o túnel",
+      "Chama o túnel de ngrok sem notar que o padrão é cloudflared em modo 'rapido' (cli.py:99)"
+     ],
+     "rodada": "s_T4_leitura_on_r1",
+     "letra": "E"
+    },
+    "Sonnet + roteador com conferência r2": {
+     "correcao": 5,
+     "completude": 4,
+     "utilidade": 5,
+     "erros": [
+      "Afirma que a regra de escolha da Central não está no repositório; está em painel/src/index.js:982-1013",
+      "Diz que não há código que volte ao ngrok/túnel quando o canal cai; repassarCelular faz exatamente isso (index.js:995-1001)",
+      "Não descreve o lado da Central (abrirCanal, Durable Object, 70 s/4001, confirmação em 5 s)"
+     ],
+     "rodada": "s_T4_leitura_roteadorverifica_r2",
+     "letra": "F"
+    }
+   }
+  }
+ ]
+}

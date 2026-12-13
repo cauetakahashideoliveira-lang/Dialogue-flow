@@ -1,0 +1,46 @@
+{
+ "T1_testes": {
+  "prompt": "Rode a suíte de testes do projeto e me diga quantos testes passaram e se algum falhou. Não altere nenhum arquivo.",
+  "tipo": "testes"
+ },
+ "T2_verboso": {
+  "prompt": "Rode os testes do projeto com saída detalhada (um teste por linha) e me diga quais são os 3 arquivos de teste com mais testes, com a contagem de cada um. Não altere nenhum arquivo.",
+  "tipo": "testes"
+ },
+ "T3_bug": {
+  "prompt": "Alguns testes do projeto estão falhando depois da última mudança. Encontre a causa, corrija o código (não os testes) e confirme rodando os testes.",
+  "tipo": "edicao+testes",
+  "setup": "bug",
+  "verify": "python3 -m unittest discover -s testes 2>&1 | tail -1"
+ },
+ "T4_leitura": {
+  "prompt": "Explique como funciona o canal direto entre o celular e a Central (controle_ir/canal.py e o que conversa com ele): como a conexão é aberta, o que acontece quando ela cai e como o sistema volta ao ngrok. Cite arquivo:linha das partes principais. Não altere nenhum arquivo.",
+  "tipo": "leitura"
+ },
+ "T5_busca": {
+  "prompt": "Onde a função decodificar (de controle_ir/protocolos.py) é definida e em quais lugares do projeto ela é chamada? Liste arquivo:linha de cada chamada e diga, em uma frase, para que cada chamador a usa. Não altere nenhum arquivo.",
+  "tipo": "busca"
+ },
+ "T6_simples": {
+  "prompt": "Qual é a versão do controle_ir declarada no código? Responda só a versão.",
+  "tipo": "simples"
+ },
+ "T7_refatorar": {
+  "prompt": "Renomeie a função auxiliar _perto em controle-ir/controle_ir/protocolos.py para _aproximado, atualize todos os usos e rode os testes para confirmar que nada quebrou.",
+  "tipo": "edicao+testes",
+  "verify": "python3 -m unittest discover -s testes 2>&1 | tail -1; grep -rn '_perto' controle-ir/controle_ir/ | wc -l"
+ },
+ "T8_melhor_caso": {
+  "prompt": "Rode exatamente o comando `python3 -m pytest testes/test_controle_ir.py -v` (sem pipes, sem redirecionamentos, sem filtros) e confira o resultado. Depois acrescente uma docstring curta na função _bits_lsb de controle-ir/controle_ir/protocolos.py explicando que ela devolve os bits do menos para o mais significativo. Por fim rode de novo exatamente o mesmo comando para confirmar que tudo continua passando e me diga quantos testes passaram.",
+  "tipo": "melhor_caso",
+  "verify": "python3 -m unittest discover -s testes -p test_controle_ir.py 2>&1 | tail -1"
+ },
+ "T9_saida_grande": {
+  "prompt": "Rode exatamente o comando `python3 -m unittest discover -s testes -v` (sem pipes, sem redirecionamentos, sem filtros) e me diga quantos testes rodaram e se algum falhou. Não altere nenhum arquivo.",
+  "tipo": "saida_grande"
+ },
+ "T4_delegado": {
+  "prompt": "Explique como funciona o canal direto entre o celular e a Central (controle_ir/canal.py e o que conversa com ele): como a conexão é aberta, o que acontece quando ela cai e como o sistema volta ao ngrok. Cite arquivo:linha das partes principais. Não altere nenhum arquivo. Delegue a leitura dos arquivos ao agente orquestra:leitor e use a resposta dele.",
+  "tipo": "leitura_delegada"
+ }
+}

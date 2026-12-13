@@ -1,0 +1,29 @@
+{
+ "descricao": "Contexto (tokens) de uma sess\u00e3o trivial: plugin ligado, desligado (enabledPlugins false) e s\u00f3 hooks desligados (ORQUESTRA_OFF=1).",
+ "modelos": {
+  "haiku": {
+   "on": 25355,
+   "off": 24712,
+   "hooksoff": 25111,
+   "agentes_skills": 399,
+   "politica": 244,
+   "total": 643
+  },
+  "sonnet": {
+   "on": 24532,
+   "off": 23889,
+   "hooksoff": 24288,
+   "agentes_skills": 399,
+   "politica": 244,
+   "total": 643
+  },
+  "opus": {
+   "on": 24602,
+   "off": 23959,
+   "hooksoff": 24358,
+   "agentes_skills": 399,
+   "politica": 244,
+   "total": 643
+  }
+ }
+}

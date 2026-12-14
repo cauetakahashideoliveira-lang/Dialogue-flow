@@ -18,6 +18,18 @@ A revisão de **21/11/2026** consolidou as entregas até o PR #21 na branch padr
   - USB sem suspensão seletiva, e Wi-Fi e Ethernet sem economia de energia;
   - Windows Update sem reinício com usuário logado e horário ativo das 6h às 0h;
   - tela azul reinicia sozinho e grava o minidump.
+- **Reforço (tarefas 2027–2028):**
+  - em **todos** os planos (inclusive Equilibrado e Razer Cortex): botão de energia e de suspender sem ação, nunca
+    suspender nem hibernar, USB sem suspensão seletiva;
+  - por política (`HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings`): estados de espera S1–S3 proibidos
+    (abfc2519…), suspender e hibernar = nunca, e "Suspender"/"Hibernar" fora do menu Iniciar
+    (`Policies\Microsoft\Windows\Explorer`). Para desfazer, apague essas chaves e rode `gpupdate /force`;
+  - "permitir apenas Windows Hello" desligado (`PasswordLess\Device\DevicePasswordLessBuildVersion=0`), porque
+    bloqueava o logon automático. O Autologon 3.11 (Sysinternals, assinatura válida) está em
+    `C:\dev\ferramentas\autologon`.
+- WhatsApp da operação: Chrome isolado em `C:\dev\whatsapp-operacao`, com o atalho "WhatsApp Operação" na área de
+  trabalho. A conexão depende do celular principal do número; o POCO é só um aparelho conectado da conta
+  "bt soluções digitais" e não autoriza outros aparelhos.
 - **Ainda falta (dono, no PC):**
   - logon automático;
   - BIOS "Restore on AC Power Loss = Power On";

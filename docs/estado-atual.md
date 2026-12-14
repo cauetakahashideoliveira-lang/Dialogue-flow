@@ -27,6 +27,12 @@ A revisão de **21/11/2026** consolidou as entregas até o PR #21 na branch padr
   - "permitir apenas Windows Hello" desligado (`PasswordLess\Device\DevicePasswordLessBuildVersion=0`), porque
     bloqueava o logon automático. O Autologon 3.11 (Sysinternals, assinatura válida) está em
     `C:\dev\ferramentas\autologon`.
+- **Guarda ativo (tarefa 2029):**
+  - a tarefa agendada "Sempre Ligado - Guarda" roda como SYSTEM desde a inicialização, antes do logon, e é
+    religada a cada minuto se cair;
+  - o script `C:\dev\ferramentas\sempre-ligado\guarda.ps1` mantém `SetThreadExecutionState(ES_CONTINUOUS |
+    ES_SYSTEM_REQUIRED)` e, a cada 15 min, reaplica botão, suspender e hibernar e anota as correções em `guarda.log`;
+  - o `powercfg /requests` mostra o pedido. Para desligar o guarda: `Unregister-ScheduledTask "Sempre Ligado - Guarda"`.
 - WhatsApp da operação: Chrome isolado em `C:\dev\whatsapp-operacao`, com o atalho "WhatsApp Operação" na área de
   trabalho. A conexão depende do celular principal do número; o POCO é só um aparelho conectado da conta
   "bt soluções digitais" e não autoriza outros aparelhos.

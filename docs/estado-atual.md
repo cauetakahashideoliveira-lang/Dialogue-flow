@@ -2,6 +2,28 @@
 
 A revisão de **21/11/2026** consolidou as entregas até o PR #21 na branch padrão, inclusive os PRs #19 e #20 pelo #18. Os números de versão e a lista de pendências de 19/11 abaixo descrevem aquela data. O estado do pacote, a história das missões, as medições de 20/11 e as próximas verificações estão no [guia de passagem](HANDOFF.md). Para saber o que está instalado no seu aparelho, consulte o serviço.
 
+## 14/12 — PC saindo do ar: era o botão de energia, não a memória
+
+- **Sintoma:** o PC sumia da Central mesmo com "não suspender". Nos eventos das últimas 72 h não há Kernel-Power 41
+  (falta de energia) nem tela azul. Há quatro desligamentos limpos, sempre `1074` do `winlogon.exe` como
+  AUTORIDADE NT\SISTEMA, com o código 0x500ff e o tipo "Desligado": 12/12 22:33, 13/12 18:01 e 23:39, 14/12 14:16.
+  Essa é a marca do botão do gabinete, ou de desligar pela tela de bloqueio. A RAM (2 × 16 GB a 3200 MHz) não tem
+  relação.
+- **Causa:** o plano ativo "Desempenho Maximo (IA local)" (1357fe8d-…) não tinha a ação do botão de energia, e o
+  padrão do Windows é desligar ("Equilibrado": 3). Neste Windows (build 26300), o GUID da ação do botão é
+  `7648efa3-dd9c-4e3e-b566-50f929386280`. O `PBUTTONACTION` com o GUID antigo `…50f116ee0aaf` não grava nada.
+- **Aplicado (reversível, tarefas 2014–2019 do agente):**
+  - botão de energia e de suspender: "Nada a fazer" (segurar 5 s ainda força o desligamento);
+  - nunca suspender nem hibernar na tomada, e hibernar desligado (inicialização rápida junto);
+  - USB sem suspensão seletiva, e Wi-Fi e Ethernet sem economia de energia;
+  - Windows Update sem reinício com usuário logado e horário ativo das 6h às 0h;
+  - tela azul reinicia sozinho e grava o minidump.
+- **Ainda falta (dono, no PC):**
+  - logon automático;
+  - BIOS "Restore on AC Power Loss = Power On";
+  - cabo de rede. A placa Realtek GbE existe e está desconectada; hoje o PC usa só o Wi-Fi USB TP-Link.
+- Diagnóstico de queda: eventos 41/1074/6008/1001 no log System e `C:\Windows\Minidump`.
+
 ## 26/11 noite — incidente "sessão nova sem as ferramentas do celular" e correção (Central 2026-11-26.5, celular 1.0.129)
 
 **O que o dono viu:**

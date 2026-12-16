@@ -1,0 +1,206 @@
+"""Capacidade midia: ouvir (tom, volume, ritmo, eventos), ler legendas, escolher quadros e montar o dossiê."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+MIDIA = RAIZ / "controle-ir" / "capacidades" / "midia"
+sys.path.insert(0, str(MIDIA))
+
+import numpy as np  # noqa: E402
+
+import audio  # noqa: E402
+import transcrever  # noqa: E402
+import video  # noqa: E402
+
+TEM_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
+
+def tom(hz, seg=1.0, amp=0.3, taxa=16000):
+    t = np.arange(int(seg * taxa)) / taxa
+    return (amp * np.sin(2 * np.pi * hz * t)).astype(np.float32)
+
+
+class TestOuvir(unittest.TestCase):
+    def test_yin_acerta_tons_puros(self):
+        for hz in (85, 140, 220, 330):
+            f = audio.f0_yin(tom(hz))
+            self.assertAlmostEqual(float(np.median(f[f > 0])), hz, delta=hz * 0.02)
+
+    def test_tom_constante_nao_vira_silencio(self):
+        # regressão: o corte de silêncio usava só o piso de energia; num sinal constante o piso = o nível
+        f = audio.f0_yin(tom(180))
+        self.assertGreater(float(np.mean(f > 0)), 0.8)
+
+    def test_volume_constante_nao_e_silencio(self):
+        # regressão: eventos() marcava áudio de nível constante (música contínua) inteiro como silêncio
+        self.assertNotIn("silencio", audio.eventos(tom(220, 3)))
+
+    def test_silencio_nao_tem_voz(self):
+        self.assertEqual(float(audio.f0_yin(np.zeros(16000, np.float32)).max()), 0.0)
+
+    def test_final_subindo_e_descendo(self):
+        taxa = 16000
+        t = np.arange(taxa) / taxa
+        sobe = (0.3 * np.sin(2 * np.pi * np.cumsum(np.linspace(150, 260, taxa)) / taxa)).astype(np.float32)
+        desce = (0.3 * np.sin(2 * np.pi * np.cumsum(np.linspace(260, 150, taxa)) / taxa)).astype(np.float32)
+        for x, sinal in ((sobe, 1), (desce, -1)):
+            c = audio.caracteristicas(x, 0, 1, audio.f0_yin(x), audio.energia_db(x))
+            self.assertGreater(c["final_st_s"] * sinal, 3, c)
+        self.assertEqual(t.size, taxa)
+
+    def test_rotulos_comparam_com_o_proprio_falante(self):
+        base = {"volume_db": -20.0, "tom_hz": 120.0, "faixa_st": 4.0, "silabas_s": 4.0}
+        trechos = [dict(base, ini=i, fim=i + 1) for i in range(6)]
+        trechos.append(dict(ini=6, fim=7, volume_db=-10.0, tom_hz=170.0, faixa_st=8.0, silabas_s=6.5))
+        trechos.append(dict(ini=7, fim=8, volume_db=-32.0, tom_hz=100.0, faixa_st=2.0, silabas_s=2.5))
+        out, b = audio.rotular(trechos)
+        self.assertEqual(b["tom_hz"], 120.0)
+        self.assertIn("energia ALTA", out[6]["leitura"])
+        self.assertIn("bem mais alto", out[6]["leitura"])
+        self.assertIn("energia BAIXA", out[7]["leitura"])
+        self.assertEqual(out[0]["leitura"], "neutro para este falante")
+
+    def test_hesitacao_pelo_texto(self):
+        t = [{"ini": 0, "fim": 1, "texto": "Mas, é... talvez"}, {"ini": 1, "fim": 2, "texto": "certo"}]
+        out, _ = audio.rotular(t)
+        self.assertIn("hesitação", out[0]["leitura"])
+
+    def test_eventos_separam_silencio_e_fala(self):
+        x = np.concatenate([np.zeros(32000, np.float32), tom(140, 2) * (1 + np.sin(np.arange(32000) / 16000 * 2 *
+                                                                              np.pi * 5)) / 2])
+        ev = audio.resumir_eventos(audio.eventos(x))
+        self.assertEqual(ev[0][0], "silencio")
+        self.assertNotEqual(ev[-1][0], "silencio")
+
+
+class TestLegendas(unittest.TestCase):
+    def test_json3_junta_linhas_repetidas(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.pt.json3")
+            json.dump({"events": [{"tStartMs": 0, "dDurationMs": 1500, "segs": [{"utf8": "olá pessoal"}]},
+                                  {"tStartMs": 1500, "dDurationMs": 10, "segs": [{"utf8": "\n"}]},
+                                  {"tStartMs": 1500, "dDurationMs": 1000, "segs": [{"utf8": "olá pessoal"}]},
+                                  {"tStartMs": 2600, "dDurationMs": 1000, "segs": [{"utf8": "tudo "}, {"utf8": "bem"}]}]},
+                      open(p, "w"))
+            s = transcrever.ler_legenda(p)
+        self.assertEqual([x["texto"] for x in s], ["olá pessoal", "tudo bem"])
+        self.assertEqual(s[0]["fim"], 2.5)
+
+    def test_vtt_com_rolagem(self):
+        vtt = ("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n<c>bom dia</c>\n\n"
+               "00:00:02.000 --> 00:00:04.000\nbom dia\ngente boa\n\n01:00:04.500 --> 01:00:05.000\nfim\n")
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.vtt")
+            open(p, "w").write(vtt)
+            s = transcrever.ler_legenda(p)
+        self.assertEqual(s[0]["texto"], "bom dia")
+        self.assertEqual(s[1]["texto"], "gente boa")
+        self.assertEqual(s[2]["ini"], 3604.5)
+
+    def test_sem_motor_explica_como_instalar(self):
+        with unittest.mock.patch.object(transcrever, "motores_disponiveis", return_value=[]):
+            r = transcrever.transcrever("/nao/existe.wav")
+        self.assertIsNone(r["motor"])
+        self.assertIn("como_instalar", r)
+
+
+class TestQuadros(unittest.TestCase):
+    def test_tempos_incluem_cortes_intervalos_e_fim(self):
+        t = video.escolher_tempos(20.0, [(5.0, 10.4), (5.2, 30.0), (9.0, 30.0), (12.0, 3.0)])
+        motivos = dict(t)
+        self.assertEqual(t[0], (0.0, "inicio"))
+        self.assertIn(5.15, motivos)          # corte acima do limiar, um instante depois
+        self.assertNotIn(5.35, motivos)       # corte a menos de 0,5 s do anterior
+        self.assertEqual(motivos.get(9.15), "corte")
+        self.assertEqual(t[-1][1], "fim")
+        self.assertTrue(any(m == "intervalo" for _, m in t))
+
+    def test_teto_de_quadros_guarda_os_cortes_fortes(self):
+        cortes = [(float(i), 20.0 + i) for i in range(1, 200)]
+        t = video.escolher_tempos(200.0, cortes, maximo=10)
+        self.assertEqual(len(t), 10)
+        self.assertEqual(t, sorted(t))
+
+
+@unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+class TestPontaAPonta(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cls.base = os.path.join(cls.tmp, "cir")
+        v = os.path.join(cls.tmp, "v.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=navy:s=320x240:d=3",
+                        "-f", "lavfi", "-i", "testsrc2=s=320x240:d=3", "-f", "lavfi", "-i",
+                        "sine=f=180:d=6:sample_rate=16000", "-filter_complex", "[0][1]concat=n=2:v=1:a=0[v]",
+                        "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-c:a", "aac", "-shortest", v], check=True)
+        cls.video = v
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def rodar(self, pedido):
+        env = dict(os.environ, CONTROLE_IR_DIR=self.base)
+        r = subprocess.run([sys.executable, str(MIDIA / "principal.py")], input=json.dumps(pedido), env=env,
+                           capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_dossie_pelo_conector(self):
+        r = self.rodar({"acao": "assistir", "arquivo": self.video, "esperar": True, "transcrever": False,
+                        "ocr": False})
+        self.assertEqual(r["status"], "pronto", r)
+        pasta = os.path.join(self.base, "midia", r["id"])
+        d = json.load(open(os.path.join(pasta, "dossie.json")))
+        self.assertGreaterEqual(d["cortes_de_cena"], 1)
+        self.assertTrue(d["mosaicos"])
+        # um seno contínuo é tom sustentado sem ritmo de sílabas: música, não fala (sem fala, sem trechos)
+        dur = {}
+        for x in d["sons"]:
+            dur[x["tipo"]] = dur.get(x["tipo"], 0) + x["fim"] - x["ini"]
+        self.assertEqual(max(dur, key=dur.get), "musica", d["sons"])
+        self.assertTrue(os.path.exists(self.video), "arquivo do dono não é apagado")
+        md = open(os.path.join(pasta, "dossie.md"), encoding="utf-8").read()
+        self.assertIn("Paisagem sonora", md)
+        self.assertIn("quadros/q", md)
+
+        v = self.rodar({"acao": "ver", "id": r["id"], "parte": "resumo"})
+        self.assertIn("dossie", v)
+        self.assertLess(len(json.dumps(v, ensure_ascii=False)), 200_000)  # LIMITE_SAIDA do registro
+        self.assertLessEqual(len(v["_imagem"]["base64"]) * 3 / 4, 110_000)
+        q = self.rodar({"acao": "ver", "id": r["id"], "parte": "quadro", "indice": 2})
+        self.assertEqual(q["quadro"], 2)
+        self.assertIn("_imagem", q)
+        self.assertIn("erro", self.rodar({"acao": "ver", "id": r["id"], "parte": "quadro", "indice": 99}))
+        self.assertIn("erro", self.rodar({"acao": "ver", "id": "../../etc"}))
+        self.assertEqual(self.rodar({"acao": "listar"})["analises"][0]["id"], r["id"])
+
+    def test_imagem_grande_e_reduzida_para_caber(self):
+        import principal
+        p = os.path.join(self.tmp, "grande.png")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=2560x1440", "-frames:v",
+                        "1", p], check=True)
+        self.assertGreater(os.path.getsize(p), 110_000)
+        self.assertLessEqual(len(principal.imagem_b64(p)) * 3 / 4, 110_000)
+
+
+class TestRegistro(unittest.TestCase):
+    def test_midia_e_capacidade_embutida_valida(self):
+        sys.path.insert(0, str(RAIZ / "controle-ir"))
+        from controle_ir.capacidades import Registro
+        with tempfile.TemporaryDirectory() as d:
+            caps = {c["nome"]: c for c in Registro(RAIZ / "controle-ir" / "capacidades", Path(d)).listar()}
+        self.assertEqual(caps["midia"]["estado"], "ativa", caps.get("midia"))
+        self.assertIn("url", caps["midia"]["entrada"]["properties"])
+
+
+import unittest.mock  # noqa: E402
+
+if __name__ == "__main__":
+    unittest.main()

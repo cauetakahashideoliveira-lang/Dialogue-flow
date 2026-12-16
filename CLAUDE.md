@@ -31,8 +31,13 @@
   `dist/controle-ir.zip` daquele commit, não o código solto. Suba a versão em `controle_ir/__init__.py` para
   conferir com `consultar`. Se o conector der "Not Found" após atualizar, peça `controle-ir desligar; pkill ngrok;
   controle-ir ligar` (a 1.0.15+ já limpa o ngrok órfão sozinha).
+- **Ver e ouvir vídeo/áudio** (1.0.135, skill `/assistir`, [docs/midia.md](docs/midia.md)): a capacidade `midia`
+  gera um dossiê com transcrição, tom de voz comparado ao normal do falante, sons, quadros-chave nos cortes, mosaicos
+  e OCR. Link de rede social vai pelo CELULAR (`cap_midia acao=assistir url=…`; da nuvem o YouTube/TikTok bloqueiam
+  o IP); arquivo aqui: `python3 controle-ir/capacidades/midia/principal.py <arquivo>`. Sempre abra os mosaicos e
+  quadros com Read antes de descrever o vídeo.
 - **Capacidades embutidas:** estado_celular, diagnostico_rede, descobrir_rede, ouvir_bipe, foto, termometro, tela,
-  sono, sonar, bluetooth, modos, ps4 (`controle-ir/capacidades/`, com testes em `testes/`). **modos** (1.0.99): ajustes do
+  sono, sonar, bluetooth, modos, ps4, midia (`controle-ir/capacidades/`, com testes em `testes/`). **modos** (1.0.99): ajustes do
   próprio celular direto no Android (toque por `cmd audio set-ringer-mode` via Shizuku; volumes pelo `termux-volume`,
   porque o `--set` do shell é ignorado no HyperOS); guarda e restaura, aprende método+condições e cria atalho no widget.
 - **Instruções do conector:** o Claude Code lê só os primeiros 4096 caracteres. `mcp.py` monta AJA PRIMEIRO →

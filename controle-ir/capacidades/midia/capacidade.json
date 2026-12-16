@@ -1,0 +1,47 @@
+{
+ "nome": "midia",
+ "titulo": "Assistir e ouvir vídeos e áudios (transcrição, tom de voz, cenas, texto na tela)",
+ "descricao": "Assiste a um vídeo ou áudio de verdade e devolve um DOSSIÊ: transcrição com tempos (legenda do próprio vídeo, Whisper local ou nuvem), COMO cada trecho foi dito (energia, volume, tom, ritmo, pausas, final subindo/descendo, comparados com o normal do próprio falante), sons que não são fala (música, silêncio, ruído/aplauso), quadros-chave nos cortes de cena sem repetidos, mosaicos 3x3 com carimbo de tempo e texto na tela (OCR). Fontes: url= (YouTube, Instagram, TikTok, X, Facebook… pelo yt-dlp, IP de casa), arquivo= no celular, ou origem='tela' (grava a tela pelo Shizuku + microfone, até 180 s, para o que só existe dentro de um app). acao=assistir começa em segundo plano e devolve o id; acao=estado mostra a etapa e, pronto, um resumo; acao=ver parte=resumo devolve o dossiê completo + o 1º mosaico; parte=mosaico|quadro indice=N devolve a imagem; parte=transcricao|quadros devolve os dados. segundo_olhar=true manda o vídeo ao Gemini (com chave; a mídia sai do aparelho) para tom/ironia/sons. Uso privado: o vídeo baixado é apagado no fim (fica só o dossiê e os quadros); nunca conta privada nem cookies de terceiros.",
+ "executar": "principal.py",
+ "efeito": "leitura",
+ "acessos": [
+  "rede: o site do link (yt-dlp); Groq/OpenAI só se houver chave e nuvem=true; Gemini só com segundo_olhar=true",
+  "Shizuku (screenrecord) e microfone (termux-microphone-record) só com origem='tela'",
+  "ffmpeg, numpy, yt-dlp, whisper.cpp ou faster-whisper, tesseract (opcional)",
+  "~/.controle-ir/midia/<id> (dossiê e quadros); ~/.controle-ir/modelos (modelos do Whisper)",
+  "~/.controle-ir/cookies.txt só com cookies=true (conta do próprio dono)"
+ ],
+ "tempo_limite": 240,
+ "entrada": {
+  "type": "object",
+  "properties": {
+   "acao": {"type": "string", "description": "assistir (padrão) | estado | ver | listar | apagar | diagnostico"},
+   "url": {"type": "string", "description": "link público do vídeo/áudio"},
+   "arquivo": {"type": "string", "description": "caminho de um vídeo/áudio no celular"},
+   "origem": {"type": "string", "description": "'tela' para gravar a tela do celular"},
+   "segundos": {"type": "integer", "description": "duração da gravação de tela, 3–180 (padrão 30)"},
+   "microfone": {"type": "boolean", "description": "grava o som pelo microfone junto com a tela (padrão true)"},
+   "id": {"type": "string", "description": "id da análise (estado, ver, apagar)"},
+   "parte": {"type": "string", "description": "ver: resumo | transcricao | quadros | mosaico | quadro"},
+   "indice": {"type": "integer", "description": "ver: número do mosaico/quadro (1…) ou 1º trecho da transcrição"},
+   "esperar": {"type": "boolean", "description": "roda na hora em vez de segundo plano (só para mídia curta)"},
+   "perfil": {"type": "string", "description": "rede (cortes rápidos, padrão) | fala (aula, reunião, tela parada)"},
+   "max_quadros": {"type": "integer", "description": "teto de quadros-chave (padrão 60)"},
+   "largura": {"type": "integer", "description": "largura dos quadros em px (padrão 1280)"},
+   "max_altura": {"type": "integer", "description": "resolução máxima baixada (padrão 720)"},
+   "somente_audio": {"type": "boolean", "description": "baixa só o áudio (podcast, música, áudio de reunião)"},
+   "legendas": {"type": "boolean", "description": "usa a legenda do próprio vídeo quando houver (padrão true)"},
+   "transcrever": {"type": "boolean", "description": "padrão true"},
+   "motor": {"type": "string", "description": "auto | faster_whisper | whisper_cpp | groq | openai"},
+   "modelo": {"type": "string", "description": "modelo do faster-whisper (tiny, base, small, medium, large-v3-turbo)"},
+   "idioma": {"type": "string", "description": "pt, en… (padrão: detecta; se vier fraco, português)"},
+   "nuvem": {"type": "boolean", "description": "permite transcrever na Groq/OpenAI se houver chave (padrão true)"},
+   "ocr": {"type": "boolean", "description": "lê o texto na tela com o tesseract (padrão true se instalado)"},
+   "quadros": {"type": "boolean", "description": "extrai quadros-chave (padrão true)"},
+   "segundo_olhar": {"type": "boolean", "description": "manda o vídeo ao Gemini para tom, ironia, sons e cena (sai do aparelho)"},
+   "cookies": {"type": "boolean", "description": "usa ~/.controle-ir/cookies.txt (só da conta do dono)"},
+   "manter": {"type": "boolean", "description": "guarda o vídeo/áudio baixado (padrão: apaga)"}
+  },
+  "additionalProperties": false
+ }
+}

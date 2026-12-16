@@ -1,0 +1,189 @@
+"""Olhar o vídeo com ffmpeg + numpy: cortes de cena, quadros-chave sem repetição, mosaicos com carimbo de tempo e
+OCR opcional (tesseract). O Claude lê imagens, não vídeo: aqui o vídeo vira poucas imagens bem escolhidas.
+
+Padrões (pesquisa de 16/12/2026): `scdet` a 4 fps em 320 px; limiar 11 (rede social) ou 6 (fala/tela); quadros a
+≥ 0,5 s um do outro; quadro forçado a cada 4 s (8 s em fala) sem corte; dHash ≤ 6/64 = repetido; teto de 60
+quadros; quadros individuais a 1280 px; mosaico 3x3 por volta de 1536 px.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+
+FONTES = ["/system/fonts/Roboto-Regular.ttf", "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSans.ttf",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"]
+
+
+def sondar(caminho):
+    """Duração, resolução, fps e se há áudio/vídeo (ffprobe)."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                        "format=duration:stream=codec_type,width,height,avg_frame_rate", "-of", "json", str(caminho)],
+                       capture_output=True, text=True, timeout=60)
+    d = json.loads(r.stdout or "{}")
+    info = {"duracao_s": round(float(d.get("format", {}).get("duration") or 0), 2), "tem_video": False,
+            "tem_audio": False}
+    for s in d.get("streams", []):
+        if s.get("codec_type") == "video" and not info["tem_video"]:
+            info.update(tem_video=True, largura=s.get("width"), altura=s.get("height"))
+            try:
+                n, q = s.get("avg_frame_rate", "0/1").split("/")
+                info["fps"] = round(float(n) / float(q), 2) if float(q) else None
+            except ValueError:
+                pass
+        elif s.get("codec_type") == "audio":
+            info["tem_audio"] = True
+    return info
+
+
+def fonte():
+    for f in [os.environ.get("MIDIA_FONTE")] + FONTES:
+        if f and os.path.exists(f):
+            return f
+    if shutil.which("fc-match"):
+        r = subprocess.run(["fc-match", "-f", "%{file}", "sans"], capture_output=True, text=True, timeout=10)
+        if r.returncode == 0 and os.path.exists(r.stdout.strip()):
+            return r.stdout.strip()
+    return None
+
+
+def pontuar_cortes(caminho, fps=4):
+    """[(tempo_s, score 0–100)] de mudança de cena, analisando em baixa resolução."""
+    filtro = f"movie={_esc_movie(caminho)},fps={fps},scale=320:-2,scdet=threshold=0"
+    r = subprocess.run(["ffprobe", "-v", "error", "-f", "lavfi", "-i", filtro, "-show_entries", "frame_tags",
+                        "-of", "json"], capture_output=True, text=True, timeout=1800)
+    out = []
+    for q in json.loads(r.stdout or "{}").get("frames", []):
+        tags = q.get("tags", {})
+        try:
+            out.append((float(tags["lavfi.scd.time"]), float(tags["lavfi.scd.score"])))
+        except (KeyError, ValueError):
+            continue
+    return sorted(out)
+
+
+def _esc_movie(p):
+    return str(p).replace("\\", "/").replace(":", "\\\\:").replace("'", "\\\\'").replace(",", "\\\\,")
+
+
+def escolher_tempos(duracao, cortes, perfil="rede", maximo=60):
+    """Tempos dos quadros-chave: início, cortes acima do limiar (≥ 0,5 s entre si), um quadro forçado quando
+    passa o intervalo sem corte e o fim. Corta para `maximo` mantendo os cortes mais fortes."""
+    limiar, intervalo = (10.0, 4.0) if perfil == "rede" else (6.0, 8.0)
+    if duracao > 600:
+        intervalo = max(intervalo, duracao / 60)
+    marcados = [(0.0, "inicio", 100.0)]
+    for t, s in cortes:
+        if s >= limiar and t - marcados[-1][0] >= 0.5:
+            marcados.append((t + 0.15, "corte", s))  # um instante depois do corte: imagem já estabilizada
+    completos = []
+    for i, m in enumerate(marcados):
+        completos.append(m)
+        prox = marcados[i + 1][0] if i + 1 < len(marcados) else duracao
+        t = m[0] + intervalo
+        while t < prox - intervalo / 2:
+            completos.append((t, "intervalo", 0.0))
+            t += intervalo
+    if duracao - completos[-1][0] > 1.0:
+        completos.append((max(duracao - 0.3, 0), "fim", 50.0))
+    if len(completos) > maximo:
+        fortes = sorted(completos, key=lambda m: -m[2])[:maximo]
+        completos = sorted(fortes)
+    return [(round(t, 2), motivo) for t, motivo, _ in completos]
+
+
+def extrair_quadro(caminho, t, destino, largura=1280, carimbo=True):
+    vf = f"scale='min({largura},iw)':-2"
+    f = fonte() if carimbo else None
+    if f:
+        vf += (f",drawtext=fontfile='{f}':text='{_hms(t)}':x=10:y=10:fontsize=h/22:fontcolor=white:box=1:"
+               f"boxcolor=black@0.6:boxborderw=6")
+    cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(caminho), "-frames:v", "1", "-vf", vf,
+           "-q:v", "4", destino]
+    r = subprocess.run(cmd, capture_output=True, timeout=120)
+    if r.returncode != 0 and f:  # drawtext indisponível: sem carimbo (o tempo segue no nome e no dossiê)
+        cmd[cmd.index("-vf") + 1] = f"scale='min({largura},iw)':-2"
+        r = subprocess.run(cmd, capture_output=True, timeout=120)
+    return r.returncode == 0 and os.path.exists(destino)
+
+
+def _hms(t):
+    t = max(0.0, float(t))
+    m, s = divmod(t, 60)
+    return f"{int(m):02d}\\:{s:04.1f}"
+
+
+def dhash(caminho_img):
+    """dHash 64 bits pelo ffmpeg (cinza 9x8) + numpy."""
+    import numpy as np
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", caminho_img, "-vf", "scale=9:8,format=gray", "-f", "rawvideo",
+                        "-"], capture_output=True, timeout=30)
+    px = np.frombuffer(r.stdout, dtype=np.uint8)
+    if px.size != 72:
+        return None
+    px = px.reshape(8, 9).astype(int)
+    return (px[:, 1:] > px[:, :-1]).flatten()
+
+
+def sem_repetidos(quadros, distancia=6):
+    """Remove quadros quase iguais ao último mantido (menos os de início/fim). Apaga os arquivos descartados."""
+    mantidos, ultimo = [], None
+    for q in quadros:
+        h = dhash(q["arquivo"])
+        if h is not None and ultimo is not None and q["motivo"] not in ("inicio", "fim") \
+                and int((h != ultimo).sum()) <= distancia:
+            os.remove(q["arquivo"])
+            continue
+        mantidos.append(q)
+        ultimo = h if h is not None else ultimo
+    return mantidos
+
+
+def mosaicos(quadros, pasta, por_folha=9, largura_celula=512):
+    """Folhas 3x3 com os quadros escolhidos (os quadros já trazem o carimbo de tempo)."""
+    folhas = []
+    for i in range(0, len(quadros), por_folha):
+        grupo = quadros[i:i + por_folha]
+        entradas, filtros = [], []
+        for j, q in enumerate(grupo):
+            entradas += ["-i", q["arquivo"]]
+            filtros.append(f"[{j}]scale={largura_celula}:{largura_celula * 9 // 16}:force_original_aspect_ratio="
+                           f"decrease,pad={largura_celula}:{largura_celula * 9 // 16}:(ow-iw)/2:(oh-ih)/2:color=black[c{j}]")
+        while len(filtros) < por_folha:  # completa a grade com células pretas
+            j = len(filtros)
+            filtros.append(f"color=c=black:s={largura_celula}x{largura_celula * 9 // 16}:d=1[c{j}]")
+        lado = int(por_folha ** 0.5)
+        cel = "".join(f"[c{j}]" for j in range(por_folha))
+        pos = "|".join(f"{(j % lado) * largura_celula}_{(j // lado) * (largura_celula * 9 // 16)}"
+                       for j in range(por_folha))
+        destino = os.path.join(pasta, f"mosaico-{i // por_folha + 1:02d}.jpg")
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", *entradas, "-filter_complex",
+                            ";".join(filtros) + f";{cel}xstack=inputs={por_folha}:layout={pos}[s]", "-map", "[s]",
+                            "-frames:v", "1", "-q:v", "4", destino], capture_output=True, timeout=120)
+        if r.returncode == 0:
+            folhas.append({"arquivo": destino, "de_s": grupo[0]["t"], "ate_s": grupo[-1]["t"],
+                           "quadros": [q["t"] for q in grupo]})
+    return folhas
+
+
+def ocr(caminho_img, idioma="por+eng"):
+    """Texto na tela pelo tesseract (índice barato; o modelo de visão lê melhor legenda estilizada)."""
+    if not shutil.which("tesseract"):
+        return None
+    ampliado = caminho_img + ".ocr.png"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", caminho_img, "-vf", "scale=iw*2:-2,format=gray", ampliado],
+                   capture_output=True, timeout=60)
+    langs = idioma
+    r0 = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=20)
+    tem = set(r0.stdout.split())
+    langs = "+".join(lg for lg in idioma.split("+") if lg in tem) or "eng"
+    r = subprocess.run(["tesseract", ampliado, "-", "-l", langs, "--psm", "11"], capture_output=True, text=True,
+                       timeout=60)
+    if os.path.exists(ampliado):
+        os.remove(ampliado)
+    linhas = [re.sub(r"\s+", " ", l).strip() for l in r.stdout.splitlines()]
+    # descarta lixo: linhas curtas sem letra/dígito suficiente
+    boas = [l for l in linhas if len(l) >= 3 and sum(c.isalnum() for c in l) >= 0.6 * len(l.replace(" ", ""))]
+    return " | ".join(boas)[:400] or None

@@ -98,6 +98,7 @@ def extrair_quadro(caminho, t, destino, largura=1280, carimbo=True):
     vf = f"scale='min({largura},iw)':-2"
     f = fonte() if carimbo else None
     if f:
+        f = f.replace("\\", "/").replace(":", "\\:")  # C:/Windows/... → C\:/Windows/... (o ':' separa opções)
         vf += (f",drawtext=fontfile='{f}':text='{_hms(t)}':x=10:y=10:fontsize=h/22:fontcolor=white:box=1:"
                f"boxcolor=black@0.6:boxborderw=6")
     cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(caminho), "-frames:v", "1", "-vf", vf,

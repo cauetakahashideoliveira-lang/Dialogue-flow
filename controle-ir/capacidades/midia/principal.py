@@ -177,7 +177,9 @@ def oembed(url, pasta):
 
 
 def _meta_e_legendas(pasta):
-    info = ler_json((glob.glob(os.path.join(pasta, "origem*.info.json")) or [""])[0], {}) or {}
+    infos = [ler_json(f, {}) or {} for f in glob.glob(os.path.join(pasta, "origem*.info.json"))]
+    # numa busca (ytsearch) há o info da lista e o do vídeo: vale o que tem duração
+    info = next((i for i in infos if i.get("duration")), infos[0] if infos else {})
     legendas = sorted(glob.glob(os.path.join(pasta, "origem*.json3")) + glob.glob(os.path.join(pasta, "origem*.vtt")))
     legendas.sort(key=lambda p: (0 if re.search(r"\.pt(-orig|-BR)?\.", p) else 1 if ".en" in p else 2))
     meta = {k: info.get(k) for k in ("title", "uploader", "channel", "upload_date", "duration", "view_count",
@@ -267,7 +269,8 @@ def analisar(pasta, args):
             import gemini
             if not (meta or legendas) and not (gemini.disponivel() and gemini.aceita_url(args["url"])):
                 raise
-        meta.setdefault("webpage_url", args["url"])
+        if not meta.get("webpage_url"):
+            meta["webpage_url"] = args["url"]
     elif args.get("arquivo"):
         orig = os.path.expanduser(args["arquivo"])
         if not os.path.isfile(orig):
@@ -473,8 +476,14 @@ def dossie_md(d, pasta):
     if m.get("chapters"):
         L += ["", "## Capítulos", ""] + [f"- `[{hms(c['t'])}]` {c['titulo']}" for c in m["chapters"]]
     if d.get("sons"):
+        tot = {}
+        for x in d["sons"]:
+            tot[x["tipo"]] = tot.get(x["tipo"], 0) + x["fim"] - x["ini"]
         L += ["", "## Paisagem sonora (janelas de 1 s)", "",
-              " · ".join(f"{hms(s['ini'])}–{hms(s['fim'])} {s['tipo']}" for s in d["sons"])]
+              "Total: " + ", ".join(f"{k} {int(v)} s" for k, v in sorted(tot.items(), key=lambda kv: -kv[1])) +
+              " (fundo = trilha ou ambiente sem voz; ruido = espectro plano, como aplauso ou multidão)", "",
+              " · ".join(f"{hms(s['ini'])}–{hms(s['fim'])} {s['tipo']}" for s in d["sons"] if s["fim"] - s["ini"] >= 2
+                         or s["tipo"] in ("musica", "silencio"))]
     if d.get("voz_base"):
         b = d["voz_base"]
         L += ["", "## Voz de referência (mediana do arquivo)", "",

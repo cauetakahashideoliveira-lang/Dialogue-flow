@@ -255,7 +255,8 @@ def rotular(trechos):
 
 
 def eventos(x, taxa=TAXA, janela=1.0):
-    """Classe sonora grosseira por janela de 1 s: silencio | fala | musica | ruido (aplauso, vento, multidão).
+    """Classe sonora grosseira por janela de 1 s: silencio | fala | musica | fundo (trilha/ambiente sem voz) |
+    ruido (aplauso, vento, multidão — espectro plano).
     Heurísticas: fala tem modulação silábica (3–7 Hz) no envelope e voz intermitente; música tem voz/harmonia
     sustentada e envelope estável; ruído é espectralmente plano."""
     import numpy as np
@@ -289,7 +290,7 @@ def eventos(x, taxa=TAXA, janela=1.0):
         elif voz > 0.1:
             out.append("fala")
         else:
-            out.append("ruido")
+            out.append("fundo")  # som sem voz nem planura de ruído: trilha/ambiente entre as falas
     return out
 
 

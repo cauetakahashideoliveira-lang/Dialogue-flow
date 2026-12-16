@@ -45,13 +45,15 @@ python3 $M/principal.py estudar "<url>" --paginas 25 --saida <scratchpad>/estudo
 ## 3. No PC (Windows, conector Controle Geral)
 
 Pasta do código no PC: `C:\dev\dialogue-flow-midia` (worktree da branch). Primeira vez / atualizar:
-`git -C C:\dev\dialogue-flow fetch origin <branch>` e `git -C C:\dev\dialogue-flow worktree add -f
-C:\dev\dialogue-flow-midia FETCH_HEAD` (ou `git -C C:\dev\dialogue-flow-midia checkout --detach FETCH_HEAD`).
+`git -C C:\dev\dialogue-flow fetch origin <branch>` e `git -C C:\dev\dialogue-flow worktree add -f --detach
+C:\dev\dialogue-flow-midia origin/<branch>` (já existe: `git -C C:\dev\dialogue-flow-midia checkout --detach
+origin/<branch>`; o FETCH_HEAD não é visto de dentro da worktree). Antes de rodar, recarregue o PATH na mesma
+linha: `$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine")+";"+[Environment]::GetEnvironmentVariable("Path","User"); $env:PYTHONIOENCODING="utf-8"`.
 Dependências: `powershell -ExecutionPolicy Bypass -File C:\dev\dialogue-flow-midia\controle-ir\capacidades\midia\instalar_pc.ps1`.
 
 1. `pc_executar` (aguardar 55, tempo_limite 3600):
    `python C:\dev\dialogue-flow-midia\controle-ir\capacidades\midia\principal.py "<link>" --saida C:\Users\felip\.controle-ir\midia\<nome>`
-   — passou de 55 s, acompanhe com `pc_tarefa acao=ver`.
+   — passou de 55 s, acompanhe com `pc_tarefa acao=ver`. Busca em vez de link: `"ytsearch3:tema"` (3 vídeos).
    Só assistir (login/streaming): acrescente `--navegador [--segundos N]` (a tela do PC precisa estar
    desbloqueada; o navegador abre e toca o vídeo, gravando tela + som).
 2. `pc_ler_arquivo` no `dossie.md`, depois nos `mosaico-NN.jpg` e `quadros\qNNNNNN.jpg` (voltam como imagem).

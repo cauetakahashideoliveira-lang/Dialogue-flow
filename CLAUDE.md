@@ -33,9 +33,9 @@
   controle-ir ligar` (a 1.0.15+ já limpa o ngrok órfão sozinha).
 - **Ver e ouvir vídeo/áudio** (1.0.135, skill `/assistir`, [docs/midia.md](docs/midia.md)): a capacidade `midia`
   gera um dossiê com transcrição, tom de voz comparado ao normal do falante, sons, quadros-chave nos cortes, mosaicos
-  e OCR. Link de rede social vai pelo CELULAR (`cap_midia acao=assistir url=…`; da nuvem o YouTube/TikTok bloqueiam
-  o IP); arquivo aqui: `python3 controle-ir/capacidades/midia/principal.py <arquivo>`. Sempre abra os mosaicos e
-  quadros com Read antes de descrever o vídeo.
+  e OCR; `principal.py estudar <url>` estuda página/site inteiro (subpáginas, PDFs/relatórios, vídeos, capturas).
+  Páginas e arquivos: aqui na nuvem. Links de redes sociais: no PC (`pc_executar`, IP de casa + GPU; da nuvem o
+  YouTube/TikTok bloqueiam), senão modo sem download ou celular. Sempre abra mosaicos e quadros antes de descrever.
 - **Capacidades embutidas:** estado_celular, diagnostico_rede, descobrir_rede, ouvir_bipe, foto, termometro, tela,
   sono, sonar, bluetooth, modos, ps4, midia (`controle-ir/capacidades/`, com testes em `testes/`). **modos** (1.0.99): ajustes do
   próprio celular direto no Android (toque por `cmd audio set-ringer-mode` via Shizuku; volumes pelo `termux-volume`,

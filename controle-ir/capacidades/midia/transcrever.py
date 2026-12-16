@@ -108,11 +108,39 @@ def _whisper_cpp():
     return None
 
 
-def faster_whisper(wav, modelo="small", idioma=None, dica=DICA_PT):
+def _dlls_cuda_windows():
+    """No Windows, o ctranslate2 acha o cuBLAS/cuDNN das rodas pip `nvidia-*` só com as pastas registradas."""
+    if os.name != "nt":
+        return
+    import glob
+    import site
+    for raiz in site.getsitepackages() + [site.getusersitepackages()]:
+        for d in glob.glob(os.path.join(raiz, "nvidia", "*", "bin")):
+            try:
+                os.add_dll_directory(d)
+            except OSError:
+                pass
+            os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+
+
+def tem_cuda():
+    try:
+        _dlls_cuda_windows()
+        import ctranslate2
+        return ctranslate2.get_cuda_device_count() > 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def faster_whisper(wav, modelo=None, idioma=None, dica=DICA_PT):
+    _dlls_cuda_windows()
     from faster_whisper import WhisperModel
+    cuda = tem_cuda()
+    modelo = modelo or ("large-v3-turbo" if cuda else "small")  # na GPU o turbo é rápido e acerta mais
     pasta_modelos = os.path.join(PASTA, "modelos", "faster-whisper")
     os.makedirs(pasta_modelos, exist_ok=True)
-    m = WhisperModel(modelo, device="auto", compute_type="int8", download_root=pasta_modelos,
+    m = WhisperModel(modelo, device="cuda" if cuda else "cpu", compute_type="float16" if cuda else "int8",
+                     download_root=pasta_modelos,
                      cpu_threads=max(1, (os.cpu_count() or 2)))
     import audio  # decodifica pelo ffmpeg: o PyAV recente quebra o transcribe("arquivo") (av 19.1, dez/2026)
     x = audio.carregar(wav)
@@ -218,7 +246,7 @@ def transcrever(wav, motor="auto", modelo=None, idioma=None, nuvem=True, dica=DI
     for m in ordem:
         try:
             if m == "faster_whisper":
-                d = faster_whisper(wav, modelo or os.environ.get("MIDIA_WHISPER_MODELO", "small"), idioma, dica)
+                d = faster_whisper(wav, modelo or os.environ.get("MIDIA_WHISPER_MODELO"), idioma, dica)
             elif m == "whisper_cpp":
                 d = whisper_cpp(wav, idioma, dica)
             elif m == "groq":

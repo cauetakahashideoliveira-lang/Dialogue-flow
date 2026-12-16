@@ -204,3 +204,86 @@ import unittest.mock  # noqa: E402
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEstudar(unittest.TestCase):
+    """Estudo de página/site contra um servidor local (sem internet, sem navegador)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import http.server
+        import threading
+        import docx
+        cls.raiz = tempfile.mkdtemp()
+        r = Path(cls.raiz)
+        (r / "blog").mkdir()
+        (r / "blog" / "index.html").write_text(
+            "<html><head><title>Blog de IA</title></head><body><nav>menu</nav><main><h1>Blog de IA</h1>"
+            "<p>Agentes e modelos.</p><a href='/blog/2002/'>arquivo</a> "
+            "<a href='/blog/como-avaliar-agentes-de-ia/'>artigo</a> <a href='/blog/feed/'>feed</a> "
+            "<a href='/blog/relatorio.docx'>relatório</a> <a href='https://outro.site/x'>fora</a>"
+            "<iframe src='https://www.youtube.com/embed/abcdefghijk'></iframe>"
+            "<a href='https://youtu.be/abcdefghijk?t=3'>mesmo vídeo</a></main></body></html>", encoding="utf-8")
+        for p, t in (("2002", "Arquivo 2002"), ("como-avaliar-agentes-de-ia", "Como avaliar agentes")):
+            (r / "blog" / p).mkdir()
+            (r / "blog" / p / "index.html").write_text(f"<html><title>{t}</title><body><main><h1>{t}</h1>"
+                                                       f"<p>{'texto ' * 50}</p></main></body></html>",
+                                                       encoding="utf-8")
+        d = docx.Document()
+        d.add_heading("Relatório anual", 1)
+        d.add_paragraph("Receita subiu 30 por cento.")
+        d.save(r / "blog" / "relatorio.docx")
+        (r / "robots.txt").write_text("User-agent: *\nDisallow: /privado/\n")
+        handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=cls.raiz, **k)  # noqa: E731
+        http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
+        cls.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{cls.srv.server_address[1]}/blog/"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        shutil.rmtree(cls.raiz, ignore_errors=True)
+
+    def test_estuda_paginas_documentos_e_acha_videos(self):
+        import estudar
+        with tempfile.TemporaryDirectory() as saida, unittest.mock.patch.object(estudar.time, "sleep"):
+            c = estudar.estudar(self.url, saida, paginas=2, profundidade=1, analisar_midia=False, navegador=False,
+                                log=lambda m: None)
+            idx = open(os.path.join(saida, "INDICE.md"), encoding="utf-8").read()
+            doc = open(c["documentos"][0]["arquivo"], encoding="utf-8").read()
+            pag1 = open(c["paginas"][0]["arquivo"], encoding="utf-8").read()
+        self.assertEqual([p["titulo"] for p in c["paginas"]], ["Blog de IA", "Como avaliar agentes"],
+                         "artigo antes do arquivo por ano; feed e site de fora não entram")
+        self.assertIn("Receita subiu 30", doc)
+        self.assertEqual(len(c["midias"]), 1, "o mesmo vídeo (embed e youtu.be?t=) conta uma vez")
+        self.assertIn("Documentos e relatórios", idx)
+        self.assertNotIn("menu", pag1)
+
+    def test_links_viram_endereco_de_leitura(self):
+        import estudar
+        self.assertEqual(estudar.normalizar("https://youtu.be/abcdefghijk?t=9"),
+                         estudar.normalizar("https://www.youtube.com/embed/abcdefghijk"))
+        self.assertLess(estudar.prioridade("https://x.com/blog/um-artigo-com-titulo/"),
+                        estudar.prioridade("https://x.com/blog/2002/"))
+        self.assertFalse(estudar.mesmo_escopo("https://x.com/blog/feed/", "https://x.com/blog/", "/blog/"))
+        self.assertTrue(estudar.mesmo_escopo("https://www.x.com/blog/a", "https://x.com/blog/", "/blog/"))
+
+
+class TestSemDownload(unittest.TestCase):
+    def test_link_que_nao_baixa_vira_dossie_por_legenda(self):
+        import principal
+        with tempfile.TemporaryDirectory() as pasta:
+            def falso_sem_download(url, p, cookies=False):
+                leg = os.path.join(p, "origem.pt.json3")
+                json.dump({"events": [{"tStartMs": 0, "dDurationMs": 2000, "segs": [{"utf8": "bom dia"}]}]},
+                          open(leg, "w"))
+                return None, {"title": "Vídeo", "duration": 2}, [leg], None
+            with unittest.mock.patch.object(principal, "baixar", side_effect=RuntimeError("HTTP Error 403")), \
+                    unittest.mock.patch.object(principal, "sem_download", side_effect=falso_sem_download):
+                d = principal.analisar(pasta, {"url": "https://www.youtube.com/watch?v=abcdefghijk", "ocr": False})
+            md = open(os.path.join(pasta, "dossie.md"), encoding="utf-8").read()
+        self.assertEqual(d["modo"], "sem_download")
+        self.assertEqual(d["fala"][0]["texto"], "bom dia")
+        self.assertIn("sem download", md)
+        self.assertIn("403", md)

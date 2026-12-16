@@ -185,5 +185,10 @@ def ocr(caminho_img, idioma="por+eng"):
         os.remove(ampliado)
     linhas = [re.sub(r"\s+", " ", l).strip() for l in r.stdout.splitlines()]
     # descarta lixo: linhas curtas sem letra/dígito suficiente
-    boas = [l for l in linhas if len(l) >= 3 and sum(c.isalnum() for c in l) >= 0.6 * len(l.replace(" ", ""))]
+    def parece_texto(l):  # foto sem texto gera pedaços soltos: exige palavras de verdade (≥ 3 letras)
+        tokens = l.split()
+        palavras = [t for t in tokens if sum(c.isalpha() for c in t) >= 3 or (t.isdigit() and len(t) >= 2)]
+        return len(l) >= 3 and palavras and len(palavras) >= 0.6 * len(tokens) and \
+            sum(c.isalnum() for c in l) >= 0.7 * len(l.replace(" ", ""))
+    boas = [l for l in linhas if parece_texto(l)]
     return " | ".join(boas)[:400] or None

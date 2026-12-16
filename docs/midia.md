@@ -16,7 +16,66 @@ transforma um vídeo ou áudio num **dossiê** que ele lê, e a skill `/assistir
 | Segundo olhar e ouvido (opcional) | Gemini com o vídeo inteiro (tom, ironia, sons, quem fala); só com chave **e** `segundo_olhar=true` | `gemini.py` |
 | Metadados do post | título, autor, data, visualizações, curtidas, descrição (o `info.json` cru é apagado: tem URLs assinadas) | `principal.py` |
 
-## Onde roda
+## Onde roda (sem depender do celular)
+
+| Situação | Máquina | Como |
+|---|---|---|
+| Página, site, relatórios (PDF/DOCX/PPTX/XLSX/Google Docs) | nuvem do Claude Code | `principal.py estudar <url>` → `INDICE.md` + páginas, documentos, capturas, dossiês dos vídeos |
+| Arquivo de vídeo/áudio | nuvem ou PC | `principal.py <arquivo>` |
+| Link de rede social | **PC** (IP de casa, GPU) | `pc_executar` + `principal.py <link>`; Whisper large-v3-turbo na RTX |
+| Link, PC desligado | nuvem, modo sem download | oEmbed + legendas + miniatura; com chave do Gemini, ele assiste pelo link |
+| Só toca no site/app ou pede login do dono | PC `--navegador` / celular `origem=tela` | grava tela + som do sistema (PyAudioWPatch, WASAPI loopback) |
+
+Testado em 16/12, da nuvem:
+- O YouTube respondeu 403 no vídeo e, depois de algumas tentativas, 429 e "confirme que não é um robô" até nos
+  metadados.
+- O TikTok respondeu "IP bloqueado".
+- As legendas originais vieram enquanto o IP não estava marcado. As faixas traduzidas automaticamente dão 429, por
+  isso só as originais são pedidas.
+
+Conclusão: a nuvem não serve para redes sociais. O PC é o caminho geral para elas.
+
+### Estudar página ou site (`estudar.py`)
+
+- **Renderização:** Playwright com Chromium (páginas montadas por JS, mídias vistas na rede); sem ele, urllib.
+- **Texto:** trafilatura em artigos. Em páginas-índice ele pega pouco (2,5 mil caracteres contra 22 mil em
+  anthropic.com/news), então abaixo de 35 % do extrator simples sobre o `<main>`, vale o simples.
+- **Rastreio:**
+  - mesmo site e mesmo caminho;
+  - robots.txt, 1 pedido por segundo e canonical;
+  - artigos antes de arquivos por ano ou página;
+  - pula feed, login e carrinho.
+- **Documentos:**
+  - PDF por `pdftotext -layout`, pypdf como reserva e OCR (pdftoppm + tesseract) se for escaneado;
+  - DOCX, PPTX e XLSX pelas bibliotecas python-docx, python-pptx e openpyxl;
+  - Google Docs, Slides e Sheets públicos pela exportação;
+  - arquivo do GitHub pelo raw.
+  - Evitar o PyMuPDF, que é AGPL.
+- **Mídias:**
+  - iframes de YouTube, Vimeo, Loom, Wistia, Spotify e SoundCloud;
+  - `<video>`, `og:video` e JSON-LD;
+  - respostas de rede com vídeo ou áudio.
+  - Cada mídia vira um dossiê. O mesmo vídeo com `&t=` ou `youtu.be` conta uma vez.
+- **Capturas:** fatias de 1280x1600, até 4 por página, para gráficos e infográficos.
+
+### PC
+
+`instalar_pc.ps1` instala:
+- pelo winget: ffmpeg e tesseract (com `por.traineddata`);
+- pelo pip: `yt-dlp[default]`, faster-whisper com `nvidia-cublas-cu12` e `nvidia-cudnn-cu12==9.*`, PyAudioWPatch,
+  playwright, trafilatura, pypdf, python-docx, python-pptx e openpyxl;
+- o Chromium do Playwright;
+- `--js-runtimes node` no config do yt-dlp.
+
+O `transcrever.py` registra as DLLs da NVIDIA (`os.add_dll_directory`) e, havendo GPU, usa large-v3-turbo em
+float16.
+
+A captura (`captura_pc.py`) exige:
+- uma sessão de usuário (não a sessão 0 de serviço);
+- a tela desbloqueada;
+- o perfil de navegador dedicado em `~/.controle-ir/navegador`, nunca o principal.
+
+## Onde roda (detalhe por aparelho)
 
 - **Celular (Termux)**: o caminho para links de redes sociais, porque o IP é de casa. Da nuvem do Claude Code, o
   YouTube devolveu 403 e o TikTok "Your IP address is blocked" (teste de 16/12). A análise roda em segundo plano

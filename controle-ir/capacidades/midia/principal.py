@@ -38,6 +38,7 @@ PASTA = os.path.join(BASE, "midia")
 RISH = os.path.join(BASE, "rish", "rish")
 COMPARTILHADA = os.environ.get("CONTROLE_IR_COMPARTILHADA") or "/storage/emulated/0/Download/.controle-ir-tela"
 LIMITE_IMAGEM = 110_000  # bytes do JPEG devolvido pelo conector (o base64 precisa caber na resposta)
+SUB_LANGS = "pt-orig,pt,pt-BR,en-orig,en"  # sem curingas: as faixas traduzidas automáticas dão HTTP 429
 EXT_MIDIA = (".mp4", ".mkv", ".webm", ".mov", ".m4a", ".mp3", ".opus", ".ogg", ".wav", ".flac", ".aac", ".3gp")
 
 
@@ -84,8 +85,8 @@ def baixar(url, pasta, somente_audio=False, max_altura=720, cookies=False):
         raise RuntimeError("yt-dlp ausente: pip install -U \"yt-dlp[default]\"")
     fmt = "ba/b" if somente_audio else f"bv*[height<={max_altura}]+ba/b[height<={max_altura}]/b"
     cmd = cmd + ["--no-playlist", "--max-filesize", "400M", "-f", fmt, "--write-info-json", "--write-subs",
-                 "--write-auto-subs", "--sub-langs", "pt-orig,pt,pt-BR,pt.*,en-orig,en", "--sub-format",
-                 "json3/vtt/best", "--no-progress", "--restrict-filenames", "-o",
+                 "--write-auto-subs", "--sub-langs", SUB_LANGS, "--sub-format", "json3/vtt/best", "--ignore-errors",
+                 "--no-progress", "--restrict-filenames", "-o",
                  os.path.join(pasta, "origem.%(ext)s")]
     if shutil.which("node") and not shutil.which("deno"):
         cmd += ["--js-runtimes", "node"]  # YouTube exige um runtime JS desde 2025.11 (no Termux: nodejs-lts)
@@ -97,24 +98,98 @@ def baixar(url, pasta, somente_audio=False, max_altura=720, cookies=False):
     if not midias:
         erro = (r.stderr or r.stdout or "")[-600:]
         dica = ""
-        if re.search(r"login|cookies|sign in|private", erro, re.I):
+        if re.search(r"not a bot", erro, re.I):
+            dica = (" O YouTube barrou este IP como robô (acontece na nuvem): rode pelo PC, que tem IP de casa, "
+                    "ou use o Gemini assistindo pelo link.")
+        elif re.search(r"login|cookies|sign in|private", erro, re.I):
             dica = (" Conteúdo pede login: com o ok do dono, exporte os cookies da conta DELE para "
                     "~/.controle-ir/cookies.txt e repita com cookies=true; ou use origem=tela.")
         elif re.search(r"403|blocked|IP address", erro, re.I):
-            dica = " O site bloqueou este IP (comum em servidores na nuvem): rode pelo celular ou use origem=tela."
+            dica = (" O site bloqueou este IP (comum em servidores na nuvem): rode pelo PC (pc_executar) ou pelo "
+                    "celular, ou use o Gemini assistindo pelo link (chave em ~/.controle-ir/gemini.key).")
         raise RuntimeError("o download falhou: " + erro.strip() + dica)
+    meta, legendas = _meta_e_legendas(pasta)
+    return midias[0], meta, legendas
+
+
+def sem_download(url, pasta, cookies=False):
+    """Quando a mídia não baixa (site bloqueia o IP da nuvem, login): metadados + legendas + miniatura. A fala vem
+    da legenda; a imagem, da miniatura e (com chave) do Gemini assistindo o link direto."""
+    cmd = _ytdlp()
+    if not cmd:
+        return None, {}, [], None
+    cmd = cmd + ["--skip-download", "--no-playlist", "--write-info-json", "--write-subs", "--write-auto-subs",
+                 "--sub-langs", SUB_LANGS, "--sub-format", "json3/vtt/best", "--write-thumbnail",
+                 "--convert-thumbnails", "jpg", "--ignore-errors", "--no-progress", "-o",
+                 os.path.join(pasta, "origem.%(ext)s")]
+    if shutil.which("node") and not shutil.which("deno"):
+        cmd += ["--js-runtimes", "node"]
+    arq_cookies = os.path.join(BASE, "cookies.txt")
+    if cookies and os.path.exists(arq_cookies):
+        cmd += ["--cookies", arq_cookies]
+    subprocess.run(cmd + [url], capture_output=True, text=True, timeout=600)
+    meta, legendas = _meta_e_legendas(pasta)
+    capa = (glob.glob(os.path.join(pasta, "origem*.jpg")) + glob.glob(os.path.join(pasta, "origem*.webp")) or [None])[0]
+    return None, meta, legendas, capa
+
+
+def _duracao_pelo_link(url):
+    """Duração (s) pelos metadados do yt-dlp, sem baixar; None se não der."""
+    cmd = _ytdlp()
+    if not cmd:
+        return None
+    r = subprocess.run(cmd + ["--skip-download", "--no-playlist", "--print", "duration", url], capture_output=True,
+                       text=True, timeout=120)
+    try:
+        return int(float(r.stdout.strip().splitlines()[-1])) + 5
+    except (ValueError, IndexError):
+        return None
+
+
+def oembed(url, pasta):
+    """Título, autor e miniatura pelo oEmbed público (YouTube, Vimeo, TikTok) — funciona mesmo quando o site
+    barra o download. Devolve (meta, caminho_da_miniatura)."""
+    import urllib.parse
+    import urllib.request
+    pontos = {r"youtube\.com|youtu\.be": "https://www.youtube.com/oembed?format=json&url=",
+              r"vimeo\.com": "https://vimeo.com/api/oembed.json?url=",
+              r"tiktok\.com": "https://www.tiktok.com/oembed?url="}
+    for padrao, base in pontos.items():
+        if re.search(padrao, url):
+            try:
+                req = urllib.request.Request(base + urllib.parse.quote(url, safe=""),
+                                             headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    o = json.loads(r.read().decode())
+            except Exception:  # noqa: BLE001
+                return {}, None
+            meta = {"title": o.get("title"), "uploader": o.get("author_name"), "webpage_url": url,
+                    "extractor": o.get("provider_name")}
+            capa = None
+            if o.get("thumbnail_url"):
+                capa = os.path.join(pasta, "origem-capa.jpg")
+                try:
+                    urllib.request.urlretrieve(o["thumbnail_url"], capa)
+                except Exception:  # noqa: BLE001
+                    capa = None
+            return {k: v for k, v in meta.items() if v}, capa
+    return {}, None
+
+
+def _meta_e_legendas(pasta):
     info = ler_json((glob.glob(os.path.join(pasta, "origem*.info.json")) or [""])[0], {}) or {}
     legendas = sorted(glob.glob(os.path.join(pasta, "origem*.json3")) + glob.glob(os.path.join(pasta, "origem*.vtt")))
-    # prefere a legenda manual/original em português
-    legendas.sort(key=lambda p: (0 if ".pt-orig." in p or ".pt." in p or ".pt-BR." in p else 1 if "pt" in p else 2))
+    legendas.sort(key=lambda p: (0 if re.search(r"\.pt(-orig|-BR)?\.", p) else 1 if ".en" in p else 2))
     meta = {k: info.get(k) for k in ("title", "uploader", "channel", "upload_date", "duration", "view_count",
-                                      "like_count", "comment_count", "webpage_url", "extractor", "description")}
+                                      "like_count", "comment_count", "webpage_url", "extractor", "description",
+                                      "chapters")}
     if meta.get("description"):
         meta["description"] = meta["description"][:1500]
-    meta = {k: v for k, v in meta.items() if v is not None}
+    if meta.get("chapters"):
+        meta["chapters"] = [{"t": c.get("start_time"), "titulo": c.get("title")} for c in meta["chapters"]][:60]
     for f in glob.glob(os.path.join(pasta, "origem*.info.json")):
-        os.remove(f)  # o info.json traz formatos e URLs assinadas: guardamos só o resumo acima
-    return midias[0], meta, legendas
+        os.remove(f)  # o info.json traz formatos e URLs assinadas: guardamos só o resumo
+    return {k: v for k, v in meta.items() if v}, legendas
 
 
 def gravar_tela(pasta, segundos=30, microfone=True):
@@ -161,20 +236,50 @@ def analisar(pasta, args):
     os.makedirs(pasta, exist_ok=True)
     t0 = time.time()
     _etapa(pasta, "obtendo a mídia", status="rodando", inicio=t0)
-    if args.get("url"):
-        midia, meta, legendas = baixar(args["url"], pasta, bool(args.get("somente_audio")),
-                                       int(args.get("max_altura", 720)), bool(args.get("cookies")))
+    capa, falha_download = None, None
+    if os.name == "nt" and (args.get("origem") == "tela" or (args.get("url") and args.get("navegador"))):
+        # PC Windows: assiste de verdade — abre o link (opcional) e grava tela + som do sistema
+        import captura_pc
+        url = args.get("url") if args.get("navegador") else None
+        segundos = args.get("segundos")
+        meta = {"title": f"gravação da tela do PC", "extractor": "tela_pc"}
+        if url:
+            m2, _ = oembed(url, pasta)
+            meta = dict(m2 or {}, webpage_url=url, extractor="navegador_pc")
+            if not segundos:
+                segundos = _duracao_pelo_link(url) or 300
+        midia = os.path.join(pasta, "origem.mp4")
+        _etapa(pasta, f"assistindo no PC ({int(segundos or 30)} s)")
+        cap = captura_pc.gravar(midia, segundos or 30, url=url)
+        if not cap["som_do_sistema"]:
+            meta["aviso_som"] = cap["erro_som"]
+        legendas = []
+    elif args.get("url"):
+        try:
+            midia, meta, legendas = baixar(args["url"], pasta, bool(args.get("somente_audio")),
+                                           int(args.get("max_altura", 720)), bool(args.get("cookies")))
+        except RuntimeError as e:
+            falha_download = str(e)[:400]
+            _etapa(pasta, "sem download: legendas, metadados e miniatura")
+            midia, meta, legendas, capa = sem_download(args["url"], pasta, bool(args.get("cookies")))
+            if not (meta or legendas):
+                meta, capa = oembed(args["url"], pasta)
+            import gemini
+            if not (meta or legendas) and not (gemini.disponivel() and gemini.aceita_url(args["url"])):
+                raise
         meta.setdefault("webpage_url", args["url"])
     elif args.get("arquivo"):
         orig = os.path.expanduser(args["arquivo"])
         if not os.path.isfile(orig):
             raise RuntimeError(f"arquivo não encontrado: {orig}")
         midia, meta, legendas = orig, {"title": os.path.basename(orig), "arquivo": orig}, []
-    elif args.get("origem") == "tela":
+    elif args.get("origem") == "tela" and os.name != "nt":
         midia, meta, legendas = gravar_tela(pasta, args.get("segundos", 30), args.get("microfone", True))
     else:
         raise RuntimeError("diga o que assistir: url=, arquivo= ou origem='tela'")
 
+    if midia is None:
+        return _analisar_sem_midia(pasta, args, meta, legendas, capa, falha_download, t0)
     info = video.sondar(midia)
     if not info["duracao_s"]:
         raise RuntimeError("não consegui ler a mídia (formato ou arquivo corrompido)")
@@ -262,21 +367,77 @@ def analisar(pasta, args):
     # ---- segundo olhar (opcional, sai do aparelho)
     if args.get("segundo_olhar"):
         _etapa(pasta, "segundo olhar (Gemini)")
-        try:
-            import gemini
-            ext = os.path.splitext(midia)[1].lower()
-            mime = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".mkv": "video/x-matroska",
-                    ".mp3": "audio/mp3", ".m4a": "audio/mp4", ".wav": "audio/wav", ".ogg": "audio/ogg",
-                    ".opus": "audio/ogg"}.get(ext, "video/mp4")
-            d["segundo_olhar"] = gemini.analisar(midia, mime)
-        except Exception as e:  # noqa: BLE001
-            d["segundo_olhar"] = {"erro": str(e)[:300]}
+        ext = os.path.splitext(midia)[1].lower()
+        mime = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".mkv": "video/x-matroska",
+                ".mp3": "audio/mp3", ".m4a": "audio/mp4", ".wav": "audio/wav", ".ogg": "audio/ogg",
+                ".opus": "audio/ogg"}.get(ext, "video/mp4")
+        _segundo_olhar(d, midia, mime)
 
     if args.get("manter"):
         d["midia_salva"] = midia
     elif args.get("url") or args.get("origem") == "tela":
         for f in glob.glob(os.path.join(pasta, "origem*")):
             os.remove(f)  # uso privado: fica só o dossiê e os quadros, nunca a cópia do vídeo (o arquivo do dono fica)
+    d["segundos_de_analise"] = round(time.time() - t0, 1)
+    gravar_json(os.path.join(pasta, "dossie.json"), d)
+    with open(os.path.join(pasta, "dossie.md"), "w", encoding="utf-8") as f:
+        f.write(dossie_md(d, pasta))
+    _etapa(pasta, "pronto", status="pronto", fim=time.time())
+    return d
+
+
+def _segundo_olhar(d, origem, mime=None):
+    import gemini
+    try:
+        if mime is None:
+            d["segundo_olhar"] = gemini.analisar_url(origem)
+        else:
+            d["segundo_olhar"] = gemini.analisar(origem, mime)
+    except Exception as e:  # noqa: BLE001
+        d["segundo_olhar"] = {"erro": str(e)[:300]}
+
+
+def _analisar_sem_midia(pasta, args, meta, legendas, capa, falha, t0):
+    """Assistir sem o arquivo: fala pela legenda, imagem pela miniatura e, se houver chave do Gemini, o vídeo
+    inteiro assistido pelo link (YouTube) — tom, cenas e sons sem baixar nada."""
+    import gemini
+    d = {"id": os.path.basename(pasta), "fonte": meta, "avisos": [],
+         "midia": {"duracao_s": float(meta.get("duration") or 0), "tem_video": False, "tem_audio": False},
+         "modo": "sem_download"}
+    d["avisos"].append("vídeo não baixado aqui (" + (falha or "sem arquivo")[:160] + "); análise por legendas, "
+                       "metadados e miniatura")
+    trechos = []
+    if legendas:
+        segs = tr.ler_legenda(legendas[0])
+        d["transcricao"] = {"motor": f"legenda do próprio vídeo ({os.path.basename(legendas[0])})"}
+        for s in segs:
+            trechos.append({"ini": s["ini"], "fim": s["fim"], "texto": s["texto"],
+                            "leitura": "tom não medido (sem áudio)"})
+    else:
+        d["avisos"].append("sem legenda: não há fala transcrita")
+    d["fala"], d["voz_base"], d["sons"] = trechos, {}, []
+    quadros = []
+    if capa:
+        pq = os.path.join(pasta, "quadros")
+        os.makedirs(pq, exist_ok=True)
+        destino = os.path.join(pq, "capa.jpg")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", capa, "-vf", "scale='min(1280,iw)':-2", destino],
+                       capture_output=True, timeout=60)
+        if os.path.exists(destino):
+            q = {"t": 0.0, "motivo": "miniatura", "arquivo": destino, "n": 1}
+            if args.get("ocr", True) and shutil.which("tesseract"):
+                q["texto_na_tela"] = video.ocr(destino)
+            quadros.append(q)
+    d["quadros"], d["mosaicos"], d["cortes_de_cena"] = quadros, [], 0
+    url = meta.get("webpage_url") or args.get("url") or ""
+    if args.get("segundo_olhar", True) and gemini.disponivel() and gemini.aceita_url(url):
+        _etapa(pasta, "Gemini assistindo pelo link")
+        _segundo_olhar(d, url)
+    elif not gemini.disponivel():
+        d["avisos"].append("para ver as cenas e ouvir o tom sem baixar: chave do Gemini (~/.controle-ir/gemini.key "
+                           "ou GEMINI_API_KEY), ou rode pelo PC/celular, que baixam o vídeo")
+    for f in glob.glob(os.path.join(pasta, "origem*")):
+        os.remove(f)
     d["segundos_de_analise"] = round(time.time() - t0, 1)
     gravar_json(os.path.join(pasta, "dossie.json"), d)
     with open(os.path.join(pasta, "dossie.md"), "w", encoding="utf-8") as f:
@@ -293,16 +454,24 @@ def dossie_md(d, pasta):
                    ("view_count", "Visualizações"), ("like_count", "Curtidas"), ("comment_count", "Comentários")):
         if m.get(k) is not None:
             L.append(f"- **{rot}:** {m[k]}")
-    L.append(f"- **Duração:** {hms(info.get('duracao_s'))} · vídeo {info.get('largura')}x{info.get('altura')} "
-             f"· áudio {'sim' if info.get('tem_audio') else 'não'}")
+    if info.get("tem_video") or info.get("tem_audio"):
+        L.append(f"- **Duração:** {hms(info.get('duracao_s'))} · vídeo "
+                 f"{str(info.get('largura')) + 'x' + str(info.get('altura')) if info.get('tem_video') else 'não'} "
+                 f"· áudio {'sim' if info.get('tem_audio') else 'não'}")
+    elif info.get("duracao_s"):
+        L.append(f"- **Duração:** {hms(info.get('duracao_s'))}")
     if d.get("transcricao"):
         L.append(f"- **Transcrição:** {d['transcricao'].get('motor') or 'nenhuma'}")
     L.append(f"- **Quadros-chave:** {len(d.get('quadros', []))} ({d.get('cortes_de_cena', 0)} cortes de cena) · "
              f"mosaicos: {len(d.get('mosaicos', []))}")
     for a in d.get("avisos", []):
         L.append(f"- ⚠ {a}")
+    if d.get("modo") == "sem_download":
+        L.append("- **Modo:** sem download — fala pela legenda; imagem pela miniatura e pelo segundo olhar")
     if m.get("description"):
         L += ["", "## Descrição do post", "", m["description"].strip()]
+    if m.get("chapters"):
+        L += ["", "## Capítulos", ""] + [f"- `[{hms(c['t'])}]` {c['titulo']}" for c in m["chapters"]]
     if d.get("sons"):
         L += ["", "## Paisagem sonora (janelas de 1 s)", "",
               " · ".join(f"{hms(s['ini'])}–{hms(s['fim'])} {s['tipo']}" for s in d["sons"])]
@@ -317,7 +486,7 @@ def dossie_md(d, pasta):
               "final em semitons/s; + sobe, − desce).", ""]
         for t in d["fala"]:
             z = t.get("z", {})
-            nums = ", ".join(f"{k.split('_')[0]} {v:+}" for k, v in z.items())
+            nums = ", ".join(f"{k.split('_')[0]} {v:+}" for k, v in z.items()) or "sem áudio medido"
             extra = []
             if t.get("final_st_s") is not None:
                 extra.append(f"final {t['final_st_s']:+}")
@@ -476,10 +645,33 @@ def iniciar(args):
 
 
 def trabalhar(pasta):
+    pedido = ler_json(os.path.join(pasta, "pedido.json"), {}) or {}
     try:
-        analisar(pasta, ler_json(os.path.join(pasta, "pedido.json"), {}) or {})
+        if pedido.get("tipo") == "estudo":
+            estudar_pasta(pasta, pedido)
+        else:
+            analisar(pasta, pedido)
     except Exception as e:  # noqa: BLE001
         _etapa(pasta, "falhou", status="falhou", erro=str(e)[:1200])
+
+
+def estudar_pasta(pasta, a):
+    """Estudo de página/site em segundo plano; o INDICE.md vira o dossiê (acao=ver parte=resumo)."""
+    import estudar
+    _etapa(pasta, "estudando a página", status="rodando")
+    c = estudar.estudar(a["url"], pasta, int(a.get("paginas", 25)), int(a.get("profundidade", 2)),
+                        not a.get("site_todo"), int(a.get("documentos", 20)), int(a.get("max_midia", 5)),
+                        int(a.get("max_midia", 5)) > 0, a.get("navegador_estudo", True), int(a.get("capturas", 5)),
+                        log=lambda m: _etapa(pasta, "estudando: " + m[:120]))
+    with open(os.path.join(pasta, "INDICE.md"), encoding="utf-8") as f:
+        md = f.read()
+    with open(os.path.join(pasta, "dossie.md"), "w", encoding="utf-8") as f:
+        f.write(md)
+    gravar_json(os.path.join(pasta, "dossie.json"),
+                {"id": os.path.basename(pasta), "estudo": True, "fonte": {"title": "estudo de " + a["url"]},
+                 "midia": {"duracao_s": 0}, "fala": [], "quadros": [], "mosaicos": [],
+                 "paginas": len(c["paginas"]), "documentos": len(c["documentos"]), "midias": len(c["midias"])})
+    _etapa(pasta, "pronto", status="pronto", fim=time.time())
 
 
 def estado(args):
@@ -512,6 +704,10 @@ def main_conector():
     try:
         if acao == "assistir":
             out = iniciar(a)
+        elif acao == "estudar":
+            if not a.get("url"):
+                raise ValueError("estudar precisa de url=")
+            out = iniciar(dict(a, tipo="estudo"))
         elif acao == "estado":
             out = estado(a)
         elif acao == "ver":
@@ -524,7 +720,7 @@ def main_conector():
         elif acao == "diagnostico":
             out = diagnostico()
         else:
-            out = {"erro": "acao deve ser assistir, estado, ver, listar, apagar ou diagnostico"}
+            out = {"erro": "acao deve ser assistir, estudar, estado, ver, listar, apagar ou diagnostico"}
     except (ValueError, RuntimeError, OSError) as e:
         out = {"erro": str(e)[:1000]}
     emitir(out)
@@ -532,7 +728,12 @@ def main_conector():
 
 def main_cli(argv):
     import argparse
-    p = argparse.ArgumentParser(description="Assistir/ouvir um vídeo ou áudio e gerar um dossiê para o Claude ler.")
+    if argv and argv[0] == "estudar":  # python3 principal.py estudar <url> … (mesmas opções do estudar.py)
+        import estudar
+        estudar.main(argv[1:])
+        return 0
+    p = argparse.ArgumentParser(description="Assistir/ouvir um vídeo ou áudio e gerar um dossiê para o Claude ler. "
+                                            "Para estudar uma página/site: principal.py estudar <url>.")
     p.add_argument("fonte", nargs="?", help="link ou arquivo; 'tela' grava a tela do celular")
     p.add_argument("--saida", help="pasta do dossiê (padrão ~/.controle-ir/midia/<id>)")
     p.add_argument("--modelo", help="modelo do Whisper (tiny, base, small, medium, large-v3-turbo)")
@@ -547,6 +748,9 @@ def main_cli(argv):
     p.add_argument("--somente-audio", action="store_true")
     p.add_argument("--cookies", action="store_true", help="usa ~/.controle-ir/cookies.txt (conta do próprio dono)")
     p.add_argument("--manter", action="store_true", help="guarda o vídeo/áudio baixado")
+    p.add_argument("--navegador", action="store_true",
+                   help="PC Windows: abre o link no navegador e assiste gravando tela + som do sistema")
+    p.add_argument("--segundos", type=int, help="duração da gravação (tela/navegador)")
     p.add_argument("--diagnostico", action="store_true")
     o = p.parse_args(argv)
     if o.diagnostico or not o.fonte:
@@ -554,7 +758,8 @@ def main_cli(argv):
         return 0
     args = {"perfil": o.perfil, "max_quadros": o.max_quadros, "segundo_olhar": o.segundo_olhar, "ocr": not o.sem_ocr,
             "nuvem": not o.sem_nuvem, "legendas": not o.sem_legendas, "somente_audio": o.somente_audio,
-            "cookies": o.cookies, "manter": o.manter, "motor": o.motor, "modelo": o.modelo, "idioma": o.idioma}
+            "cookies": o.cookies, "manter": o.manter, "motor": o.motor, "modelo": o.modelo, "idioma": o.idioma,
+            "navegador": o.navegador, "segundos": o.segundos}
     if o.fonte == "tela":
         args["origem"] = "tela"
     elif re.match(r"https?://", o.fonte):

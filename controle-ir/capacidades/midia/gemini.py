@@ -33,6 +33,31 @@ def disponivel():
     return bool(chave("gemini", "GEMINI_API_KEY") or chave("google", "GOOGLE_API_KEY"))
 
 
+def aceita_url(url):
+    """O Gemini assiste direto links públicos do YouTube (sem baixar)."""
+    import re
+    return bool(re.match(r"https?://(www\.|m\.)?(youtube\.com/(watch|shorts|live)|youtu\.be/)", url or ""))
+
+
+def _gerar(k, modelo, partes):
+    corpo = {"contents": [{"parts": partes}]}
+    r, _ = _pedir(f"{API}/v1beta/models/{modelo}:generateContent", json.dumps(corpo).encode(),
+                  {"x-goog-api-key": k, "Content-Type": "application/json"}, timeout=900)
+    d = json.loads(r)
+    texto = "".join(p.get("text", "") for c in d.get("candidates", [])[:1]
+                    for p in c.get("content", {}).get("parts", []))
+    return {"modelo": modelo, "texto": texto.strip(), "uso": d.get("usageMetadata")}
+
+
+def analisar_url(url, pergunta=PERGUNTA, modelo=None):
+    """Vídeo público do YouTube assistido pelo próprio Gemini a partir do link: nada é baixado."""
+    k = chave("gemini", "GEMINI_API_KEY") or chave("google", "GOOGLE_API_KEY")
+    if not k:
+        return {"erro": "sem chave do Gemini"}
+    modelo = modelo or os.environ.get("MIDIA_GEMINI_MODELO", "gemini-flash-latest")
+    return _gerar(k, modelo, [{"file_data": {"file_uri": url}}, {"text": pergunta}])
+
+
 def analisar(caminho, mime="video/mp4", pergunta=PERGUNTA, modelo=None):
     k = chave("gemini", "GEMINI_API_KEY") or chave("google", "GOOGLE_API_KEY")
     if not k:
@@ -57,15 +82,8 @@ def analisar(caminho, mime="video/mp4", pergunta=PERGUNTA, modelo=None):
             return {"erro": "o Gemini não conseguiu processar o vídeo"}
         time.sleep(3)
         arq = json.loads(_pedir(f"{API}/v1beta/{arq['name']}", None, {"x-goog-api-key": k}, "GET")[0])
-    corpo = {"contents": [{"parts": [{"file_data": {"mime_type": mime, "file_uri": arq["uri"]}},
-                                     {"text": pergunta}]}]}
     try:
-        r, _ = _pedir(f"{API}/v1beta/models/{modelo}:generateContent", json.dumps(corpo).encode(),
-                      {"x-goog-api-key": k, "Content-Type": "application/json"}, timeout=600)
-        d = json.loads(r)
-        texto = "".join(p.get("text", "") for c in d.get("candidates", [])[:1]
-                        for p in c.get("content", {}).get("parts", []))
-        return {"modelo": modelo, "texto": texto.strip(), "uso": d.get("usageMetadata")}
+        return _gerar(k, modelo, [{"file_data": {"mime_type": mime, "file_uri": arq["uri"]}}, {"text": pergunta}])
     finally:
         try:
             _pedir(f"{API}/v1beta/{arq['name']}", None, {"x-goog-api-key": k}, "DELETE", timeout=30)

@@ -84,7 +84,7 @@ def baixar(url, pasta, somente_audio=False, max_altura=720, cookies=False):
     if not cmd:
         raise RuntimeError("yt-dlp ausente: pip install -U \"yt-dlp[default]\"")
     fmt = "ba/b" if somente_audio else f"bv*[height<={max_altura}]+ba/b[height<={max_altura}]/b"
-    cmd = cmd + ["--no-playlist", "--max-filesize", "400M", "-f", fmt, "--write-info-json", "--write-subs",
+    cmd = cmd + ["--no-playlist", "--no-write-playlist-metafiles", "--max-filesize", "400M", "-f", fmt, "--write-info-json", "--write-subs",
                  "--write-auto-subs", "--sub-langs", SUB_LANGS, "--sub-format", "json3/vtt/best", "--ignore-errors",
                  "--no-progress", "--restrict-filenames", "-o",
                  os.path.join(pasta, "origem.%(ext)s")]
@@ -118,7 +118,7 @@ def sem_download(url, pasta, cookies=False):
     cmd = _ytdlp()
     if not cmd:
         return None, {}, [], None
-    cmd = cmd + ["--skip-download", "--no-playlist", "--write-info-json", "--write-subs", "--write-auto-subs",
+    cmd = cmd + ["--skip-download", "--no-playlist", "--no-write-playlist-metafiles", "--write-info-json", "--write-subs", "--write-auto-subs",
                  "--sub-langs", SUB_LANGS, "--sub-format", "json3/vtt/best", "--write-thumbnail",
                  "--convert-thumbnails", "jpg", "--ignore-errors", "--no-progress", "-o",
                  os.path.join(pasta, "origem.%(ext)s")]

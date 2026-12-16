@@ -104,6 +104,20 @@ node` no config do yt-dlp, `por.traineddata`, e compila o whisper.cpp (não há 
 - Com o modelo base e sem idioma, a voz sintética foi detectada como italiano. Agora, com detecção fraca ou idioma
   inesperado, a transcrição é refeita em português.
 
+### PC (RTX 4060 Ti, 16/12)
+
+- `instalar_pc.ps1` rodou em cerca de 4 min. O ffmpeg exigiu `--scope machine`, porque o agente roda como
+  administrador. O CUDA foi reconhecido pelo faster-whisper.
+- Vídeo do YouTube em pt-BR, 1:54, achado por `ytsearch1:`:
+  - **Fala:** 19 trechos, vindos da legenda pt-BR do próprio vídeo.
+  - **Imagem:** 23 quadros (9 cortes) e 3 mosaicos.
+  - **Tempo:** 59 s na primeira vez (com o download do modelo turbo) e 43 s na segunda.
+  - **Leitura de voz:** marcou a abertura exclamativa ("energia ALTA, bem mais agudo") e a chamada final rápida e
+    grave, típica de locução de anúncio.
+- `estudar simonwillison.net`:
+  - 3 páginas pelo Playwright no Windows e o README do llama.cpp;
+  - um vídeo postado no X, baixado e analisado por inteiro (da nuvem, só o modo sem download).
+
 ## Melhorias possíveis (pesquisa de 16/12)
 
 - Eventos melhores (riso, aplauso, grito, choro): YAMNet ONNX (4 MB) pelo onnxruntime (`python-onnxruntime` existe

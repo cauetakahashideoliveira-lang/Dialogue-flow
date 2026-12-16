@@ -406,7 +406,9 @@ def estudar(url, pasta, paginas=25, profundidade=2, mesmo_caminho=True, max_docs
             corpus["avisos"].append(f"documento falhou {d}: {str(e)[:150]}")
         time.sleep(0.5)
 
-    midias = list(todas_midias.values())
+    # vídeos de verdade primeiro (arquivo, YouTube, Vimeo, Loom…); posts de rede social, que nem sempre têm vídeo, depois
+    midias = sorted(todas_midias.values(),
+                    key=lambda m: 1 if re.search(r"(twitter|x)\.com/|instagram\.com/p/", m["url"]) else 0)
     for i, m in enumerate(midias, 1):
         item = dict(m, n=i)
         if analisar_midia and i <= max_midia:

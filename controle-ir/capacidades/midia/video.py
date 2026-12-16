@@ -94,13 +94,19 @@ def escolher_tempos(duracao, cortes, perfil="rede", maximo=60):
     return [(round(t, 2), motivo) for t, motivo, _ in completos]
 
 
+def filtro_carimbo(arquivo_fonte, t):
+    """drawtext com o tempo. No Windows a fonte é C:/Windows/...: o ':' separa opções do filtro e precisa de
+    escape (C\\:/Windows/...), senão o drawtext falha e o quadro sai sem carimbo (achado no PC em 16/12)."""
+    f = arquivo_fonte.replace("\\", "/").replace(":", "\\:")
+    return (f"drawtext=fontfile='{f}':text='{_hms(t)}':x=10:y=10:fontsize=h/22:fontcolor=white:box=1:"
+            f"boxcolor=black@0.6:boxborderw=6")
+
+
 def extrair_quadro(caminho, t, destino, largura=1280, carimbo=True):
     vf = f"scale='min({largura},iw)':-2"
     f = fonte() if carimbo else None
     if f:
-        f = f.replace("\\", "/").replace(":", "\\:")  # C:/Windows/... → C\:/Windows/... (o ':' separa opções)
-        vf += (f",drawtext=fontfile='{f}':text='{_hms(t)}':x=10:y=10:fontsize=h/22:fontcolor=white:box=1:"
-               f"boxcolor=black@0.6:boxborderw=6")
+        vf += "," + filtro_carimbo(f, t)
     cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(caminho), "-frames:v", "1", "-vf", vf,
            "-q:v", "4", destino]
     r = subprocess.run(cmd, capture_output=True, timeout=120)

@@ -287,3 +287,38 @@ class TestSemDownload(unittest.TestCase):
         self.assertEqual(d["fala"][0]["texto"], "bom dia")
         self.assertIn("sem download", md)
         self.assertIn("403", md)
+
+
+class TestAchadosNoPC(unittest.TestCase):
+    """Erros achados no teste real no PC Windows (16/12)."""
+
+    def test_carimbo_escapa_os_dois_pontos_do_caminho_windows(self):
+        f = video.filtro_carimbo("C:\\Windows\\Fonts\\arial.ttf", 61.5)
+        self.assertIn("fontfile='C\\:/Windows/Fonts/arial.ttf'", f)
+        self.assertIn("01\\:01.5", f)
+
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_carimbo_com_caminho_escapado_funciona_no_ffmpeg(self):
+        fonte = video.fonte()
+        if not fonte:
+            self.skipTest("sem fonte")
+        with tempfile.TemporaryDirectory() as d:
+            v, q = os.path.join(d, "v.mp4"), os.path.join(d, "q.jpg")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:s=320x240:d=1",
+                            "-c:v", "libx264", v], check=True)
+            r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", v, "-frames:v", "1", "-vf",
+                                video.filtro_carimbo(fonte, 0.5), q], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_busca_usa_o_info_do_video_e_nao_o_da_lista(self):
+        import principal
+        with tempfile.TemporaryDirectory() as d:
+            json.dump({"title": "ytsearch1:tema", "_type": "playlist"}, open(os.path.join(d, "origem.info.json"), "w"))
+            json.dump({"title": "Vídeo certo", "duration": 114, "webpage_url": "https://youtu.be/x"},
+                      open(os.path.join(d, "origem.v.info.json"), "w"))
+            meta, _ = principal._meta_e_legendas(d)
+        self.assertEqual(meta["title"], "Vídeo certo")
+
+    def test_legendas_sem_faixas_traduzidas(self):
+        import principal
+        self.assertNotIn("*", principal.SUB_LANGS)  # 'pt.*' puxava faixas traduzidas automáticas → HTTP 429

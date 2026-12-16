@@ -762,8 +762,8 @@ def main_cli(argv):
             "navegador": o.navegador, "segundos": o.segundos}
     if o.fonte == "tela":
         args["origem"] = "tela"
-    elif re.match(r"https?://", o.fonte):
-        args["url"] = o.fonte
+    elif re.match(r"(https?://|ytsearch\d*:|ytsearchdate\d*:)", o.fonte):
+        args["url"] = o.fonte  # link ou busca do yt-dlp ("ytsearch3:tema" = 3 primeiros vídeos)
     else:
         args["arquivo"] = o.fonte
     pasta = os.path.abspath(o.saida) if o.saida else os.path.join(PASTA, time.strftime("%Y%m%d-%H%M%S"))

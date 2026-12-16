@@ -8,11 +8,24 @@ function RecarregarPath {
 }
 
 if (-not (Tem ffmpeg)) {
-  winget install -e --id Gyan.FFmpeg --silent --accept-source-agreements --accept-package-agreements | Out-Null
+  # o agente do PC roda como administrador: o winget recusa pacote de escopo de usuário ("não é permitida de um
+  # contexto de administrador"), então pede o escopo da máquina; se nem assim, cópia portátil na pasta do usuário
+  winget install -e --id Gyan.FFmpeg --scope machine --silent --accept-source-agreements --accept-package-agreements
+  RecarregarPath
+}
+if (-not (Tem ffmpeg)) {
+  $dest = "$env:USERPROFILE\.controle-ir\ffmpeg"
+  New-Item -ItemType Directory -Force $dest | Out-Null
+  curl.exe -fsSL -o "$dest\ffmpeg.zip" https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
+  Expand-Archive -Force "$dest\ffmpeg.zip" $dest
+  Remove-Item "$dest\ffmpeg.zip"
+  $bin = (Get-ChildItem $dest -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
+  $u = [Environment]::GetEnvironmentVariable("Path", "User")
+  if ($u -notlike "*$bin*") { [Environment]::SetEnvironmentVariable("Path", "$u;$bin", "User") }
   RecarregarPath
 }
 if (-not (Tem tesseract) -and -not (Test-Path "$env:ProgramFiles\Tesseract-OCR\tesseract.exe")) {
-  winget install -e --id UB-Mannheim.TesseractOCR --silent --accept-source-agreements --accept-package-agreements | Out-Null
+  winget install -e --id UB-Mannheim.TesseractOCR --scope machine --silent --accept-source-agreements --accept-package-agreements
 }
 $tess = "$env:ProgramFiles\Tesseract-OCR"
 if (Test-Path $tess) {

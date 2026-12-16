@@ -658,6 +658,15 @@ preferências. A configuração pessoal conferida ao final foi nível 20 e tempo
 - **19/11 — autorizações:** os pedidos de aprovação vinham da regra da organização no claude.ai
   (`org_ask_ceiling`) para as ferramentas do Controle master; o `.claude/settings.json` não passa por cima dela.
   Liberar em https://claude.ai/customize/connectors → Controle master → permissões das ferramentas.
+- **16/12 — internet lenta (diagnóstico):** o celular tem duas redes salvas, **ROBERTA** (Intelbras, gateway
+  `192.168.5.1`, domínio `meuintelbras.local`) e **STAROBERTA** (outro roteador, MACs `c6:b8:9f:…`/`46:34:1e:…`), e pula
+  entre elas (às 12h20, no meio do teste): 70% de perda até o roteador, IP trocando (.94 → .95) e roteador "sumido".
+  Estável na ROBERTA: roteador 0% de perda, 2–19 ms; 64,5 Mbps; internet 54–68 ms. Rota boa: 13–14 ms até a
+  Delta/V.tal (`200.211.217.188`), 40 ms até 1.1.1.1. DNS (mediana): Quad9 34 ms, roteador e Cloudflare 49, Google
+  58. O Twibi não tem página web (80/443 fechadas, só 53 aberta): administração só pelo app Intelbras, que não está
+  instalado. 2,4 GHz embolado: ROBERTA nos canais 3 (40 MHz) e 5, STAROBERTA no 1. Os aparelhos `90:9f:22:…`
+  também transmitem "ROBERTA" e "ROBERTA5G" (160 MHz), provavelmente o equipamento da operadora. Medições em
+  `~/.controle-ir/medicoes`.
 - **19/11 — rede de casa inventariada** com a capacidade nova `descobrir_rede` (só leitura, sem nmap): roteador
   Intelbras Twibi Giga (`.1`), câmeras IP prováveis (`.95`, `.213`, só RTSP 554), `.11` e `.52` sem portas
   comuns, celular `.94`. TV Samsung e ares não aparecem na rede (sem Wi-Fi ou desligados). Inventário em

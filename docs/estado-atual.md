@@ -667,6 +667,14 @@ preferências. A configuração pessoal conferida ao final foi nível 20 e tempo
   instalado. 2,4 GHz embolado: ROBERTA nos canais 3 (40 MHz) e 5, STAROBERTA no 1. Os aparelhos `90:9f:22:…`
   também transmitem "ROBERTA" e "ROBERTA5G" (160 MHz), provavelmente o equipamento da operadora. Medições em
   `~/.controle-ir/medicoes`.
+  **Correções (12h25–12h35):** STAROBERTA é a **Starlink** (rota 192.168.1.1 → 100.64.0.1 → 206.224.x). O celular
+  falhava nela ("Falha na conexão") e pulava de rede: foi esquecida no celular (`cmd wifi forget-network`; a senha
+  continua no perfil do PC). PC (TP-Link USB, 650 Mbps), 3 downloads de 50 MB por rede: Starlink 88 Mbps / 46 ms;
+  ROBERTA (Twibi) 52 Mbps / 54 ms (picos de 136); **ROBERTA5G** (`90:9f:22:…`, canal 64/160 MHz, gateway
+  192.168.1.1 → 100.66.0.1 em 4 ms, mesma senha da ROBERTA) **211 Mbps / 17 ms** → o PC ficou nela com prioridade 1
+  (`netsh wlan set profileorder`). O gargalo da fibra é o Twibi (52–65 Mbps num plano de ~300): conferir a porta e o
+  cabo WAN dele (100 Mbps?) e o backhaul do mesh pelo app Intelbras (não instalado). O PC usa `dnsproxy` próprio
+  (8.8.8.8/8.8.4.4 em paralelo, fallback 1.1.1.1, cache), que está ok.
 - **19/11 — rede de casa inventariada** com a capacidade nova `descobrir_rede` (só leitura, sem nmap): roteador
   Intelbras Twibi Giga (`.1`), câmeras IP prováveis (`.95`, `.213`, só RTSP 554), `.11` e `.52` sem portas
   comuns, celular `.94`. TV Samsung e ares não aparecem na rede (sem Wi-Fi ou desligados). Inventário em

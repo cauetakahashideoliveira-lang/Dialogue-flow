@@ -31,7 +31,7 @@
   `dist/controle-ir.zip` daquele commit, não o código solto. Suba a versão em `controle_ir/__init__.py` para
   conferir com `consultar`. Se o conector der "Not Found" após atualizar, peça `controle-ir desligar; pkill ngrok;
   controle-ir ligar` (a 1.0.15+ já limpa o ngrok órfão sozinha).
-- **Ver e ouvir vídeo/áudio** (1.0.142, skill `/assistir`, [docs/midia.md](docs/midia.md)): a capacidade `midia`
+- **Ver e ouvir vídeo/áudio** (1.0.143, skill `/assistir`, [docs/midia.md](docs/midia.md)): a capacidade `midia`
   gera um dossiê com transcrição, tom de voz comparado ao normal do falante, sons, quadros-chave nos cortes, mosaicos
   e OCR; `principal.py estudar <url>` estuda página/site inteiro (subpáginas, PDFs/relatórios, vídeos, capturas).
   Páginas e arquivos: aqui na nuvem. Links de redes sociais: no PC (`pc_executar`, IP de casa + GPU; da nuvem o

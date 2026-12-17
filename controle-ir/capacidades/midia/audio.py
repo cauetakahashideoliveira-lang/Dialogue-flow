@@ -50,11 +50,23 @@ def energia_db(x, n=QUADRO, salto=SALTO):
 
 def f0_yin(x, taxa=TAXA, fmin=FMIN, fmax=FMAX, limiar=0.15, salto=SALTO):
     """F0 (Hz) por quadro de 10 ms; 0 = sem voz. YIN com função diferença pela FFT (rápido em numpy), primeiro
-    vale abaixo do limiar, interpolação parabólica e mediana de 5 quadros contra erros de oitava."""
+    vale abaixo do limiar, interpolação parabólica e mediana de 5 quadros contra erros de oitava.
+    Calcula a 8 kHz (a voz, até 420 Hz, cabe com folga): FFTs com metade do tamanho, ~2x mais rápido, que era o
+    maior custo do "tom e sons" em vídeo longo."""
+    import numpy as np
+    if taxa >= 16000 and taxa % 2 == 0 and salto % 2 == 0 and x.size >= 4:
+        n = x.size // 2 * 2
+        meio = (x[:n:2] + x[1:n:2]) * 0.5  # média de pares: passa-baixa simples antes de dizimar
+        f = _f0_yin(meio.astype(np.float32), taxa // 2, fmin, fmax, limiar, salto // 2, QUADRO // 2)
+        nq = 1 + max(0, (x.size - QUADRO)) // salto  # mesmo número de quadros da energia em 16 kHz
+        return f[:nq] if f.size >= nq else np.concatenate([f, np.zeros(nq - f.size, np.float32)])
+    return _f0_yin(x, taxa, fmin, fmax, limiar, salto, QUADRO)
+
+
+def _f0_yin(x, taxa, fmin, fmax, limiar, salto, w):
     import numpy as np
     tmax = int(taxa / fmin)
     tmin = int(taxa / fmax)
-    w = QUADRO
     q = _quadros(x, w + tmax, salto)
     nfft = 1 << int(np.ceil(np.log2(2 * (w + tmax))))
     # d(τ) = Σ_{j<w} (x_j − x_{j+τ})² = e0 + eτ − 2·r(τ)
@@ -77,16 +89,27 @@ def f0_yin(x, taxa=TAXA, fmin=FMIN, fmax=FMAX, limiar=0.15, salto=SALTO):
     abaixo = sub < limiar
     tem = abaixo.any(axis=1)
     primeiro = np.argmax(abaixo, axis=1)
-    for i in np.nonzero(tem)[0]:
-        t = tmin + int(primeiro[i])
-        c = cmnd[i]
-        while t + 1 <= tmax and c[t + 1] < c[t]:
-            t += 1
-        if 1 <= t < tmax:
-            a, b, g = c[t - 1], c[t], c[t + 1]
-            den = a - 2 * b + g
-            t = t + (0.5 * (a - g) / den if abs(den) > 1e-9 else 0)
-        f0[i] = taxa / t if t > 0 else 0
+    # vetorizado (era um laço Python por quadro: o maior custo do "tom e sons" em vídeo longo): a partir do
+    # primeiro ponto abaixo do limiar, desce até o vale (primeiro τ em que a curva para de cair)
+    linhas = np.nonzero(tem)[0]
+    for ini in range(0, linhas.size, 20000):  # em blocos, para não estourar a memória em áudio de horas
+        ls = linhas[ini:ini + 20000]
+        c = cmnd[ls]
+        inicio = tmin + primeiro[ls]
+        sobe = np.diff(c, axis=1) >= 0  # sobe[:, j]: c[j+1] >= c[j]
+        cols = np.arange(sobe.shape[1])[None, :]
+        alvo = sobe & (cols >= inicio[:, None])
+        t = np.where(alvo.any(axis=1), np.argmax(alvo, axis=1), tmax).astype(np.float64)
+        ti = t.astype(int)
+        ok = (ti >= 1) & (ti < tmax)
+        r_ = np.arange(ls.size)
+        a = np.where(ok, c[r_, np.clip(ti - 1, 0, tmax)], 0)
+        b = np.where(ok, c[r_, np.clip(ti, 0, tmax)], 0)
+        g = np.where(ok, c[r_, np.clip(ti + 1, 0, tmax)], 0)
+        den = a - 2 * b + g
+        ajuste = np.where(ok & (np.abs(den) > 1e-9), 0.5 * (a - g) / np.where(np.abs(den) > 1e-9, den, 1), 0)
+        t = t + ajuste
+        f0[ls] = np.where(t > 0, taxa / np.maximum(t, 1e-9), 0)
     # silêncio não tem voz
     rms = energia_db(x, w, salto)[: f0.size]
     if rms.size:

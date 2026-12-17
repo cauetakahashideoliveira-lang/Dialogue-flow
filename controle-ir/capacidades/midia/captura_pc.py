@@ -85,14 +85,38 @@ class Janela:
             pass
         try:
             if e_youtube(url):
-                p.locator("video").first.hover(timeout=3000)
-                p.keyboard.press("f")
+                self._passar_anuncio(p)
+                p.locator("#movie_player").first.hover(timeout=3000)
+                botao = p.locator(".ytp-fullscreen-button").first
+                if botao.is_visible():
+                    botao.click(timeout=3000)
+                else:
+                    p.keyboard.press("f")
             else:
                 p.locator("video").first.evaluate("v => v.requestFullscreen && v.requestFullscreen()")
             p.wait_for_timeout(1200)
             self.tela_cheia = bool(p.evaluate("() => !!document.fullscreenElement"))
         except Exception:  # noqa: BLE001
             self.tela_cheia = False
+
+    @staticmethod
+    def _passar_anuncio(p, limite=75):
+        """YouTube sem Premium: espera o anúncio acabar, clicando em "Pular" quando o botão aparece (o mesmo
+        clique que a pessoa daria), para a gravação começar no vídeo e não na propaganda."""
+        fim = time.time() + limite
+        while time.time() < fim:
+            try:
+                if not p.evaluate("() => !!document.querySelector('#movie_player.ad-showing')"):
+                    return True
+                for seletor in (".ytp-skip-ad-button", ".ytp-ad-skip-button-modern", ".ytp-ad-skip-button"):
+                    b = p.locator(seletor).first
+                    if b.count() and b.is_visible():
+                        b.click(timeout=2000)
+                        break
+            except Exception:  # noqa: BLE001
+                return False
+            p.wait_for_timeout(1000)
+        return False
 
     def fechar(self):
         for f in (lambda: self.ctx and self.ctx.close(), lambda: self.pw and self.pw.stop(),

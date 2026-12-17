@@ -412,6 +412,17 @@ class TestAchadosNoPC(unittest.TestCase):
         self.assertGreater(tempos["video"], 5.5)
         self.assertGreater(tempos["audio"], 5.5)
 
+    def test_fecha_so_o_navegador_do_perfil_dedicado(self):
+        # M9: fechar só o processo inicial do Chrome deixou 21 processos do perfil vivos (travando o Playwright);
+        # agora fecha os do perfil dedicado e nunca o navegador do dono
+        import captura_pc
+        perfil = r"C:\Users\dono\.controle-ir\navegador"
+        procs = [{"pid": 1, "cmd": '"chrome.exe" --user-data-dir=C:\\Users\\dono/.controle-ir\\navegador --app=x'},
+                 {"pid": 2, "cmd": r"chrome.exe --user-data-dir=C:\Users\dono\AppData\Local\Google\Chrome\User Data"},
+                 {"pid": 3, "cmd": r"chrome.exe --type=renderer --user-data-dir=C:\Users\dono\.controle-ir\navegador"},
+                 {"pid": 4, "cmd": None}]
+        self.assertEqual(captura_pc.do_perfil(procs, perfil), [1, 3])
+
     def test_whisper_sem_fala_nao_devolve_a_dica(self):
         # M8: sem som, o Whisper "transcreveu" a própria dica ("Transcrição em português do Brasil")
         import transcrever

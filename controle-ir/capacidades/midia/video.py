@@ -49,19 +49,50 @@ def fonte():
     return None
 
 
+def _decodificadores():
+    """Opções de decodificação, da mais barata para a CPU à mais simples. Com NVIDIA, o NVDEC decodifica na placa
+    (a CPU fica livre para as outras análises do lote); sem GPU, -skip_frame nonref pula os quadros B, que ninguém
+    usa a 4 quadros/s (~3x menos trabalho)."""
+    opcoes = []
+    if shutil.which("nvidia-smi"):
+        opcoes.append(["-hwaccel", "cuda"])
+    opcoes += [["-skip_frame", "nonref"], []]
+    return opcoes
+
+
 def pontuar_cortes(caminho, fps=4):
-    """[(tempo_s, score 0–100)] de mudança de cena, analisando em baixa resolução."""
-    filtro = f"movie={_esc_movie(caminho)},fps={fps},scale=320:-2,scdet=threshold=0"
-    r = subprocess.run(["ffprobe", "-v", "error", "-f", "lavfi", "-i", filtro, "-show_entries", "frame_tags",
-                        "-of", "json"], capture_output=True, text=True, timeout=1800)
-    out = []
-    for q in json.loads(r.stdout or "{}").get("frames", []):
-        tags = q.get("tags", {})
-        try:
-            out.append((float(tags["lavfi.scd.time"]), float(tags["lavfi.scd.score"])))
-        except (KeyError, ValueError):
+    """[(tempo_s, score 0–100)] de mudança de cena, analisando em baixa resolução. Decodificar o vídeo inteiro
+    era o maior custo do lote no PC (4 vídeos ao mesmo tempo saturavam a CPU, 17/12)."""
+    for dec in _decodificadores():
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-v", "info", *dec, "-i", str(caminho), "-an",
+                            "-vf", f"fps={fps},scale=320:-2,scdet=threshold=0,metadata=print", "-f", "null", "-"],
+                           capture_output=True, text=True, timeout=1800, errors="replace")
+        out = _ler_scdet(r.stderr)
+        if r.returncode == 0 and out:
+            return out
+    return []
+
+
+def _ler_scdet(texto):
+    out, t = [], None
+    for linha in (texto or "").splitlines():
+        m = re.search(r"lavfi\.scd\.(score|time)=([\d.]+)", linha)
+        if not m:
             continue
-    return sorted(out)
+        if m.group(1) == "score":
+            score = float(m.group(2))
+            if t is not None:
+                out.append((t, score))
+                t = None
+            else:
+                out.append((None, score))
+        else:
+            tt = float(m.group(2))
+            if out and out[-1][0] is None:
+                out[-1] = (tt, out[-1][1])
+            else:
+                t = tt
+    return sorted(x for x in out if x[0] is not None)
 
 
 def _esc_movie(p):

@@ -602,3 +602,27 @@ class TestVagaGPU(unittest.TestCase):
                   for _ in range(2)]
             faixas = sorted(tuple(map(float, p.communicate(timeout=30)[0].split())) for p in ps)
         self.assertGreaterEqual(faixas[1][0], faixas[0][1] - 0.01)  # o segundo só entrou quando o primeiro saiu
+
+
+class TestVideoVertical(unittest.TestCase):
+    """L3 (17/12, 249 vídeos do TikTok, HEVC 1080x1920): cada quadro saía de um ffmpeg próprio (2,3 s com o lote
+    cheio) e o OCR ampliava 2x para 2160x3840 (4 s por quadro). Agora vídeo curto tira os quadros numa passada e o
+    OCR amplia até o lado maior chegar a 2560 px."""
+
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_quadros_numa_passada_e_ocr_proporcional(self):
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=540x960:r=30:d=6",
+                            "-c:v", "libx264", v], check=True)
+            tempos = [(x * 0.37, "m") for x in range(12)]
+            qs = video.extrair_quadros_juntos(v, tempos, d, para_ocr=True)
+            self.assertEqual(len(qs), 12)
+            self.assertTrue(all(os.path.exists(q["arquivo"] + ".ocr.png") for q in qs))
+            alto = os.path.join(d, "alto.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=white:s=1080x1920:d=1",
+                            "-c:v", "libx264", alto], check=True)
+            self.assertTrue(video.extrair_quadro(alto, 0, os.path.join(d, "q.jpg"), para_ocr=True))
+            tam = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
+                                  os.path.join(d, "q.jpg.ocr.png")], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(tam, "1440,2560")

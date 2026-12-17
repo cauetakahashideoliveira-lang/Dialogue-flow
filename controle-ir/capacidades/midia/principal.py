@@ -332,6 +332,9 @@ def analisar(pasta, args):
         if (info.get("duracao_s") or 0) > video.LONGO_S:  # cortes vieram dos quadros-chave: uma passada só
             qs = video.extrair_quadros_chave(midia, escolhidos, [c[0] for c in cortes], pq,
                                              int(args.get("largura", 1280)), para_ocr=usar_ocr)
+        else:  # vídeo curto: uma passada pelo vídeo inteiro (L3)
+            qs = video.extrair_quadros_juntos(midia, escolhidos, pq, int(args.get("largura", 1280)),
+                                              para_ocr=usar_ocr)
         if qs is None:
             with ThreadPoolExecutor(max_workers=_trabalhadores()) as ex:
                 qs = [q for q in ex.map(_um, escolhidos) if q]

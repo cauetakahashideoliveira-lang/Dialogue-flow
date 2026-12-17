@@ -148,22 +148,33 @@ ESCALA_OCR = "scale='iw*max(1,min(2,2560/max(iw,ih)))':-2"
 
 
 def _fps(caminho):
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate",
-                        "-of", "csv=p=0", str(caminho)], capture_output=True, text=True, timeout=60)
+    """(quadros por segundo, duração da IMAGEM) do primeiro vídeo; a imagem pode acabar antes do áudio."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=r_frame_rate,duration,nb_frames", "-of", "json", str(caminho)],
+                       capture_output=True, text=True, timeout=60)
     try:
-        a, _, b = r.stdout.strip().partition("/")
+        s = (json.loads(r.stdout).get("streams") or [{}])[0]
+        a, _, b = str(s.get("r_frame_rate", "")).partition("/")
         f = float(a) / float(b or 1)
-        return f if 1 <= f <= 240 else None
-    except ValueError:
-        return None
+        if not 1 <= f <= 240:
+            return None, None
+        dur = float(s["duration"]) if s.get("duration") not in (None, "N/A") else None
+        if s.get("nb_frames") not in (None, "N/A"):
+            dur = min(dur or 1e9, int(s["nb_frames"]) / f)
+        return f, dur
+    except (ValueError, KeyError, TypeError):
+        return None, None
 
 
 def extrair_quadros_juntos(caminho, tempos, pasta, largura=1280, carimbo=True, para_ocr=False):
     """Vídeo curto: todos os quadros numa passada só, decodificando o vídeo inteiro uma vez (L3: no PC, com o lote
-    cheio, cada ffmpeg por quadro levava 2,3 s num HEVC 1080x1920). Cada tempo vai para o quadro mais próximo."""
-    fps = _fps(caminho)
+    cheio, cada ffmpeg por quadro levava 2,3 s num HEVC 1080x1920). Cada tempo vai para o quadro mais próximo,
+    sem passar do último quadro da imagem (no TikTok o áudio às vezes dura mais que o vídeo)."""
+    fps, dur = _fps(caminho)
     if not fps or not tempos:
         return None
+    ultimo = max(0.0, (dur - 1.0 / fps) if dur else 1e9)
+    tempos = [(min(t, ultimo), m) for t, m in tempos]
     grade = sorted({round(round(t * fps) / fps, 3) for t, _ in tempos})
     return extrair_quadros_chave(caminho, tempos, grade, pasta, largura, carimbo, para_ocr, tol=0.45 / fps,
                                  so_chave=False)

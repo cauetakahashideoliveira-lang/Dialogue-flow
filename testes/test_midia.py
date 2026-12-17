@@ -626,3 +626,16 @@ class TestVideoVertical(unittest.TestCase):
             tam = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
                                   os.path.join(d, "q.jpg.ocr.png")], capture_output=True, text=True).stdout.strip()
         self.assertEqual(tam, "1440,2560")
+
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_quadro_depois_do_fim_da_imagem_nao_derruba_a_passada(self):
+        # no TikTok o áudio dura mais que a imagem: o quadro "fim" caía depois do último quadro e tudo voltava a
+        # ser um ffmpeg por quadro (lento)
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x568:r=30:d=4",
+                            "-f", "lavfi", "-i", "sine=f=300:d=6", "-c:v", "libx264", "-c:a", "aac", v], check=True)
+            qs = video.extrair_quadros_juntos(v, [(0.0, "inicio"), (2.0, "intervalo"), (5.7, "fim")], d)
+        self.assertIsNotNone(qs)
+        self.assertEqual(len(qs), 3)
+        self.assertLess(qs[-1]["t"], 4.0)

@@ -1,4 +1,4 @@
-# Mídia: assistir e ouvir vídeo e áudio (capacidade `midia`, 1.0.135)
+# Mídia: assistir e ouvir vídeo e áudio (capacidade `midia`, 1.0.141)
 
 O Claude lê texto e imagens; não recebe áudio nem vídeo (API conferida em 16/12/2026). A capacidade `midia`
 transforma um vídeo ou áudio num **dossiê** que ele lê, e a skill `/assistir` ensina o Claude Code a usá-la.
@@ -117,6 +117,20 @@ node` no config do yt-dlp, `por.traineddata`, e compila o whisper.cpp (não há 
 - `estudar simonwillison.net`:
   - 3 páginas pelo Playwright no Windows e o README do llama.cpp;
   - um vídeo postado no X, baixado e analisado por inteiro (da nuvem, só o modo sem download).
+
+### PC, 17/12 (pendências fechadas)
+
+- **Título pela busca (M4):** conferido. `ytsearch1:` achou um vídeo de 10:32 e o dossiê saiu com o título certo,
+  60 quadros, 7 mosaicos e 263 trechos de fala, em 150 s.
+- **Modelo Whisper (M6):** o `huggingface_hub` travou o primeiro download. Agora é HTTP simples com retomada:
+  1,6 GB em 140 s, já feito pelo instalador (`python transcrever.py baixar`).
+- **Modo `--navegador`, testado ao vivo 5 vezes até sair certo (M7–M9):**
+  - Abre o Chrome pelo Playwright no perfil dedicado, espera o anúncio (clica em "Pular") e põe o player em tela
+    cheia.
+  - Grava 30 s de tela e som do sistema e transcreve com o large-v3-turbo na GPU, em cerca de 60 s no total.
+  - Paisagem sonora certa ("fala 29 s"), leitura de voz por trecho e 3 cortes de cena.
+  - Fecha tudo no fim: nenhum processo do perfil sobra.
+  - Para conteúdo com login: o dono entra uma vez, à mão, no perfil dedicado (`~/.controle-ir/navegador`).
 
 ## Melhorias possíveis (pesquisa de 16/12)
 

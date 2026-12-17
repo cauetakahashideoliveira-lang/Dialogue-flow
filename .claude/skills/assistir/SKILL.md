@@ -55,7 +55,8 @@ Dependências: `powershell -ExecutionPolicy Bypass -File C:\dev\dialogue-flow-mi
    `python C:\dev\dialogue-flow-midia\controle-ir\capacidades\midia\principal.py "<link>" --saida C:\Users\felip\.controle-ir\midia\<nome>`
    — passou de 55 s, acompanhe com `pc_tarefa acao=ver`. Busca em vez de link: `"ytsearch3:tema"` (3 vídeos).
    Só assistir (login/streaming): acrescente `--navegador [--segundos N]` (a tela do PC precisa estar
-   desbloqueada; o navegador abre e toca o vídeo, gravando tela + som).
+   desbloqueada; o navegador abre pelo Playwright no perfil dedicado, passa o anúncio, põe o player em tela
+   cheia e grava tela + som; leva ~2x a duração pedida).
 2. `pc_ler_arquivo` no `dossie.md`, depois nos `mosaico-NN.jpg` e `quadros\qNNNNNN.jpg` (voltam como imagem).
 
 ## 4. No celular (conector, sistema ARMADO)

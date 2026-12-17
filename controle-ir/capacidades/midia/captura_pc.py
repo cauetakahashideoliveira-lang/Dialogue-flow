@@ -91,6 +91,7 @@ class Janela:
             os.makedirs(PERFIL, exist_ok=True)
             opcoes = dict(headless=False, no_viewport=True, ignore_default_args=["--mute-audio", "--enable-automation"],
                           args=["--start-maximized", "--autoplay-policy=no-user-gesture-required", "--no-first-run",
+                                "--hide-crash-restore-bubble", "--disable-session-crashed-bubble",
                                 "--no-default-browser-check"])
             try:
                 self.ctx = self.pw.chromium.launch_persistent_context(PERFIL, executable_path=nav, **opcoes)

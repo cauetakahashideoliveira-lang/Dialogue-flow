@@ -328,8 +328,14 @@ def analisar(pasta, args):
             return {"t": tq, "motivo": motivo, "arquivo": arq} if ok else None
 
         t = time.time()
-        with ThreadPoolExecutor(max_workers=_trabalhadores()) as ex:
-            qs = video.sem_repetidos([q for q in ex.map(_um, escolhidos) if q])
+        qs = None
+        if (info.get("duracao_s") or 0) > video.LONGO_S:  # cortes vieram dos quadros-chave: uma passada só
+            qs = video.extrair_quadros_chave(midia, escolhidos, [c[0] for c in cortes], pq,
+                                             int(args.get("largura", 1280)), para_ocr=usar_ocr)
+        if qs is None:
+            with ThreadPoolExecutor(max_workers=_trabalhadores()) as ex:
+                qs = [q for q in ex.map(_um, escolhidos) if q]
+        qs = video.sem_repetidos(qs)
         tempos_visao[f"{len(escolhidos)} quadros"] = round(time.time() - t, 2)
         if usar_ocr:
             t = time.time()

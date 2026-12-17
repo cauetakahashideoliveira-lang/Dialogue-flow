@@ -143,6 +143,53 @@ def filtro_carimbo(arquivo_fonte, t):
             f"boxcolor=black@0.6:boxborderw=6")
 
 
+def extrair_quadros_chave(caminho, tempos, chaves, pasta, largura=1280, carimbo=True, para_ocr=False):
+    """Vídeo longo: todos os quadros numa passada só, decodificando apenas os quadros-chave (o mesmo atalho dos
+    cortes). Cada tempo pedido vai para o quadro-chave mais próximo. No PC, 60 processos ffmpeg (um por quadro)
+    levavam 50–80 s com o lote cheio; aqui é um processo. Devolve [{"t", "motivo", "arquivo"}] ou None (e quem
+    chamou faz quadro a quadro)."""
+    if not tempos or not chaves:
+        return None
+    alvo = {}
+    for t, motivo in tempos:
+        k = min(chaves, key=lambda c: abs(c - t))
+        alvo.setdefault(round(k, 3), motivo)
+    ks = sorted(alvo)
+    expr = "+".join(f"lt(abs(t-{k:.3f})\\,0.02)" for k in ks)
+    base = f"scale='min({largura},iw)':-2"
+    f = fonte() if carimbo else None
+    rotulo = ""
+    if f:
+        ff = f.replace("\\", "/").replace(":", "\\:")
+        rotulo = (f",drawtext=fontfile='{ff}':text='%{{pts\\:hms}}':x=10:y=10:fontsize=h/22:fontcolor=white:"
+                  "box=1:boxcolor=black@0.6:boxborderw=6")
+    grafo = f"[0:v]select='{expr}',{base}"
+    if para_ocr:
+        grafo += f",split=2[a][b];[a]null{rotulo}[q];[b]scale=iw*2:-2,format=gray[o]"
+    else:
+        grafo += f"{rotulo}[q]"
+    prefixo = os.path.join(pasta, "k")
+    cmd = ["ffmpeg", "-v", "error", "-y", "-skip_frame", "nokey", "-i", str(caminho), "-filter_complex", grafo,
+           "-map", "[q]", "-fps_mode", "passthrough", "-q:v", "4", prefixo + "%03d.jpg"]
+    if para_ocr:
+        cmd += ["-map", "[o]", "-fps_mode", "passthrough", prefixo + "%03d.ocr.png"]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, errors="replace")
+    feitos = sorted(x for x in os.listdir(pasta) if x.startswith("k") and x.endswith(".jpg"))
+    if r.returncode != 0 or len(feitos) != len(ks):
+        for x in os.listdir(pasta):
+            if x.startswith("k"):
+                os.remove(os.path.join(pasta, x))
+        return None
+    out = []
+    for k, nome in zip(ks, feitos):
+        destino = os.path.join(pasta, f"q{int(k * 10):06d}.jpg")
+        os.replace(os.path.join(pasta, nome), destino)
+        if para_ocr and os.path.exists(os.path.join(pasta, nome[:-4] + ".ocr.png")):
+            os.replace(os.path.join(pasta, nome[:-4] + ".ocr.png"), destino + ".ocr.png")
+        out.append({"t": k, "motivo": alvo[k], "arquivo": destino})
+    return out
+
+
 def extrair_quadro(caminho, t, destino, largura=1280, carimbo=True, para_ocr=False):
     """Um quadro em `destino` (com carimbo de tempo). Com para_ocr, o MESMO ffmpeg grava também a versão ampliada
     em cinza para o tesseract (`destino.ocr.png`): um processo a menos por quadro, que no Windows pesa."""

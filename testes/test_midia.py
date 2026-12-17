@@ -504,3 +504,17 @@ class TestLote(unittest.TestCase):
         self.assertGreater(len(curto), 70)  # 4 por segundo
         self.assertLess(len(longo), 15)
 
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_video_longo_extrai_os_quadros_numa_passada(self):
+        # no PC, 60 ffmpeg (um por quadro) levavam 50–80 s com o lote cheio; agora uma passada só nos quadros-chave
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=20",
+                            "-c:v", "libx264", "-g", "50", v], check=True)
+            chaves = [t for t, _ in video.pontuar_cortes(v, duracao=600)]
+            qs = video.extrair_quadros_chave(v, [(0.0, "inicio"), (4.3, "corte"), (9.9, "intervalo")], chaves, d,
+                                             para_ocr=True)
+            self.assertEqual([q["t"] for q in qs], [0.0, 4.0, 10.0])  # cada um no quadro-chave mais próximo
+            self.assertTrue(all(os.path.exists(q["arquivo"]) and os.path.exists(q["arquivo"] + ".ocr.png")
+                                for q in qs))
+

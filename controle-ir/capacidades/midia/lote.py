@@ -85,7 +85,11 @@ def _um(n, item, pasta, extra, log):
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, env=env, encoding="utf-8",
                            errors="replace")
-        ok, erro = r.returncode == 0, (r.stderr or "").strip().splitlines()[-1:] if r.returncode else []
+        ok = r.returncode == 0
+        erro = (r.stderr or "").strip().splitlines()[-1:] if r.returncode else []
+        if r.returncode:
+            with open(os.path.join(sub, "erro.txt"), "w", encoding="utf-8") as f:  # traceback inteiro
+                f.write(r.stderr or "")
     except subprocess.TimeoutExpired:
         ok, erro = False, ["passou de 1 h"]
     d = {}
@@ -98,7 +102,8 @@ def _um(n, item, pasta, extra, log):
            "titulo": (d.get("fonte") or {}).get("title"), "duracao_s": (d.get("midia") or {}).get("duracao_s"),
            "modo": d.get("modo"), "falas": len(d.get("fala") or []), "quadros": len(d.get("quadros") or []),
            "erro": erro[0][:300] if erro else None}
-    log(f"[{n:02d}] {'ok' if res['ok'] else 'FALHOU'} em {res['segundos']} s · {res['titulo'] or item}")
+    log(f"[{n:02d}] {'ok' if res['ok'] else 'FALHOU'} em {res['segundos']} s · {res['titulo'] or item}"
+        + (f" · {res['erro']}" if res["erro"] else ""))
     return res
 
 

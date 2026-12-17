@@ -518,3 +518,25 @@ class TestLote(unittest.TestCase):
             self.assertTrue(all(os.path.exists(q["arquivo"]) and os.path.exists(q["arquivo"] + ".ocr.png")
                                 for q in qs))
 
+
+
+class TestSkillPortatil(unittest.TestCase):
+    """A skill /assistir instalada na conta leva os scripts junto e não pode ficar para trás do código."""
+
+    def test_zip_tem_skill_e_todos_os_scripts(self):
+        import importlib.util
+        import io
+        import zipfile
+        raiz = Path(__file__).resolve().parent.parent
+        spec = importlib.util.spec_from_file_location("skill_assistir", raiz / "ferramentas" / "skill_assistir.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        nomes = zipfile.ZipFile(io.BytesIO(m.montar())).namelist()
+        self.assertIn("assistir/SKILL.md", nomes)
+        for f in ("principal.py", "lote.py", "estudar.py", "audio.py", "video.py", "transcrever.py"):
+            self.assertIn(f"assistir/scripts/{f}", nomes)
+        skill = (raiz / "ferramentas" / "skill-assistir" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertTrue(skill.startswith("---\nname: assistir\n"))
+        descricao = next(l for l in skill.splitlines() if l.startswith("description: "))
+        self.assertLessEqual(len(descricao) - len("description: "), 1024)
+        self.assertEqual(m.main(["--verificar"]), 0, "rode bash ferramentas/empacotar.sh")

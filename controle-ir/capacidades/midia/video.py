@@ -143,7 +143,45 @@ def filtro_carimbo(arquivo_fonte, t):
             f"boxcolor=black@0.6:boxborderw=6")
 
 
-def extrair_quadros_chave(caminho, tempos, chaves, pasta, largura=1280, carimbo=True, para_ocr=False):
+# OCR: amplia até 2x, mas o lado maior não passa de 2560 px (L3: 1080x1920 do TikTok virava 2160x3840, 4 s por quadro)
+ESCALA_OCR = "scale='iw*max(1,min(2,2560/max(iw,ih)))':-2"
+
+
+def _fps(caminho):
+    """(quadros por segundo, duração da IMAGEM) do primeiro vídeo; a imagem pode acabar antes do áudio."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=r_frame_rate,duration,nb_frames", "-of", "json", str(caminho)],
+                       capture_output=True, text=True, timeout=60)
+    try:
+        s = (json.loads(r.stdout).get("streams") or [{}])[0]
+        a, _, b = str(s.get("r_frame_rate", "")).partition("/")
+        f = float(a) / float(b or 1)
+        if not 1 <= f <= 240:
+            return None, None
+        dur = float(s["duration"]) if s.get("duration") not in (None, "N/A") else None
+        if s.get("nb_frames") not in (None, "N/A"):
+            dur = min(dur or 1e9, int(s["nb_frames"]) / f)
+        return f, dur
+    except (ValueError, KeyError, TypeError):
+        return None, None
+
+
+def extrair_quadros_juntos(caminho, tempos, pasta, largura=1280, carimbo=True, para_ocr=False):
+    """Vídeo curto: todos os quadros numa passada só, decodificando o vídeo inteiro uma vez (L3: no PC, com o lote
+    cheio, cada ffmpeg por quadro levava 2,3 s num HEVC 1080x1920). Cada tempo vai para o quadro mais próximo,
+    sem passar do último quadro da imagem (no TikTok o áudio às vezes dura mais que o vídeo)."""
+    fps, dur = _fps(caminho)
+    if not fps or not tempos:
+        return None
+    ultimo = max(0.0, (dur - 1.0 / fps) if dur else 1e9)
+    tempos = [(min(t, ultimo), m) for t, m in tempos]
+    grade = sorted({round(round(t * fps) / fps, 3) for t, _ in tempos})
+    return extrair_quadros_chave(caminho, tempos, grade, pasta, largura, carimbo, para_ocr, tol=0.45 / fps,
+                                 so_chave=False)
+
+
+def extrair_quadros_chave(caminho, tempos, chaves, pasta, largura=1280, carimbo=True, para_ocr=False, tol=0.02,
+                          so_chave=True):
     """Vídeo longo: todos os quadros numa passada só, decodificando apenas os quadros-chave (o mesmo atalho dos
     cortes). Cada tempo pedido vai para o quadro-chave mais próximo. No PC, 60 processos ffmpeg (um por quadro)
     levavam 50–80 s com o lote cheio; aqui é um processo. Devolve [{"t", "motivo", "arquivo"}] ou None (e quem
@@ -155,7 +193,7 @@ def extrair_quadros_chave(caminho, tempos, chaves, pasta, largura=1280, carimbo=
         k = min(chaves, key=lambda c: abs(c - t))
         alvo.setdefault(round(k, 3), motivo)
     ks = sorted(alvo)
-    expr = "+".join(f"lt(abs(t-{k:.3f})\\,0.02)" for k in ks)
+    expr = "+".join(f"lt(abs(t-{k:.3f})\\,{tol:.4f})" for k in ks)
     base = f"scale='min({largura},iw)':-2"
     f = fonte() if carimbo else None
     rotulo = ""
@@ -165,11 +203,12 @@ def extrair_quadros_chave(caminho, tempos, chaves, pasta, largura=1280, carimbo=
                   "box=1:boxcolor=black@0.6:boxborderw=6")
     grafo = f"[0:v]select='{expr}',{base}"
     if para_ocr:
-        grafo += f",split=2[a][b];[a]null{rotulo}[q];[b]scale=iw*2:-2,format=gray[o]"
+        grafo += f",split=2[a][b];[a]null{rotulo}[q];[b]{ESCALA_OCR},format=gray[o]"
     else:
         grafo += f"{rotulo}[q]"
     prefixo = os.path.join(pasta, "k")
-    cmd = ["ffmpeg", "-v", "error", "-y", "-skip_frame", "nokey", "-i", str(caminho), "-filter_complex", grafo,
+    cmd = ["ffmpeg", "-v", "error", "-y", *(["-skip_frame", "nokey"] if so_chave else []), "-i", str(caminho),
+           "-filter_complex", grafo,
            "-map", "[q]", "-fps_mode", "passthrough", "-q:v", "4", prefixo + "%03d.jpg"]
     if para_ocr:
         cmd += ["-map", "[o]", "-fps_mode", "passthrough", prefixo + "%03d.ocr.png"]
@@ -198,7 +237,7 @@ def extrair_quadro(caminho, t, destino, largura=1280, carimbo=True, para_ocr=Fal
     for vf in ([base + "," + filtro_carimbo(f, t)] if f else []) + [base]:  # drawtext indisponível: sem carimbo
         if para_ocr:
             cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(caminho), "-filter_complex",
-                   f"[0:v]{base},split=2[a][b];[a]{vf[len(base) + 1:] or 'null'}[q];[b]scale=iw*2:-2,format=gray[o]",
+                   f"[0:v]{base},split=2[a][b];[a]{vf[len(base) + 1:] or 'null'}[q];[b]{ESCALA_OCR},format=gray[o]",
                    "-map", "[q]", "-frames:v", "1", "-q:v", "4", destino,
                    "-map", "[o]", "-frames:v", "1", destino + ".ocr.png"]
         else:
@@ -287,7 +326,7 @@ def ocr(caminho_img, idioma="por+eng"):
         return None
     ampliado = caminho_img + ".ocr.png"
     if not os.path.exists(ampliado):  # o extrair_quadro(para_ocr=True) já costuma ter gerado
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", caminho_img, "-vf", "scale=iw*2:-2,format=gray",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", caminho_img, "-vf", ESCALA_OCR + ",format=gray",
                         ampliado], capture_output=True, timeout=60)
     langs = "+".join(lg for lg in idioma.split("+") if lg in _idiomas_tesseract()) or "eng"
     # 1 thread por tesseract: os quadros rodam em paralelo e o OpenMP de cada um brigava pela CPU (2 s → 12 s)

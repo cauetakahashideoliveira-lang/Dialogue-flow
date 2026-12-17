@@ -540,3 +540,102 @@ class TestSkillPortatil(unittest.TestCase):
         descricao = next(l for l in skill.splitlines() if l.startswith("description: "))
         self.assertLessEqual(len(descricao) - len("description: "), 1024)
         self.assertEqual(m.main(["--verificar"]), 0, "rode bash ferramentas/empacotar.sh")
+class TestLoteOpcoes(unittest.TestCase):
+    """L1 (17/12, canal com 249 vídeos): `--max-quadros 16` fez o "16" virar o item 1 do lote, e a falha dele
+    derrubou o lote inteiro ao gravar erro.txt numa pasta que não existia."""
+
+    def test_valor_de_opcao_nao_vira_item_e_e_repassado(self):
+        import lote
+        with tempfile.TemporaryDirectory() as d:
+            lista = os.path.join(d, "links.txt")
+            with open(lista, "w", encoding="utf-8") as f:
+                f.write("https://www.tiktok.com/@x/video/1\nhttps://www.tiktok.com/@x/video/2\n")
+            visto = {}
+
+            def falso(itens, pasta, paralelo, extra, log):
+                visto.update(itens=itens, extra=extra)
+                return [{"ok": True}], 0
+
+            with unittest.mock.patch.object(lote, "rodar_lote", side_effect=falso):
+                lote.main(["--lista", lista, "--max-quadros", "16", "--perfil", "fala", "--sem-ocr", "--max", "5",
+                           "--saida", os.path.join(d, "l")])
+        self.assertEqual(visto["itens"], ["https://www.tiktok.com/@x/video/1", "https://www.tiktok.com/@x/video/2"])
+        self.assertIn("--sem-ocr", visto["extra"])
+        self.assertEqual(visto["extra"][visto["extra"].index("--max-quadros") + 1], "16")
+        self.assertEqual(visto["extra"][visto["extra"].index("--perfil") + 1], "fala")
+
+    def test_item_que_falha_antes_de_criar_a_pasta_nao_derruba_o_lote(self):
+        import lote
+        with tempfile.TemporaryDirectory() as d:
+            res, _ = lote.rodar_lote(["--opcao-que-nao-existe"], os.path.join(d, "l"), 1, [], log=lambda m: None)
+            self.assertFalse(res[0]["ok"])
+            self.assertTrue(os.path.exists(os.path.join(d, "l", "01", "erro.txt")))
+
+
+class TestVagaGPU(unittest.TestCase):
+    """L2 (17/12, 249 vídeos do TikTok sem legenda): 6 Whisper ao mesmo tempo numa placa de 8 GB ficaram parados,
+    sem erro, por minutos. Agora cada processo pega uma vaga da GPU antes de carregar o modelo."""
+
+    def test_whisper_na_gpu_espera_uma_vaga(self):
+        import contextlib
+        usadas = []
+
+        @contextlib.contextmanager
+        def vaga(*a, **k):
+            usadas.append(1)
+            yield 0
+
+        with unittest.mock.patch.object(transcrever, "tem_cuda", return_value=True), \
+                unittest.mock.patch.object(transcrever, "_dlls_cuda_windows"), \
+                unittest.mock.patch.object(transcrever, "vaga_gpu", side_effect=vaga), \
+                unittest.mock.patch.object(transcrever, "_faster_whisper", return_value={"ok": 1}) as fw:
+            self.assertEqual(transcrever.faster_whisper("x.wav"), {"ok": 1})
+        self.assertEqual(usadas, [1])
+        self.assertTrue(fw.call_args[0][-1])  # cuda=True
+
+    def test_vagas_entre_processos(self):
+        codigo = ("import sys,time;sys.path.insert(0,sys.argv[1]);import transcrever as t\n"
+                  "with t.vaga_gpu(vagas=1,pasta=sys.argv[2],espera=0.05):\n"
+                  "  a=time.time();time.sleep(0.6);print(a,time.time())")
+        with tempfile.TemporaryDirectory() as d:
+            ps = [subprocess.Popen([sys.executable, "-c", codigo, str(MIDIA), d], stdout=subprocess.PIPE, text=True)
+                  for _ in range(2)]
+            faixas = sorted(tuple(map(float, p.communicate(timeout=30)[0].split())) for p in ps)
+        self.assertGreaterEqual(faixas[1][0], faixas[0][1] - 0.01)  # o segundo só entrou quando o primeiro saiu
+
+
+class TestVideoVertical(unittest.TestCase):
+    """L3 (17/12, 249 vídeos do TikTok, HEVC 1080x1920): cada quadro saía de um ffmpeg próprio (2,3 s com o lote
+    cheio) e o OCR ampliava 2x para 2160x3840 (4 s por quadro). Agora vídeo curto tira os quadros numa passada e o
+    OCR amplia até o lado maior chegar a 2560 px."""
+
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_quadros_numa_passada_e_ocr_proporcional(self):
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=540x960:r=30:d=6",
+                            "-c:v", "libx264", v], check=True)
+            tempos = [(x * 0.37, "m") for x in range(12)]
+            qs = video.extrair_quadros_juntos(v, tempos, d, para_ocr=True)
+            self.assertEqual(len(qs), 12)
+            self.assertTrue(all(os.path.exists(q["arquivo"] + ".ocr.png") for q in qs))
+            alto = os.path.join(d, "alto.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=white:s=1080x1920:d=1",
+                            "-c:v", "libx264", alto], check=True)
+            self.assertTrue(video.extrair_quadro(alto, 0, os.path.join(d, "q.jpg"), para_ocr=True))
+            tam = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
+                                  os.path.join(d, "q.jpg.ocr.png")], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(tam, "1440,2560")
+
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_quadro_depois_do_fim_da_imagem_nao_derruba_a_passada(self):
+        # no TikTok o áudio dura mais que a imagem: o quadro "fim" caía depois do último quadro e tudo voltava a
+        # ser um ffmpeg por quadro (lento)
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x568:r=30:d=4",
+                            "-f", "lavfi", "-i", "sine=f=300:d=6", "-c:v", "libx264", "-c:a", "aac", v], check=True)
+            qs = video.extrair_quadros_juntos(v, [(0.0, "inicio"), (2.0, "intervalo"), (5.7, "fim")], d)
+        self.assertIsNotNone(qs)
+        self.assertEqual(len(qs), 3)
+        self.assertLess(qs[-1]["t"], 4.0)

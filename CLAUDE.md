@@ -37,6 +37,11 @@
   Páginas e arquivos: aqui na nuvem. Links de redes sociais: no PC (`pc_executar`, IP de casa + GPU; da nuvem o
   YouTube/TikTok bloqueiam), senão modo sem download ou celular. Muitos vídeos: `principal.py lote` (N em paralelo)
   + um agente por dossiê. Sempre abra mosaicos e quadros antes de descrever.
+- **Abertura cinematográfica** (skill `/abertura-cinematografica`, aprovada pelo dono em 17/12): vinheta de 10–20 s
+  com sets 2.5D e parallax, câmera que entra nas cenas, cor de película (LUT assada), cortes nas batidas do tema,
+  letreiro com hierarquia, Polaroids 3D e entrada 3D no Blender (GPU no PC por `pc_executar`). Scripts em
+  `.claude/skills/abertura-cinematografica/scripts/` (JSON sai; testes em `testes/test_abertura_cinematografica.py`).
+  Material pessoal e música com direitos nunca entram aqui.
 - **Capacidades embutidas:** estado_celular, diagnostico_rede, descobrir_rede, ouvir_bipe, foto, termometro, tela,
   sono, sonar, bluetooth, modos, ps4, midia (`controle-ir/capacidades/`, com testes em `testes/`). **modos** (1.0.99): ajustes do
   próprio celular direto no Android (toque por `cmd audio set-ringer-mode` via Shizuku; volumes pelo `termux-volume`,

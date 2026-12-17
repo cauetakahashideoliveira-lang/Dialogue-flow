@@ -143,18 +143,24 @@ def filtro_carimbo(arquivo_fonte, t):
             f"boxcolor=black@0.6:boxborderw=6")
 
 
-def extrair_quadro(caminho, t, destino, largura=1280, carimbo=True):
-    vf = f"scale='min({largura},iw)':-2"
+def extrair_quadro(caminho, t, destino, largura=1280, carimbo=True, para_ocr=False):
+    """Um quadro em `destino` (com carimbo de tempo). Com para_ocr, o MESMO ffmpeg grava também a versão ampliada
+    em cinza para o tesseract (`destino.ocr.png`): um processo a menos por quadro, que no Windows pesa."""
+    base = f"scale='min({largura},iw)':-2"
     f = fonte() if carimbo else None
-    if f:
-        vf += "," + filtro_carimbo(f, t)
-    cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(caminho), "-frames:v", "1", "-vf", vf,
-           "-q:v", "4", destino]
-    r = subprocess.run(cmd, capture_output=True, timeout=120)
-    if r.returncode != 0 and f:  # drawtext indisponível: sem carimbo (o tempo segue no nome e no dossiê)
-        cmd[cmd.index("-vf") + 1] = f"scale='min({largura},iw)':-2"
+    for vf in ([base + "," + filtro_carimbo(f, t)] if f else []) + [base]:  # drawtext indisponível: sem carimbo
+        if para_ocr:
+            cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(caminho), "-filter_complex",
+                   f"[0:v]{base},split=2[a][b];[a]{vf[len(base) + 1:] or 'null'}[q];[b]scale=iw*2:-2,format=gray[o]",
+                   "-map", "[q]", "-frames:v", "1", "-q:v", "4", destino,
+                   "-map", "[o]", "-frames:v", "1", destino + ".ocr.png"]
+        else:
+            cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(caminho), "-frames:v", "1", "-vf", vf,
+                   "-q:v", "4", destino]
         r = subprocess.run(cmd, capture_output=True, timeout=120)
-    return r.returncode == 0 and os.path.exists(destino)
+        if r.returncode == 0 and os.path.exists(destino):
+            return True
+    return False
 
 
 def _hms(t):
@@ -233,8 +239,9 @@ def ocr(caminho_img, idioma="por+eng"):
     if not shutil.which("tesseract"):
         return None
     ampliado = caminho_img + ".ocr.png"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", caminho_img, "-vf", "scale=iw*2:-2,format=gray", ampliado],
-                   capture_output=True, timeout=60)
+    if not os.path.exists(ampliado):  # o extrair_quadro(para_ocr=True) já costuma ter gerado
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", caminho_img, "-vf", "scale=iw*2:-2,format=gray",
+                        ampliado], capture_output=True, timeout=60)
     langs = "+".join(lg for lg in idioma.split("+") if lg in _idiomas_tesseract()) or "eng"
     # 1 thread por tesseract: os quadros rodam em paralelo e o OpenMP de cada um brigava pela CPU (2 s → 12 s)
     r = subprocess.run(["tesseract", ampliado, "-", "-l", langs, "--psm", "11"], capture_output=True, text=True,

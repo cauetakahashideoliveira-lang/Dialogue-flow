@@ -306,11 +306,43 @@ def analisar(pasta, args):
         raise RuntimeError("não consegui ler a mídia (formato ou arquivo corrompido)")
     d = {"id": os.path.basename(pasta), "fonte": meta, "midia": info, "avisos": []}
 
-    # cortes de cena (ffmpeg, outro processo) rodam enquanto o áudio é analisado
+    # a parte visual inteira (cortes, quadros, OCR) roda numa thread enquanto o áudio é analisado: são
+    # processos ffmpeg/tesseract de um lado e numpy do outro (no PC, ~40 s a menos por vídeo longo)
     from concurrent.futures import ThreadPoolExecutor
+    tempos_visao = {}
+
+    def _olhar():
+        t = time.time()
+        cortes = video.pontuar_cortes(midia, 4, info.get("duracao_s"))
+        tempos_visao["cortes de cena"] = round(time.time() - t, 2)
+        escolhidos = video.escolher_tempos(info["duracao_s"], cortes, args.get("perfil", "rede"),
+                                           int(args.get("max_quadros", 60)))
+        pq = os.path.join(pasta, "quadros")
+        os.makedirs(pq, exist_ok=True)
+        usar_ocr = bool(args.get("ocr", True) and shutil.which("tesseract"))
+
+        def _um(tm):  # cada quadro é um ffmpeg com busca direta: em paralelo
+            tq, motivo = tm
+            arq = os.path.join(pq, f"q{int(tq * 10):06d}.jpg")
+            ok = video.extrair_quadro(midia, tq, arq, int(args.get("largura", 1280)), para_ocr=usar_ocr)
+            return {"t": tq, "motivo": motivo, "arquivo": arq} if ok else None
+
+        t = time.time()
+        with ThreadPoolExecutor(max_workers=_trabalhadores()) as ex:
+            qs = video.sem_repetidos([q for q in ex.map(_um, escolhidos) if q])
+        tempos_visao[f"{len(escolhidos)} quadros"] = round(time.time() - t, 2)
+        if usar_ocr:
+            t = time.time()
+            with ThreadPoolExecutor(max_workers=_trabalhadores()) as ex:
+                for q, texto in zip(qs, ex.map(lambda q: video.ocr(q["arquivo"]), qs)):
+                    q["texto_na_tela"] = texto
+            tempos_visao["OCR"] = round(time.time() - t, 2)
+        for f in glob.glob(os.path.join(pq, "*.ocr.png")):  # inclusive dos quadros repetidos descartados
+            os.remove(f)
+        return qs
+
     _fundo = ThreadPoolExecutor(max_workers=1)
-    cortes_futuro = _fundo.submit(video.pontuar_cortes, midia, 4, info.get("duracao_s")) \
-        if info["tem_video"] and args.get("quadros", True) else None
+    olhar_futuro = _fundo.submit(_olhar) if info["tem_video"] and args.get("quadros", True) else None
     # ---- áudio: transcrição + prosódia + eventos
     trechos, eventos, base = [], [], {}
     if info["tem_audio"]:
@@ -364,28 +396,10 @@ def analisar(pasta, args):
 
     # ---- vídeo: cortes, quadros, OCR, mosaicos
     quadros, folhas = [], []
-    if info["tem_video"] and args.get("quadros", True):
-        _etapa(pasta, "olhando (cortes de cena)")
-        cortes = cortes_futuro.result()
-        tempos = video.escolher_tempos(info["duracao_s"], cortes, args.get("perfil", "rede"),
-                                       int(args.get("max_quadros", 60)))
-        pq = os.path.join(pasta, "quadros")
-        os.makedirs(pq, exist_ok=True)
-        _etapa(pasta, f"olhando ({len(tempos)} quadros)")
-        def _um(tm):  # cada quadro é um ffmpeg com busca direta: em paralelo (60 quadros: 11 s → ~3 s)
-            t, motivo = tm
-            arq = os.path.join(pq, f"q{int(t * 10):06d}.jpg")
-            ok = video.extrair_quadro(midia, t, arq, int(args.get("largura", 1280)))
-            return {"t": t, "motivo": motivo, "arquivo": arq} if ok else None
-
-        with ThreadPoolExecutor(max_workers=_trabalhadores()) as ex:
-            quadros += [q for q in ex.map(_um, tempos) if q]
-        quadros = video.sem_repetidos(quadros)
-        if args.get("ocr", True) and shutil.which("tesseract"):
-            _etapa(pasta, "lendo o texto na tela (OCR)")
-            with ThreadPoolExecutor(max_workers=_trabalhadores()) as ex:
-                for q, texto in zip(quadros, ex.map(lambda q: video.ocr(q["arquivo"]), quadros)):
-                    q["texto_na_tela"] = texto
+    if olhar_futuro:
+        _etapa(pasta, "olhando (quadros e texto na tela)")
+        quadros = olhar_futuro.result()
+        d["tempos_visao"] = tempos_visao
         for i, q in enumerate(quadros, 1):
             q["n"] = i
             q["fala_perto"] = " ".join(t["texto"] for t in trechos

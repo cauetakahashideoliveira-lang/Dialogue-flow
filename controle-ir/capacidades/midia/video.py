@@ -60,15 +60,25 @@ def _decodificadores():
     return opcoes
 
 
-def pontuar_cortes(caminho, fps=4):
+LONGO_S = 180
+
+
+def pontuar_cortes(caminho, fps=4, duracao=None):
     """[(tempo_s, score 0–100)] de mudança de cena, analisando em baixa resolução. Decodificar o vídeo inteiro
-    era o maior custo do lote no PC (4 vídeos ao mesmo tempo saturavam a CPU, 17/12)."""
-    for dec in _decodificadores():
+    era o maior custo do lote no PC (4 vídeos ao mesmo tempo saturavam a CPU, 17/12).
+    Vídeo longo (> 3 min): só os quadros-chave (o codificador põe um em cada corte e a cada ~4 s). Medido num
+    vídeo de 32 min no PC: 4,2 s contra 31,5 s, com 45 cortes fortes, mais que os 60 quadros finais aproveitam.
+    Vídeo curto (reels, anúncio): todos os quadros a 4/s, onde cada corte conta."""
+    tentativas = []
+    if duracao and duracao > LONGO_S:
+        tentativas.append((["-skip_frame", "nokey"], "scale=320:-2"))
+    tentativas += [(dec, f"fps={fps},scale=320:-2") for dec in _decodificadores()]
+    for dec, filtro in tentativas:
         r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-v", "info", *dec, "-i", str(caminho), "-an",
-                            "-vf", f"fps={fps},scale=320:-2,scdet=threshold=0,metadata=print", "-f", "null", "-"],
+                            "-vf", f"{filtro},scdet=threshold=0,metadata=print", "-f", "null", "-"],
                            capture_output=True, text=True, timeout=1800, errors="replace")
         out = _ler_scdet(r.stderr)
-        if r.returncode == 0 and out:
+        if r.returncode == 0 and len(out) >= 2:
             return out
     return []
 

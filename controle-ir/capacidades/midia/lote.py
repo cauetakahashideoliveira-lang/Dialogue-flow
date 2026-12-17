@@ -81,7 +81,7 @@ def _um(n, item, pasta, extra, log):
     sub = os.path.join(pasta, f"{n:02d}")
     t0 = time.time()
     cmd = [sys.executable, os.path.join(AQUI, "principal.py"), item, "--saida", sub, *extra]
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", **_divisao)
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, env=env, encoding="utf-8",
                            errors="replace")
@@ -107,9 +107,13 @@ def _um(n, item, pasta, extra, log):
     return res
 
 
+_divisao = {}
+
+
 def rodar_lote(itens, pasta, paralelo=None, extra=(), log=print):
     os.makedirs(pasta, exist_ok=True)
     paralelo = max(1, int(paralelo or paralelo_padrao()))
+    _divisao["MIDIA_TRABALHADORES"] = str(max(2, (os.cpu_count() or 4) // paralelo))
     t0 = time.time()
     log(f"{len(itens)} itens, {paralelo} ao mesmo tempo → {pasta}")
     with ThreadPoolExecutor(max_workers=paralelo) as ex:

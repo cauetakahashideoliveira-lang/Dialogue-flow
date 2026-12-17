@@ -487,3 +487,20 @@ class TestLote(unittest.TestCase):
         self.assertEqual([r["n"] for r in res], [1, 2, 3])
         self.assertIn("3/3 prontos", md)
 
+    def test_le_os_cortes_impressos_pelo_ffmpeg(self):
+        texto = ("[Parsed_metadata_2 @ 0x1] frame:0 pts:0 pts_time:0\n[Parsed_metadata_2 @ 0x1] lavfi.scd.score=0.000\n"
+                 "[Parsed_metadata_2 @ 0x1] lavfi.scd.time=0\n[Parsed_metadata_2 @ 0x1] frame:1 pts:9 pts_time:4.5\n"
+                 "[Parsed_metadata_2 @ 0x1] lavfi.scd.score=37.5\n[Parsed_metadata_2 @ 0x1] lavfi.scd.time=4.5\n")
+        self.assertEqual(video._ler_scdet(texto), [(0.0, 0.0), (4.5, 37.5)])
+
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_video_longo_usa_so_quadros_chave(self):
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=20",
+                            "-c:v", "libx264", "-g", "50", v], check=True)
+            curto = video.pontuar_cortes(v, duracao=20)
+            longo = video.pontuar_cortes(v, duracao=600)  # finge ser longo: só os quadros-chave (a cada 2 s)
+        self.assertGreater(len(curto), 70)  # 4 por segundo
+        self.assertLess(len(longo), 15)
+

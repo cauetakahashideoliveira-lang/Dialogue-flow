@@ -232,6 +232,16 @@ def gravar_tela(pasta, segundos=30, microfone=True):
 
 
 # ================================================================================================ análise
+def _trabalhadores():
+    """Threads para quadros/OCR. No lote, cada processo recebe a sua parte da CPU (MIDIA_TRABALHADORES), em vez de
+    4 processos x 8 threads brigando pelos mesmos núcleos."""
+    try:
+        return max(1, int(os.environ.get("MIDIA_TRABALHADORES") or 0)) if os.environ.get("MIDIA_TRABALHADORES") \
+            else min(8, os.cpu_count() or 2)
+    except ValueError:
+        return min(8, os.cpu_count() or 2)
+
+
 def _etapa(pasta, etapa, **extra):
     e = ler_json(os.path.join(pasta, "estado.json"), {}) or {}
     agora = time.time()
@@ -299,7 +309,7 @@ def analisar(pasta, args):
     # cortes de cena (ffmpeg, outro processo) rodam enquanto o áudio é analisado
     from concurrent.futures import ThreadPoolExecutor
     _fundo = ThreadPoolExecutor(max_workers=1)
-    cortes_futuro = _fundo.submit(video.pontuar_cortes, midia) \
+    cortes_futuro = _fundo.submit(video.pontuar_cortes, midia, 4, info.get("duracao_s")) \
         if info["tem_video"] and args.get("quadros", True) else None
     # ---- áudio: transcrição + prosódia + eventos
     trechos, eventos, base = [], [], {}
@@ -368,12 +378,12 @@ def analisar(pasta, args):
             ok = video.extrair_quadro(midia, t, arq, int(args.get("largura", 1280)))
             return {"t": t, "motivo": motivo, "arquivo": arq} if ok else None
 
-        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
+        with ThreadPoolExecutor(max_workers=_trabalhadores()) as ex:
             quadros += [q for q in ex.map(_um, tempos) if q]
         quadros = video.sem_repetidos(quadros)
         if args.get("ocr", True) and shutil.which("tesseract"):
             _etapa(pasta, "lendo o texto na tela (OCR)")
-            with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
+            with ThreadPoolExecutor(max_workers=_trabalhadores()) as ex:
                 for q, texto in zip(quadros, ex.map(lambda q: video.ocr(q["arquivo"]), quadros)):
                     q["texto_na_tela"] = texto
         for i, q in enumerate(quadros, 1):

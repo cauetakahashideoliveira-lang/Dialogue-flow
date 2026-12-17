@@ -88,6 +88,7 @@ def _um(n, item, pasta, extra, log):
         ok = r.returncode == 0
         erro = (r.stderr or "").strip().splitlines()[-1:] if r.returncode else []
         if r.returncode:
+            os.makedirs(sub, exist_ok=True)  # principal.py pode falhar antes de criar a pasta (L1)
             with open(os.path.join(sub, "erro.txt"), "w", encoding="utf-8") as f:  # traceback inteiro
                 f.write(r.stderr or "")
     except subprocess.TimeoutExpired:
@@ -108,6 +109,8 @@ def _um(n, item, pasta, extra, log):
 
 
 _divisao = {}
+# opções do principal.py que levam valor; as de liga/desliga passam direto pelo parse_known_args
+COM_VALOR = ("--modelo", "--motor", "--idioma", "--perfil", "--max-quadros", "--segundos")
 
 
 def rodar_lote(itens, pasta, paralelo=None, extra=(), log=print):
@@ -157,7 +160,13 @@ def main(argv):
     p.add_argument("--max", type=int, default=20, help="no máximo N itens (padrão 20)")
     p.add_argument("--paralelo", type=int, help="quantos ao mesmo tempo (padrão: 4 com GPU, metade das CPUs sem)")
     p.add_argument("--saida", help="pasta do lote")
+    for opt in COM_VALOR:  # declaradas aqui para o valor não virar um "link" do lote (L1)
+        p.add_argument(opt, dest="repassar_" + opt[2:].replace("-", "_"))
     o, extra = p.parse_known_args(argv)
+    for opt in COM_VALOR:
+        v = getattr(o, "repassar_" + opt[2:].replace("-", "_"))
+        if v is not None:
+            extra += [opt, v]
     fontes = list(o.fontes)
     if o.lista:
         with open(o.lista, encoding="utf-8") as f:

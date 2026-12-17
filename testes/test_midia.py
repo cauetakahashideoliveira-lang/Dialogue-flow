@@ -540,3 +540,33 @@ class TestSkillPortatil(unittest.TestCase):
         descricao = next(l for l in skill.splitlines() if l.startswith("description: "))
         self.assertLessEqual(len(descricao) - len("description: "), 1024)
         self.assertEqual(m.main(["--verificar"]), 0, "rode bash ferramentas/empacotar.sh")
+class TestLoteOpcoes(unittest.TestCase):
+    """L1 (17/12, canal com 249 vídeos): `--max-quadros 16` fez o "16" virar o item 1 do lote, e a falha dele
+    derrubou o lote inteiro ao gravar erro.txt numa pasta que não existia."""
+
+    def test_valor_de_opcao_nao_vira_item_e_e_repassado(self):
+        import lote
+        with tempfile.TemporaryDirectory() as d:
+            lista = os.path.join(d, "links.txt")
+            with open(lista, "w", encoding="utf-8") as f:
+                f.write("https://www.tiktok.com/@x/video/1\nhttps://www.tiktok.com/@x/video/2\n")
+            visto = {}
+
+            def falso(itens, pasta, paralelo, extra, log):
+                visto.update(itens=itens, extra=extra)
+                return [{"ok": True}], 0
+
+            with unittest.mock.patch.object(lote, "rodar_lote", side_effect=falso):
+                lote.main(["--lista", lista, "--max-quadros", "16", "--perfil", "fala", "--sem-ocr", "--max", "5",
+                           "--saida", os.path.join(d, "l")])
+        self.assertEqual(visto["itens"], ["https://www.tiktok.com/@x/video/1", "https://www.tiktok.com/@x/video/2"])
+        self.assertIn("--sem-ocr", visto["extra"])
+        self.assertEqual(visto["extra"][visto["extra"].index("--max-quadros") + 1], "16")
+        self.assertEqual(visto["extra"][visto["extra"].index("--perfil") + 1], "fala")
+
+    def test_item_que_falha_antes_de_criar_a_pasta_nao_derruba_o_lote(self):
+        import lote
+        with tempfile.TemporaryDirectory() as d:
+            res, _ = lote.rodar_lote(["--opcao-que-nao-existe"], os.path.join(d, "l"), 1, [], log=lambda m: None)
+            self.assertFalse(res[0]["ok"])
+            self.assertTrue(os.path.exists(os.path.join(d, "l", "01", "erro.txt")))

@@ -133,11 +133,14 @@ def tem_cuda():
 
 
 PASTA_MODELOS = os.path.join(PASTA, "modelos", "faster-whisper")
+REPOS = {"large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo", "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+         "small": "Systran/faster-whisper-small", "base": "Systran/faster-whisper-base",
+         "medium": "Systran/faster-whisper-medium", "large-v3": "Systran/faster-whisper-large-v3"}
+ARQUIVOS = ("config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json", "vocabulary.txt",
+            "model.bin")  # model.bin por último: a pasta só vale com ele inteiro
 
 
 def _sem_xet():
-    # o downloader hf_xet travou no PC (16/12: dezenas de "Request error" e parou sem erro nem progresso);
-    # o download HTTP comum do huggingface_hub é estável e retoma de onde parou
     os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 
@@ -145,14 +148,66 @@ def modelo_padrao(cuda=None):
     return "large-v3-turbo" if (tem_cuda() if cuda is None else cuda) else "small"  # GPU: turbo é rápido e acerta mais
 
 
-def baixar_modelo(modelo=None):
-    """Baixa o modelo antes do primeiro uso (o instalador chama), para a 1ª análise não parar esperando."""
-    _sem_xet()
-    _dlls_cuda_windows()
-    from faster_whisper.utils import download_model
-    os.makedirs(PASTA_MODELOS, exist_ok=True)
+def pasta_do_modelo(modelo):
+    return os.path.join(PASTA_MODELOS, modelo.replace("/", "--"))
+
+
+def _baixar_arquivo(url, destino, tentativas=6, abrir=None):
+    """HTTP simples com retomada (Range): o que já veio não se perde entre tentativas."""
+    import time
+    import urllib.error
+    import urllib.request
+    abrir = abrir or urllib.request.urlopen
+    parcial = destino + ".parcial"
+    for n in range(tentativas):
+        ja = os.path.getsize(parcial) if os.path.exists(parcial) else 0
+        pedido = urllib.request.Request(url, headers={"User-Agent": "controle-ir-midia",
+                                                      **({"Range": f"bytes={ja}-"} if ja else {})})
+        try:
+            with abrir(pedido, timeout=60) as r:
+                if ja and getattr(r, "status", 200) != 206:
+                    ja = 0  # o servidor ignorou o Range: recomeça
+                with open(parcial, "ab" if ja else "wb") as f:
+                    while True:
+                        bloco = r.read(1 << 20)
+                        if not bloco:
+                            break
+                        f.write(bloco)
+            os.replace(parcial, destino)
+            return True
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return False
+            if e.code == 416:  # já estava completo
+                os.replace(parcial, destino)
+                return True
+        except (OSError, TimeoutError):
+            pass
+        time.sleep(min(30, 2 ** n))
+    raise RuntimeError(f"não consegui baixar {url} ({tentativas} tentativas)")
+
+
+def baixar_modelo(modelo=None, abrir=None):
+    """Baixa o modelo do faster-whisper para uma pasta comum, com retomada, e devolve (modelo, pasta).
+    Não usa o huggingface_hub: no PC (16/12) tanto o hf_xet quanto o download dele travaram sem erro e sem
+    progresso, enquanto um HTTP simples baixava a 4,7 MB/s."""
     modelo = modelo or modelo_padrao()
-    return modelo, download_model(modelo, cache_dir=PASTA_MODELOS)
+    if os.path.isdir(modelo):
+        return modelo, modelo
+    repo = REPOS.get(modelo, modelo if "/" in modelo else None)
+    if not repo:
+        raise RuntimeError(f"modelo desconhecido: {modelo}")
+    pasta = pasta_do_modelo(modelo)
+    os.makedirs(pasta, exist_ok=True)
+    if os.path.exists(os.path.join(pasta, "model.bin")):
+        return modelo, pasta
+    for nome in ARQUIVOS:
+        alvo = os.path.join(pasta, nome)
+        if not os.path.exists(alvo):
+            achou = _baixar_arquivo(f"https://huggingface.co/{repo}/resolve/main/{nome}", alvo, abrir=abrir)
+            if not achou and nome in ("config.json", "model.bin"):
+                raise RuntimeError(f"{repo} não tem {nome}")
+    return modelo, pasta
 
 
 def faster_whisper(wav, modelo=None, idioma=None, dica=DICA_PT):
@@ -163,7 +218,8 @@ def faster_whisper(wav, modelo=None, idioma=None, dica=DICA_PT):
     modelo = modelo or modelo_padrao(cuda)
     pasta_modelos = PASTA_MODELOS
     os.makedirs(pasta_modelos, exist_ok=True)
-    m = WhisperModel(modelo, device="cuda" if cuda else "cpu", compute_type="float16" if cuda else "int8",
+    _, local = baixar_modelo(modelo)  # pasta local já baixada (sem o huggingface_hub)
+    m = WhisperModel(local, device="cuda" if cuda else "cpu", compute_type="float16" if cuda else "int8",
                      download_root=pasta_modelos,
                      cpu_threads=max(1, (os.cpu_count() or 2)))
     import audio  # decodifica pelo ffmpeg: o PyAV recente quebra o transcribe("arquivo") (av 19.1, dez/2026)

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -327,22 +328,47 @@ class TestAchadosNoPC(unittest.TestCase):
         self.assertIn("**Publicado:** 25/05/2026", md)
         self.assertIn("**Visualizações:** 43.421", md)
 
-    def test_modelo_whisper_baixa_sem_hf_xet(self):
-        # M6: o hf_xet travou o 1º download do modelo no PC; baixar_modelo e faster_whisper desligam o xet
+    def test_modelo_whisper_baixa_sozinho_e_retoma_apos_queda(self):
+        # M6: o download do huggingface_hub (e o hf_xet) travou o 1º uso no PC sem erro nem progresso;
+        # agora é HTTP simples com retomada (Range) para uma pasta comum, carregada direto pelo faster-whisper
+        import io
         import transcrever
-        visto = {}
+        conteudo = {"model.bin": bytes(range(256)) * 40, "config.json": b"{}"}
+        pedidos = []
 
-        def falso_download(modelo, cache_dir=None):
-            visto["xet"] = os.environ.get("HF_HUB_DISABLE_XET")
-            return cache_dir
+        class Resposta(io.BytesIO):
+            def __init__(self, dados, status, cair=False):
+                super().__init__(dados)
+                self.status, self.cair = status, cair
 
-        with unittest.mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("HF_HUB_DISABLE_XET", None)
-            utils = unittest.mock.MagicMock(download_model=falso_download)  # sem depender do pacote no CI
-            with unittest.mock.patch.dict(sys.modules, {"faster_whisper": unittest.mock.MagicMock(utils=utils),
-                                                        "faster_whisper.utils": utils}):
-                transcrever.baixar_modelo("small")
-        self.assertEqual(visto.get("xet"), "1")
+            def read(self, n=-1):
+                if self.cair and self.tell() >= 3000:
+                    raise ConnectionResetError("queda no meio")
+                return super().read(min(n, 1000) if n and n > 0 else n)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def abrir(pedido, timeout=None):
+            nome = pedido.full_url.rsplit("/", 1)[-1]
+            faixa = pedido.get_header("Range")
+            pedidos.append((nome, faixa))
+            if nome not in conteudo:
+                raise urllib.error.HTTPError(pedido.full_url, 404, "nao", {}, None)
+            dados = conteudo[nome]
+            if faixa:
+                return Resposta(dados[int(faixa.split("=")[1].rstrip("-")):], 206)
+            return Resposta(dados, 200, cair=(nome == "model.bin"))
+
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(transcrever, "PASTA_MODELOS", d), \
+                unittest.mock.patch("time.sleep"):
+            modelo, pasta = transcrever.baixar_modelo("small", abrir=abrir)
+            self.assertEqual(open(os.path.join(pasta, "model.bin"), "rb").read(), conteudo["model.bin"])
+            self.assertFalse(any(f.endswith(".parcial") for f in os.listdir(pasta)))
+        self.assertIn(("model.bin", "bytes=3000-"), pedidos)  # retomou do byte em que caiu
 
     def test_legendas_sem_faixas_traduzidas(self):
         import principal

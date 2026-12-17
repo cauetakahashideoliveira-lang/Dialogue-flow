@@ -48,7 +48,7 @@ if (-not (Test-Path $cfg) -or -not (Select-String -Path $cfg -Pattern "js-runtim
   Add-Content $cfg "--js-runtimes node"
 }
 
-# Modelo do Whisper já baixado (sem o hf_xet, que travou aqui); a 1ª análise não fica esperando 1,6 GB
+# Modelo do Whisper já baixado (HTTP com retomada; o huggingface_hub travou aqui); a 1ª análise não espera 1,6 GB
 python "$PSScriptRoot\transcrever.py" baixar
 
 $py = @"

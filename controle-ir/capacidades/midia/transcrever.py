@@ -313,6 +313,19 @@ def openai(wav, idioma=None, dica=DICA_PT):
     return d
 
 
+def _norm(t):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (t or "").lower())
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", "".join(c for c in t if not unicodedata.combining(c))).split())
+
+
+def sem_eco_da_dica(segmentos, dica=DICA_PT):
+    """Sem fala (silêncio, só música), o Whisper às vezes "transcreve" a própria dica ("Transcrição em
+    português do Brasil"); trecho que é só um pedaço da dica sai (teste ao vivo no PC, 17/12)."""
+    d = _norm(dica)
+    return [s for s in segmentos if not (_norm(s.get("texto")) and _norm(s.get("texto")) in d)]
+
+
 def transcrever(wav, motor="auto", modelo=None, idioma=None, nuvem=True, dica=DICA_PT):
     """Escolhe o motor e devolve o resultado + as tentativas que falharam (para o diagnóstico)."""
     disp = motores_disponiveis()
@@ -335,6 +348,7 @@ def transcrever(wav, motor="auto", modelo=None, idioma=None, nuvem=True, dica=DI
                 d = openai(wav, idioma, dica)
             else:
                 raise RuntimeError(f"motor desconhecido: {m}")
+            d["segmentos"] = sem_eco_da_dica(d.get("segmentos") or [], dica)
             d["falhas"] = falhas
             return d
         except Exception as e:  # noqa: BLE001 — tenta o próximo motor

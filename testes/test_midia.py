@@ -387,15 +387,36 @@ class TestAchadosNoPC(unittest.TestCase):
                               {"p": "bem", "ini": 2.4, "fim": 2.6}]}]
         self.assertEqual(audio.com_fala(rot, segs), ["fala", "fala", "ruido", "silencio", "musica"])
 
-    def test_youtube_no_navegador_abre_o_player_inteiro(self):
-        # no teste ao vivo (17/12) a página do YouTube deixou o vídeo num canto, com barra lateral e anúncios
+    def test_youtube_no_navegador_vai_pela_pagina_normal(self):
+        # M8: o player embutido aberto direto deu "Erro 153" no teste ao vivo (17/12); vai a página + tela cheia
         import captura_pc
-        self.assertEqual(captura_pc.url_para_assistir("https://www.youtube.com/watch?v=c_xODAnin_Y&t=60", True),
-                         "https://www.youtube.com/embed/c_xODAnin_Y?autoplay=1&rel=0&modestbranding=1&start=60")
-        self.assertEqual(captura_pc.url_para_assistir("https://youtu.be/c_xODAnin_Y", False),
-                         "https://youtu.be/c_xODAnin_Y")  # o dono do vídeo não deixa embutir: página normal
-        self.assertEqual(captura_pc.url_para_assistir("https://www.instagram.com/reel/abc/"),
-                         "https://www.instagram.com/reel/abc/")
+        self.assertTrue(captura_pc.e_youtube("https://www.youtube.com/watch?v=c_xODAnin_Y&t=60"))
+        self.assertTrue(captura_pc.e_youtube("https://youtu.be/c_xODAnin_Y"))
+        self.assertFalse(captura_pc.e_youtube("https://www.instagram.com/reel/abc/"))
+        self.assertFalse(hasattr(captura_pc, "url_para_assistir"))
+
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_gravacao_da_tela_nao_corta_o_som(self):
+        # M8: tela parada não gera quadros; com -shortest o som de 25 s virou 15 s
+        import captura_pc
+        with tempfile.TemporaryDirectory() as d:
+            tela, som, saida = (os.path.join(d, n) for n in ("tela.mp4", "som.wav", "saida.mp4"))
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:s=320x240:r=4:d=2",
+                            "-c:v", "libx264", tela], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=6", "-ac", "2",
+                            "-ar", "48000", som], check=True)
+            captura_pc.juntar(tela, som, saida, 6)
+            durs = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration",
+                                   "-of", "csv=p=0", saida], capture_output=True, text=True).stdout.split()
+        tempos = {t: float(v) for v, t in (x.split(",")[::-1] for x in durs)}
+        self.assertGreater(tempos["video"], 5.5)
+        self.assertGreater(tempos["audio"], 5.5)
+
+    def test_whisper_sem_fala_nao_devolve_a_dica(self):
+        # M8: sem som, o Whisper "transcreveu" a própria dica ("Transcrição em português do Brasil")
+        import transcrever
+        segs = [{"texto": "Transcrição em português do Brasil"}, {"texto": "Bom dia, pessoal."}]
+        self.assertEqual(transcrever.sem_eco_da_dica(segs), [{"texto": "Bom dia, pessoal."}])
 
     @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
     def test_mosaico_sem_linhas_vazias(self):

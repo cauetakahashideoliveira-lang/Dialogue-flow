@@ -39,35 +39,72 @@ def navegador():
     return next((c for c in candidatos if os.path.exists(c)), None)
 
 
-def url_para_assistir(url, embutivel=None):
-    """YouTube: o player embutido ocupa a janela inteira (a página normal deixa o vídeo num canto, com barra
-    lateral e anúncios em volta). Só quando o vídeo aceita ser embutido (o oEmbed responde); senão, a página."""
+def e_youtube(url):
     import re
-    import urllib.parse
-    m = re.search(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/)|youtu\.be/)([\w-]{11})", url or "")
-    if not m:
-        return url
-    if embutivel is None:
-        import urllib.request
+    return bool(re.search(r"(?:youtube\.com/(?:watch|shorts/|live/)|youtu\.be/)", url or ""))
+
+
+class Janela:
+    """Navegador aberto para assistir. Pelo Playwright (perfil dedicado, janela de verdade na tela) dá para pôr
+    o vídeo em tela cheia com a tecla do próprio player, mandada DENTRO da página (não mexe no teclado do dono).
+    O player embutido do YouTube aberto direto dá "Erro 153" (falta a página de origem), por isso a página
+    normal + tela cheia. Sem Playwright, abre o Chrome/Edge em modo app."""
+
+    def __init__(self, url):
+        self.pw = self.ctx = self.proc = None
+        self.tela_cheia = False
         try:
-            req = urllib.request.Request("https://www.youtube.com/oembed?format=json&url=" +
-                                         urllib.parse.quote(f"https://www.youtube.com/watch?v={m.group(1)}", safe=""),
-                                         headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=15) as r:
-                embutivel = r.status == 200
-        except Exception:  # noqa: BLE001  (401 = o dono do vídeo não deixa embutir)
-            embutivel = False
-    if not embutivel:
-        return url
-    q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
-    inicio = re.match(r"(?:(\d+)h)?(?:(\d+)m)?(\d+)s?$", (q.get("t") or q.get("start") or [""])[0])
-    seg = sum(int(v or 0) * k for v, k in zip(inicio.groups(), (3600, 60, 1))) if inicio else 0
-    return (f"https://www.youtube.com/embed/{m.group(1)}?autoplay=1&rel=0&modestbranding=1"
-            + (f"&start={seg}" if seg else ""))
+            from playwright.sync_api import sync_playwright
+            self.pw = sync_playwright().start()
+            nav = navegador()
+            os.makedirs(PERFIL, exist_ok=True)
+            self.ctx = self.pw.chromium.launch_persistent_context(
+                PERFIL, headless=False, executable_path=nav, no_viewport=True,
+                ignore_default_args=["--mute-audio", "--enable-automation"],
+                args=["--start-maximized", "--autoplay-policy=no-user-gesture-required", "--no-first-run",
+                      "--no-default-browser-check"])
+            pagina = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
+            pagina.goto(url, wait_until="domcontentloaded", timeout=45000)
+            pagina.bring_to_front()
+            self.pagina = pagina
+        except Exception:  # noqa: BLE001 — sem Playwright (ou falhou): Chrome/Edge em modo app
+            self.fechar()
+            self.proc = abrir(url)
+
+    def preparar(self, url, espera=6):
+        """Espera o vídeo começar e põe em tela cheia (YouTube: tecla f; outros: o próprio <video>)."""
+        if not self.ctx:
+            time.sleep(espera)
+            return
+        p = self.pagina
+        try:
+            p.wait_for_selector("video", timeout=espera * 1000)
+            p.wait_for_function("() => { const v = document.querySelector('video'); "
+                                "return v && v.readyState >= 2 && !v.paused; }", timeout=15000)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if e_youtube(url):
+                p.locator("video").first.hover(timeout=3000)
+                p.keyboard.press("f")
+            else:
+                p.locator("video").first.evaluate("v => v.requestFullscreen && v.requestFullscreen()")
+            p.wait_for_timeout(1200)
+            self.tela_cheia = bool(p.evaluate("() => !!document.fullscreenElement"))
+        except Exception:  # noqa: BLE001
+            self.tela_cheia = False
+
+    def fechar(self):
+        for f in (lambda: self.ctx and self.ctx.close(), lambda: self.pw and self.pw.stop(),
+                  lambda: self.proc and self.proc.terminate()):
+            try:
+                f()
+            except Exception:  # noqa: BLE001
+                pass
+        self.ctx = self.pw = self.proc = None
 
 
 def abrir(url):
-    url = url_para_assistir(url)
     nav = navegador()
     if not nav:
         raise RuntimeError("Chrome/Edge não encontrado")
@@ -112,6 +149,18 @@ class SomDoSistema(threading.Thread):
             p.terminate()
 
 
+def juntar(tela, som, destino_mp4, segundos, atraso=0.0):
+    """Junta vídeo da tela e som do sistema. Tela parada não gera quadros novos e o vídeo saía mais curto que o
+    som (25 s → 15 s, com o -shortest cortando o som junto; 17/12): o último quadro é repetido até o fim e o
+    corte é pelo tempo pedido."""
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", tela]
+    if som and os.path.exists(som) and os.path.getsize(som) > 1000:
+        cmd += ["-itsoffset", f"{atraso:.3f}", "-i", som, "-map", "0:v", "-map", "1:a", "-c:a", "aac"]
+    cmd += ["-vf", f"tpad=stop_mode=clone:stop_duration={segundos}", "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", "28", "-t", str(segundos), destino_mp4]
+    subprocess.run(cmd, capture_output=True, timeout=600, check=True)
+
+
 def gravar(destino_mp4, segundos, url=None, fps=4, espera_abrir=6):
     """Abre `url` (opcional), grava tela + som do sistema por `segundos` e junta em `destino_mp4`."""
     ok, motivo = sessao_de_usuario()
@@ -122,9 +171,9 @@ def gravar(destino_mp4, segundos, url=None, fps=4, espera_abrir=6):
     segundos = max(3, min(int(segundos), 4 * 3600))
     pasta = os.path.dirname(os.path.abspath(destino_mp4))
     tela, som = os.path.join(pasta, "tela.mp4"), os.path.join(pasta, "som.wav")
-    proc_nav = abrir(url) if url else None
-    if proc_nav:
-        time.sleep(espera_abrir)
+    janela = Janela(url) if url else None
+    if janela:
+        janela.preparar(url, espera_abrir)
     gravador = SomDoSistema(som, segundos)
     variantes = [
         ["-init_hw_device", "d3d11va", "-filter_complex", f"ddagrab=output_idx=0:framerate={fps},hwdownload,"
@@ -144,17 +193,15 @@ def gravar(destino_mp4, segundos, url=None, fps=4, espera_abrir=6):
             break
         erro = (r.stderr or "")[-300:]
     gravador.join(timeout=30)
-    if proc_nav:
-        proc_nav.terminate()
+    tela_cheia = bool(janela and janela.tela_cheia)
+    if janela:
+        janela.fechar()
     if erro:
         raise RuntimeError("a gravação da tela falhou (tela bloqueada? sessão sem desktop?): " + erro)
-    cmd = ["ffmpeg", "-v", "error", "-y", "-i", tela]
-    if os.path.exists(som) and os.path.getsize(som) > 1000:
-        atraso = (gravador.inicio or t_video) - t_video  # alinha o som com o vídeo
-        cmd += ["-itsoffset", f"{atraso:.3f}", "-i", som, "-map", "0:v", "-map", "1:a", "-c:a", "aac"]
-    cmd += ["-c:v", "copy", "-shortest", destino_mp4]
-    subprocess.run(cmd, capture_output=True, timeout=600, check=True)
+    atraso = (gravador.inicio or t_video) - t_video  # alinha o som com o vídeo
+    juntar(tela, som, destino_mp4, segundos, atraso)
     for f in (tela, som):
         if os.path.exists(f):
             os.remove(f)
-    return {"segundos": segundos, "som_do_sistema": gravador.erro is None, "erro_som": gravador.erro}
+    return {"segundos": segundos, "som_do_sistema": gravador.erro is None, "erro_som": gravador.erro,
+            "tela_cheia": tela_cheia}

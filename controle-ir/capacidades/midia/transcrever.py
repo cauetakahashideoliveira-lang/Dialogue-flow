@@ -224,12 +224,23 @@ def faster_whisper(wav, modelo=None, idioma=None, dica=DICA_PT):
                      cpu_threads=max(1, (os.cpu_count() or 2)))
     import audio  # decodifica pelo ffmpeg: o PyAV recente quebra o transcribe("arquivo") (av 19.1, dez/2026)
     x = audio.carregar(wav)
-    segs, info = m.transcribe(x, language=idioma, initial_prompt=dica, word_timestamps=True, vad_filter=True,
-                              beam_size=5)
+    motor = m
+    extra = {}
+    if cuda:  # na GPU, o pipeline em lote transcreve vários pedaços de uma vez (3–4x mais rápido)
+        try:
+            from faster_whisper import BatchedInferencePipeline
+            motor, extra = BatchedInferencePipeline(model=m), {"batch_size": 16}
+        except ImportError:
+            pass
+
+    def _rodar(lingua):
+        return motor.transcribe(x, language=lingua, initial_prompt=dica, word_timestamps=True, vad_filter=True,
+                                beam_size=5, **extra)
+
+    segs, info = _rodar(idioma)
     if not idioma and (info.language not in ESPERADOS or info.language_probability < 0.6):
         # detecção fraca (modelo pequeno, voz ruim): o público aqui é brasileiro — força português
-        segs, info = m.transcribe(x, language="pt", initial_prompt=dica, word_timestamps=True, vad_filter=True,
-                                  beam_size=5)
+        segs, info = _rodar("pt")
     out = []
     for s in segs:
         out.append({"ini": round(s.start, 2), "fim": round(s.end, 2), "texto": s.text.strip(),

@@ -176,6 +176,17 @@ def mosaicos(quadros, pasta, por_folha=9, largura_celula=512):
     return folhas
 
 
+_IDIOMAS = None
+
+
+def _idiomas_tesseract():
+    global _IDIOMAS
+    if _IDIOMAS is None:
+        r0 = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=20)
+        _IDIOMAS = set(r0.stdout.split())
+    return _IDIOMAS
+
+
 def ocr(caminho_img, idioma="por+eng"):
     """Texto na tela pelo tesseract (índice barato; o modelo de visão lê melhor legenda estilizada)."""
     if not shutil.which("tesseract"):
@@ -183,12 +194,10 @@ def ocr(caminho_img, idioma="por+eng"):
     ampliado = caminho_img + ".ocr.png"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", caminho_img, "-vf", "scale=iw*2:-2,format=gray", ampliado],
                    capture_output=True, timeout=60)
-    langs = idioma
-    r0 = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=20)
-    tem = set(r0.stdout.split())
-    langs = "+".join(lg for lg in idioma.split("+") if lg in tem) or "eng"
+    langs = "+".join(lg for lg in idioma.split("+") if lg in _idiomas_tesseract()) or "eng"
+    # 1 thread por tesseract: os quadros rodam em paralelo e o OpenMP de cada um brigava pela CPU (2 s → 12 s)
     r = subprocess.run(["tesseract", ampliado, "-", "-l", langs, "--psm", "11"], capture_output=True, text=True,
-                       timeout=60)
+                       timeout=60, env=dict(os.environ, OMP_THREAD_LIMIT="1"))
     if os.path.exists(ampliado):
         os.remove(ampliado)
     linhas = [re.sub(r"\s+", " ", l).strip() for l in r.stdout.splitlines()]

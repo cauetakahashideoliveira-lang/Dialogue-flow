@@ -86,8 +86,8 @@ def baixar(url, pasta, somente_audio=False, max_altura=720, cookies=False):
     fmt = "ba/b" if somente_audio else f"bv*[height<={max_altura}]+ba/b[height<={max_altura}]/b"
     cmd = cmd + ["--no-playlist", "--no-write-playlist-metafiles", "--max-filesize", "400M", "-f", fmt, "--write-info-json", "--write-subs",
                  "--write-auto-subs", "--sub-langs", SUB_LANGS, "--sub-format", "json3/vtt/best", "--ignore-errors",
-                 "--no-progress", "--restrict-filenames", "-o",
-                 os.path.join(pasta, "origem.%(ext)s")]
+                 "--no-progress", "--restrict-filenames", "--concurrent-fragments", "8",
+                 "--http-chunk-size", "10M", "-o", os.path.join(pasta, "origem.%(ext)s")]
     if shutil.which("node") and not shutil.which("deno"):
         cmd += ["--js-runtimes", "node"]  # YouTube exige um runtime JS desde 2025.11 (no Termux: nodejs-lts)
     arq_cookies = os.path.join(BASE, "cookies.txt")
@@ -230,7 +230,11 @@ def gravar_tela(pasta, segundos=30, microfone=True):
 # ================================================================================================ análise
 def _etapa(pasta, etapa, **extra):
     e = ler_json(os.path.join(pasta, "estado.json"), {}) or {}
-    e.update(etapa=etapa, atualizado=time.time(), **extra)
+    agora = time.time()
+    if e.get("etapa") and e.get("etapa_desde"):  # quanto cada etapa levou (para achar o gargalo)
+        tempos = e.setdefault("tempos", {})
+        tempos[e["etapa"]] = round(tempos.get(e["etapa"], 0) + agora - e["etapa_desde"], 2)
+    e.update(etapa=etapa, atualizado=agora, etapa_desde=agora, **extra)
     gravar_json(os.path.join(pasta, "estado.json"), e)
 
 
@@ -288,6 +292,11 @@ def analisar(pasta, args):
         raise RuntimeError("não consegui ler a mídia (formato ou arquivo corrompido)")
     d = {"id": os.path.basename(pasta), "fonte": meta, "midia": info, "avisos": []}
 
+    # cortes de cena (ffmpeg, outro processo) rodam enquanto o áudio é analisado
+    from concurrent.futures import ThreadPoolExecutor
+    _fundo = ThreadPoolExecutor(max_workers=1)
+    cortes_futuro = _fundo.submit(video.pontuar_cortes, midia) \
+        if info["tem_video"] and args.get("quadros", True) else None
     # ---- áudio: transcrição + prosódia + eventos
     trechos, eventos, base = [], [], {}
     if info["tem_audio"]:
@@ -319,7 +328,7 @@ def analisar(pasta, args):
         db = audio.energia_db(x)
         segs = trans.get("segmentos") or []
         if not segs:  # sem transcrição: trechos pelos blocos de fala
-            segs = [{"ini": a, "fim": b, "texto": ""} for c, a, b in audio.resumir_eventos(audio.eventos(x))
+            segs = [{"ini": a, "fim": b, "texto": ""} for c, a, b in audio.resumir_eventos(audio.eventos(x, f0=f0, db=db))
                     if c == "fala"]
         for s in segs:
             palavras = s.get("palavras") or (s["texto"].split() if s.get("texto") else None)
@@ -327,7 +336,7 @@ def analisar(pasta, args):
             c["texto"] = s.get("texto", "")
             trechos.append(c)
         trechos, base = audio.rotular(trechos)
-        eventos = audio.resumir_eventos(audio.com_fala(audio.eventos(x), segs))
+        eventos = audio.resumir_eventos(audio.com_fala(audio.eventos(x, f0=f0, db=db), segs))
         # pausa ANTES de cada trecho (silêncio dramático, hesitação)
         for a, b in zip(trechos, trechos[1:]):
             b["pausa_antes_s"] = round(max(0.0, b["ini"] - a["fim"]), 2)
@@ -343,21 +352,26 @@ def analisar(pasta, args):
     quadros, folhas = [], []
     if info["tem_video"] and args.get("quadros", True):
         _etapa(pasta, "olhando (cortes de cena)")
-        cortes = video.pontuar_cortes(midia)
+        cortes = cortes_futuro.result()
         tempos = video.escolher_tempos(info["duracao_s"], cortes, args.get("perfil", "rede"),
                                        int(args.get("max_quadros", 60)))
         pq = os.path.join(pasta, "quadros")
         os.makedirs(pq, exist_ok=True)
         _etapa(pasta, f"olhando ({len(tempos)} quadros)")
-        for t, motivo in tempos:
+        def _um(tm):  # cada quadro é um ffmpeg com busca direta: em paralelo (60 quadros: 11 s → ~3 s)
+            t, motivo = tm
             arq = os.path.join(pq, f"q{int(t * 10):06d}.jpg")
-            if video.extrair_quadro(midia, t, arq, int(args.get("largura", 1280))):
-                quadros.append({"t": t, "motivo": motivo, "arquivo": arq})
+            ok = video.extrair_quadro(midia, t, arq, int(args.get("largura", 1280)))
+            return {"t": t, "motivo": motivo, "arquivo": arq} if ok else None
+
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
+            quadros += [q for q in ex.map(_um, tempos) if q]
         quadros = video.sem_repetidos(quadros)
         if args.get("ocr", True) and shutil.which("tesseract"):
             _etapa(pasta, "lendo o texto na tela (OCR)")
-            for q in quadros:
-                q["texto_na_tela"] = video.ocr(q["arquivo"])
+            with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
+                for q, texto in zip(quadros, ex.map(lambda q: video.ocr(q["arquivo"]), quadros)):
+                    q["texto_na_tela"] = texto
         for i, q in enumerate(quadros, 1):
             q["n"] = i
             q["fala_perto"] = " ".join(t["texto"] for t in trechos
@@ -742,6 +756,9 @@ def main_conector():
 
 def main_cli(argv):
     import argparse
+    if argv and argv[0] == "lote":  # python3 principal.py lote <links/busca/playlist…> --paralelo N
+        import lote
+        return lote.main(argv[1:])
     if argv and argv[0] == "estudar":  # python3 principal.py estudar <url> … (mesmas opções do estudar.py)
         import estudar
         estudar.main(argv[1:])
@@ -760,6 +777,7 @@ def main_cli(argv):
     p.add_argument("--sem-nuvem", action="store_true", help="nunca usar transcrição na nuvem")
     p.add_argument("--sem-legendas", action="store_true", help="ignora a legenda do vídeo e transcreve")
     p.add_argument("--somente-audio", action="store_true")
+    p.add_argument("--sem-transcricao", action="store_true", help="só legenda do vídeo; sem Whisper (mais rápido)")
     p.add_argument("--cookies", action="store_true", help="usa ~/.controle-ir/cookies.txt (conta do próprio dono)")
     p.add_argument("--manter", action="store_true", help="guarda o vídeo/áudio baixado")
     p.add_argument("--navegador", action="store_true",
@@ -773,7 +791,7 @@ def main_cli(argv):
     args = {"perfil": o.perfil, "max_quadros": o.max_quadros, "segundo_olhar": o.segundo_olhar, "ocr": not o.sem_ocr,
             "nuvem": not o.sem_nuvem, "legendas": not o.sem_legendas, "somente_audio": o.somente_audio,
             "cookies": o.cookies, "manter": o.manter, "motor": o.motor, "modelo": o.modelo, "idioma": o.idioma,
-            "navegador": o.navegador, "segundos": o.segundos}
+            "navegador": o.navegador, "segundos": o.segundos, "transcrever": not o.sem_transcricao}
     if o.fonte == "tela":
         args["origem"] = "tela"
     elif re.match(r"(https?://|ytsearch\d*:|ytsearchdate\d*:)", o.fonte):

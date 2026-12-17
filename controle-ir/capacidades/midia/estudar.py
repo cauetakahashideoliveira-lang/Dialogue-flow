@@ -326,7 +326,7 @@ def normalizar(u):
 
 
 def estudar(url, pasta, paginas=25, profundidade=2, mesmo_caminho=True, max_docs=20, max_midia=5,
-            analisar_midia=True, navegador=True, capturas=5, log=print):
+            analisar_midia=True, navegador=True, capturas=5, log=print, paralelo=None):
     os.makedirs(pasta, exist_ok=True)
     for sub in ("paginas", "documentos", "capturas", "midia"):
         os.makedirs(os.path.join(pasta, sub), exist_ok=True)
@@ -409,19 +409,22 @@ def estudar(url, pasta, paginas=25, profundidade=2, mesmo_caminho=True, max_docs
     # vídeos de verdade primeiro (arquivo, YouTube, Vimeo, Loom…); posts de rede social, que nem sempre têm vídeo, depois
     midias = sorted(todas_midias.values(),
                     key=lambda m: 1 if re.search(r"(twitter|x)\.com/|instagram\.com/p/", m["url"]) else 0)
+    # os vídeos são analisados AO MESMO TEMPO, cada um num processo (lote.py): 5 vídeos ≈ o tempo do mais longo
+    escolhidas = midias[:max_midia] if analisar_midia else []
+    resultados = {}
+    if escolhidas:
+        import lote
+        log(f"[mídia] {len(escolhidas)} vídeos em paralelo")
+        res, _ = lote.rodar_lote([m["url"] for m in escolhidas], os.path.join(pasta, "midia"), paralelo,
+                                 ["--perfil", "fala"], log=log)
+        resultados = {r["n"]: r for r in res}
     for i, m in enumerate(midias, 1):
         item = dict(m, n=i)
-        if analisar_midia and i <= max_midia:
-            log(f"[mídia {i}] {m['url']}")
-            import principal
-            sub = os.path.join(pasta, "midia", f"{i:02d}")
-            try:
-                principal.gravar_json(os.path.join(sub, "pedido.json"), {"url": m["url"]})
-                d = principal.analisar(sub, {"url": m["url"], "perfil": "fala"})
-                item.update(dossie=os.path.join(sub, "dossie.md"), titulo=d.get("fonte", {}).get("title"),
-                            modo=d.get("modo", "completo"))
-            except Exception as e:  # noqa: BLE001
-                item["erro"] = str(e)[:300]
+        r = resultados.get(i)
+        if r and r["ok"]:
+            item.update(dossie=os.path.join(r["pasta"], "dossie.md"), titulo=r["titulo"], modo=r["modo"] or "completo")
+        elif r:
+            item["erro"] = r["erro"] or "sem dossiê"
         corpus["midias"].append(item)
 
     corpus["fim"] = time.strftime("%Y-%m-%d %H:%M")
@@ -470,11 +473,12 @@ def main(argv=None):
     p.add_argument("--midia", type=int, default=5, help="quantas mídias analisar (0 = só listar)")
     p.add_argument("--capturas", type=int, default=5, help="capturas de página (gráficos, layout)")
     p.add_argument("--sem-navegador", action="store_true")
+    p.add_argument("--paralelo", type=int, help="vídeos analisados ao mesmo tempo (padrão: 4 com GPU)")
     o = p.parse_args(argv)
     base = os.environ.get("CONTROLE_IR_DIR") or os.path.expanduser("~/.controle-ir")
     pasta = os.path.abspath(o.saida or os.path.join(base, "estudos", time.strftime("%Y%m%d-%H%M%S")))
     c = estudar(o.url, pasta, o.paginas, o.profundidade, not o.site_todo, o.documentos, o.midia, o.midia > 0,
-                not o.sem_navegador, o.capturas, log=lambda m: print(m, file=sys.stderr))
+                not o.sem_navegador, o.capturas, log=lambda m: print(m, file=sys.stderr), paralelo=o.paralelo)
     print(os.path.join(pasta, "INDICE.md"))
     print(f"{len(c['paginas'])} páginas · {len(c['documentos'])} documentos · {len(c['midias'])} mídias",
           file=sys.stderr)

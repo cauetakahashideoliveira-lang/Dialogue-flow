@@ -254,15 +254,15 @@ def rotular(trechos):
     return trechos, {k: (round(v[0], 1) if v[0] is not None else None) for k, v in base.items()}
 
 
-def eventos(x, taxa=TAXA, janela=1.0):
+def eventos(x, taxa=TAXA, janela=1.0, f0=None, db=None):
     """Classe sonora grosseira por janela de 1 s: silencio | fala | musica | fundo (trilha/ambiente sem voz) |
     ruido (aplauso, vento, multidão — espectro plano).
     Heurísticas: fala tem modulação silábica (3–7 Hz) no envelope e voz intermitente; música tem voz/harmonia
     sustentada e envelope estável; ruído é espectralmente plano."""
     import numpy as np
     n = int(janela * taxa)
-    db = energia_db(x)
-    f0 = f0_yin(x)
+    db = energia_db(x) if db is None else db  # o analisar já calculou: não refazer o YIN (metade do tempo)
+    f0 = f0_yin(x) if f0 is None else f0
     piso, topo = (float(v) for v in np.percentile(db, [5, 95])) if db.size else (-90.0, -90.0)
     corte = max(min(piso + 6, topo - 20), -50)  # relativo ao pico também: volume constante não é silêncio
     out = []

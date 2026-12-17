@@ -1,4 +1,4 @@
-# Mídia: assistir e ouvir vídeo e áudio (capacidade `midia`, 1.0.141)
+# Mídia: assistir e ouvir vídeo e áudio (capacidade `midia`, 1.0.142)
 
 O Claude lê texto e imagens; não recebe áudio nem vídeo (API conferida em 16/12/2026). A capacidade `midia`
 transforma um vídeo ou áudio num **dossiê** que ele lê, e a skill `/assistir` ensina o Claude Code a usá-la.
@@ -131,6 +131,23 @@ node` no config do yt-dlp, `por.traineddata`, e compila o whisper.cpp (não há 
   - Paisagem sonora certa ("fala 29 s"), leitura de voz por trecho e 3 cortes de cena.
   - Fecha tudo no fim: nenhum processo do perfil sobra.
   - Para conteúdo com login: o dono entra uma vez, à mão, no perfil dedicado (`~/.controle-ir/navegador`).
+
+### Velocidade e lote (17/12)
+
+- **Um vídeo de 10 min, análise sem download nem transcrição (nuvem, 4 CPUs):**
+  - antes: 34 s;
+  - agora: 16 s.
+- **Ganhos por etapa:**
+  - o YIN deixou de rodar duas vezes: tom e sons de 13 s para 5 s;
+  - quadros extraídos em paralelo: de 11 s para 7 s;
+  - OCR em paralelo com 1 thread por tesseract: 0,7 s;
+  - cortes de cena rodando junto com o áudio.
+- **Download:** `--concurrent-fragments 8`.
+- **Transcrição na GPU:** `BatchedInferencePipeline` (em lote, 3 a 4 vezes mais rápido).
+- **`principal.py lote`:** links, busca, playlist, canal ou perfil, N ao mesmo tempo, cada um num processo; gera
+  `lote.md`.
+- **`estudar`:** também analisa os vídeos da página em paralelo.
+- **Interpretação:** um agente por dossiê, todos juntos (skill `/assistir`, seção 3b).
 
 ## Melhorias possíveis (pesquisa de 16/12)
 

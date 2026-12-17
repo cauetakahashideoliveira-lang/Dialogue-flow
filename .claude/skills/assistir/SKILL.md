@@ -37,7 +37,7 @@ python3 $M/principal.py estudar "<url>" --paginas 25 --saida <scratchpad>/estudo
 - Playwright aqui usa o Chromium já instalado (não rode `playwright install`).
 - OCR: `apt-get install -y tesseract-ocr tesseract-ocr-por poppler-utils`.
 - Vídeo opções: `--modelo small|large-v3-turbo`, `--idioma pt`, `--perfil fala` (aula/reunião), `--max-quadros 100`,
-  `--somente-audio`, `--segundo-olhar` (Gemini), `--sem-nuvem`, `--diagnostico`.
+  `--somente-audio`, `--sem-transcricao`, `--segundo-olhar` (Gemini), `--sem-nuvem`, `--diagnostico`.
 - Estudo opções: `--profundidade 2`, `--site-todo`, `--documentos 20`, `--midia 5` (vídeos da página analisados;
   0 = só listar), `--capturas 5`, `--sem-navegador`.
 - Vídeos do estudo que saírem "(sem download)" no INDICE: reanalise cada um no PC (seção 3).
@@ -58,6 +58,32 @@ Dependências: `powershell -ExecutionPolicy Bypass -File C:\dev\dialogue-flow-mi
    desbloqueada; o navegador abre pelo Playwright no perfil dedicado, passa o anúncio, põe o player em tela
    cheia e grava tela + som; leva ~2x a duração pedida).
 2. `pc_ler_arquivo` no `dossie.md`, depois nos `mosaico-NN.jpg` e `quadros\qNNNNNN.jpg` (voltam como imagem).
+
+## 3b. Muitos vídeos / pesquisa longa (RÁPIDO: paralelo nas duas pontas)
+
+Nunca um vídeo por vez. Velocidade medida: um vídeo de 10 min leva cerca de 16 s de análise, mais o download.
+A transcrição usa a legenda do próprio vídeo quando existe; senão, o Whisper em lote na GPU.
+
+1. **A máquina processa em paralelo:** um `pc_executar` só, com `tempo_limite 3600`:
+   `python …\principal.py lote "<link1>" "<link2>" "ytsearch10:<tema>" "<playlist/canal/@perfil>" --max 20 --paralelo 4 --saida C:\Users\felip\.controle-ir\midia\lote-<nome>`
+   - Busca, playlist, canal e perfil viram a lista dos vídeos.
+   - `--lista arquivo.txt` recebe um link por linha.
+   - Opções de vídeo passam direto (`--perfil fala`, `--max-quadros 30`, `--sem-transcricao`).
+   - Acompanhe com `pc_tarefa`. No fim sai `lote.md`, com a tabela dos dossiês.
+2. **Vários agentes interpretam:** um agente (`Agent`, general-purpose) por dossiê, TODOS na mesma mensagem, para
+   rodarem juntos. Brief de cada um:
+   - ler o `dossie.md` (com `pc_ler_arquivo`, se estiver no PC) e abrir TODOS os mosaicos;
+   - devolver em até 300 palavras:
+     - tema;
+     - pontos principais com `[mm:ss]`;
+     - tom e intenção, com a evidência da prosódia;
+     - o que aparece na tela;
+     - dados e números citados;
+     - qualidade da fonte;
+   - separar o que foi visto ou ouvido do que é inferência.
+3. Você junta os resumos no relatório final. Para um vídeo que importa mais, abra você mesmo o dossiê dele.
+   - Página com muitos vídeos: `estudar` já analisa os vídeos em paralelo (`--midia N --paralelo 4`).
+   - No PC, rode com o link da página.
 
 ## 4. No celular (conector, sistema ARMADO)
 

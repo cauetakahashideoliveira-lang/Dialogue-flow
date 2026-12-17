@@ -446,3 +446,44 @@ class TestAchadosNoPC(unittest.TestCase):
     def test_legendas_sem_faixas_traduzidas(self):
         import principal
         self.assertNotIn("*", principal.SUB_LANGS)  # 'pt.*' puxava faixas traduzidas automáticas → HTTP 429
+
+
+class TestLote(unittest.TestCase):
+    """Vários vídeos de uma vez, em paralelo (pedido do dono, 17/12: pesquisas longas, muitos vídeos rápido)."""
+
+    def test_busca_e_canal_viram_lista_de_videos(self):
+        import lote
+        chamadas = []
+
+        def falso(cmd, **kw):
+            chamadas.append(cmd)
+            saida = {"entries": [{"ie_key": "Youtube", "url": "aaaaaaaaaaa"},
+                                 {"webpage_url": "https://www.youtube.com/watch?v=bbbbbbbbbbb"}]}
+            return unittest.mock.Mock(stdout=json.dumps(saida), returncode=0)
+
+        with unittest.mock.patch.object(lote, "_ytdlp", return_value=["yt-dlp"]):
+            itens = lote.expandir(["ytsearch:agentes de ia", "https://www.youtube.com/@canal",
+                                   "https://www.youtube.com/watch?v=ccccccccccc", "# comentário", ""], maximo=10,
+                                  rodar=falso)
+        self.assertEqual(itens, ["https://www.youtube.com/watch?v=aaaaaaaaaaa",
+                                 "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+                                 "https://www.youtube.com/watch?v=ccccccccccc"])
+        self.assertIn("ytsearch10:agentes de ia", chamadas[0])  # busca sem número pega o máximo pedido
+
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_lote_roda_em_paralelo_e_faz_indice(self):
+        import lote
+        with tempfile.TemporaryDirectory() as d:
+            arqs = []
+            for i in range(3):
+                a = os.path.join(d, f"v{i}.mp4")
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=10:d=3",
+                                "-f", "lavfi", "-i", "sine=f=300:d=3", "-c:v", "libx264", "-c:a", "aac",
+                                "-shortest", a], check=True)
+                arqs.append(a)
+            res, total = lote.rodar_lote(arqs, os.path.join(d, "lote"), 3, ["--sem-ocr", "--sem-transcricao"], log=lambda m: None)
+            md = open(os.path.join(d, "lote", "lote.md"), encoding="utf-8").read()
+        self.assertTrue(all(r["ok"] for r in res), res)
+        self.assertEqual([r["n"] for r in res], [1, 2, 3])
+        self.assertIn("3/3 prontos", md)
+

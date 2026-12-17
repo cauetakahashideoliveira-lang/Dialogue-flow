@@ -6,12 +6,14 @@ Chaves: variável de ambiente ou ~/.controle-ir/<nome>.key (groq.key, openai.key
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 
 PASTA = os.environ.get("CONTROLE_IR_DIR") or os.path.expanduser("~/.controle-ir")
@@ -210,11 +212,79 @@ def baixar_modelo(modelo=None, abrir=None):
     return modelo, pasta
 
 
+def _vagas_gpu():
+    """Quantos Whisper cabem na placa ao mesmo tempo: ~3 GB cada (large-v3-turbo em float16 + lote)."""
+    v = os.environ.get("MIDIA_GPU_VAGAS")
+    if v:
+        return max(1, int(v))
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=10)
+        return max(1, int(r.stdout.split()[0]) // 3000)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return 1
+
+
+def _travar(f):
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _soltar(f):
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    except OSError:
+        pass
+
+
+@contextlib.contextmanager
+def vaga_gpu(vagas=None, pasta=None, espera=0.3):
+    """Só N processos usam a GPU ao mesmo tempo, entre processos (L2: 6 Whisper juntos numa placa de 8 GB
+    ficaram parados sem erro). A trava é de arquivo: se o processo morrer, o sistema solta a vaga."""
+    vagas = vagas or _vagas_gpu()
+    pasta = pasta or os.path.join(PASTA, "gpu")
+    os.makedirs(pasta, exist_ok=True)
+    while True:
+        for i in range(vagas):
+            f = open(os.path.join(pasta, f"vaga-{i}.lock"), "a+")
+            if _travar(f):
+                try:
+                    yield i
+                finally:
+                    _soltar(f)
+                    f.close()
+                return
+            f.close()
+        time.sleep(espera)
+
+
 def faster_whisper(wav, modelo=None, idioma=None, dica=DICA_PT):
     _sem_xet()
     _dlls_cuda_windows()
-    from faster_whisper import WhisperModel
     cuda = tem_cuda()
+    if not cuda:
+        return _faster_whisper(wav, modelo, idioma, dica, False)
+    with vaga_gpu():
+        return _faster_whisper(wav, modelo, idioma, dica, True)
+
+
+def _faster_whisper(wav, modelo, idioma, dica, cuda):
+    from faster_whisper import WhisperModel
     modelo = modelo or modelo_padrao(cuda)
     pasta_modelos = PASTA_MODELOS
     os.makedirs(pasta_modelos, exist_ok=True)

@@ -570,3 +570,35 @@ class TestLoteOpcoes(unittest.TestCase):
             res, _ = lote.rodar_lote(["--opcao-que-nao-existe"], os.path.join(d, "l"), 1, [], log=lambda m: None)
             self.assertFalse(res[0]["ok"])
             self.assertTrue(os.path.exists(os.path.join(d, "l", "01", "erro.txt")))
+
+
+class TestVagaGPU(unittest.TestCase):
+    """L2 (17/12, 249 vídeos do TikTok sem legenda): 6 Whisper ao mesmo tempo numa placa de 8 GB ficaram parados,
+    sem erro, por minutos. Agora cada processo pega uma vaga da GPU antes de carregar o modelo."""
+
+    def test_whisper_na_gpu_espera_uma_vaga(self):
+        import contextlib
+        usadas = []
+
+        @contextlib.contextmanager
+        def vaga(*a, **k):
+            usadas.append(1)
+            yield 0
+
+        with unittest.mock.patch.object(transcrever, "tem_cuda", return_value=True), \
+                unittest.mock.patch.object(transcrever, "_dlls_cuda_windows"), \
+                unittest.mock.patch.object(transcrever, "vaga_gpu", side_effect=vaga), \
+                unittest.mock.patch.object(transcrever, "_faster_whisper", return_value={"ok": 1}) as fw:
+            self.assertEqual(transcrever.faster_whisper("x.wav"), {"ok": 1})
+        self.assertEqual(usadas, [1])
+        self.assertTrue(fw.call_args[0][-1])  # cuda=True
+
+    def test_vagas_entre_processos(self):
+        codigo = ("import sys,time;sys.path.insert(0,sys.argv[1]);import transcrever as t\n"
+                  "with t.vaga_gpu(vagas=1,pasta=sys.argv[2],espera=0.05):\n"
+                  "  a=time.time();time.sleep(0.6);print(a,time.time())")
+        with tempfile.TemporaryDirectory() as d:
+            ps = [subprocess.Popen([sys.executable, "-c", codigo, str(MIDIA), d], stdout=subprocess.PIPE, text=True)
+                  for _ in range(2)]
+            faixas = sorted(tuple(map(float, p.communicate(timeout=30)[0].split())) for p in ps)
+        self.assertGreaterEqual(faixas[1][0], faixas[0][1] - 0.01)  # o segundo só entrou quando o primeiro saiu

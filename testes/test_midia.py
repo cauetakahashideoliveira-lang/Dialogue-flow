@@ -319,6 +319,31 @@ class TestAchadosNoPC(unittest.TestCase):
             meta, _ = principal._meta_e_legendas(d)
         self.assertEqual(meta["title"], "Vídeo certo")
 
+    def test_cabecalho_com_data_e_numeros_legiveis(self):
+        import principal
+        with tempfile.TemporaryDirectory() as d:
+            md = principal.dossie_md({"id": "x", "fonte": {"title": "T", "upload_date": "20260525",
+                                                           "view_count": 43421}}, d)
+        self.assertIn("**Publicado:** 25/05/2026", md)
+        self.assertIn("**Visualizações:** 43.421", md)
+
+    def test_modelo_whisper_baixa_sem_hf_xet(self):
+        # M6: o hf_xet travou o 1º download do modelo no PC; baixar_modelo e faster_whisper desligam o xet
+        import transcrever
+        visto = {}
+
+        def falso_download(modelo, cache_dir=None):
+            visto["xet"] = os.environ.get("HF_HUB_DISABLE_XET")
+            return cache_dir
+
+        with unittest.mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("HF_HUB_DISABLE_XET", None)
+            utils = unittest.mock.MagicMock(download_model=falso_download)  # sem depender do pacote no CI
+            with unittest.mock.patch.dict(sys.modules, {"faster_whisper": unittest.mock.MagicMock(utils=utils),
+                                                        "faster_whisper.utils": utils}):
+                transcrever.baixar_modelo("small")
+        self.assertEqual(visto.get("xet"), "1")
+
     def test_legendas_sem_faixas_traduzidas(self):
         import principal
         self.assertNotIn("*", principal.SUB_LANGS)  # 'pt.*' puxava faixas traduzidas automáticas → HTTP 429

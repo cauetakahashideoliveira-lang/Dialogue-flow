@@ -48,6 +48,9 @@ if (-not (Test-Path $cfg) -or -not (Select-String -Path $cfg -Pattern "js-runtim
   Add-Content $cfg "--js-runtimes node"
 }
 
+# Modelo do Whisper já baixado (sem o hf_xet, que travou aqui); a 1ª análise não fica esperando 1,6 GB
+python "$PSScriptRoot\transcrever.py" baixar
+
 $py = @"
 import importlib.util as u, shutil, sys
 sys.path.insert(0, r'$PSScriptRoot')

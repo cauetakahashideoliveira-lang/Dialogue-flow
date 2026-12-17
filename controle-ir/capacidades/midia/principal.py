@@ -456,7 +456,12 @@ def dossie_md(d, pasta):
     for k, rot in (("uploader", "Autor"), ("upload_date", "Publicado"), ("webpage_url", "Link"),
                    ("view_count", "Visualizações"), ("like_count", "Curtidas"), ("comment_count", "Comentários")):
         if m.get(k) is not None:
-            L.append(f"- **{rot}:** {m[k]}")
+            v = m[k]
+            if k == "upload_date" and re.fullmatch(r"\d{8}", str(v)):
+                v = f"{str(v)[6:]}/{str(v)[4:6]}/{str(v)[:4]}"
+            elif k.endswith("_count") and isinstance(v, int):
+                v = f"{v:,}".replace(",", ".")
+            L.append(f"- **{rot}:** {v}")
     if info.get("tem_video") or info.get("tem_audio"):
         L.append(f"- **Duração:** {hms(info.get('duracao_s'))} · vídeo "
                  f"{str(info.get('largura')) + 'x' + str(info.get('altura')) if info.get('tem_video') else 'não'} "

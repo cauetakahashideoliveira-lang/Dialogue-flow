@@ -132,12 +132,36 @@ def tem_cuda():
         return False
 
 
+PASTA_MODELOS = os.path.join(PASTA, "modelos", "faster-whisper")
+
+
+def _sem_xet():
+    # o downloader hf_xet travou no PC (16/12: dezenas de "Request error" e parou sem erro nem progresso);
+    # o download HTTP comum do huggingface_hub é estável e retoma de onde parou
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
+
+def modelo_padrao(cuda=None):
+    return "large-v3-turbo" if (tem_cuda() if cuda is None else cuda) else "small"  # GPU: turbo é rápido e acerta mais
+
+
+def baixar_modelo(modelo=None):
+    """Baixa o modelo antes do primeiro uso (o instalador chama), para a 1ª análise não parar esperando."""
+    _sem_xet()
+    _dlls_cuda_windows()
+    from faster_whisper.utils import download_model
+    os.makedirs(PASTA_MODELOS, exist_ok=True)
+    modelo = modelo or modelo_padrao()
+    return modelo, download_model(modelo, cache_dir=PASTA_MODELOS)
+
+
 def faster_whisper(wav, modelo=None, idioma=None, dica=DICA_PT):
+    _sem_xet()
     _dlls_cuda_windows()
     from faster_whisper import WhisperModel
     cuda = tem_cuda()
-    modelo = modelo or ("large-v3-turbo" if cuda else "small")  # na GPU o turbo é rápido e acerta mais
-    pasta_modelos = os.path.join(PASTA, "modelos", "faster-whisper")
+    modelo = modelo or modelo_padrao(cuda)
+    pasta_modelos = PASTA_MODELOS
     os.makedirs(pasta_modelos, exist_ok=True)
     m = WhisperModel(modelo, device="cuda" if cuda else "cpu", compute_type="float16" if cuda else "int8",
                      download_root=pasta_modelos,
@@ -268,3 +292,9 @@ COMO_INSTALAR = {
     "celular_termux": "controle-ir exec midia-instalar (whisper.cpp + modelo base/small em ~/.controle-ir/modelos)",
     "nuvem_opcional": "chave da Groq em ~/.controle-ir/groq.key (whisper-large-v3-turbo, rápido e barato)",
 }
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:2] == ["baixar"]:  # python transcrever.py baixar [modelo]
+        print(json.dumps(dict(zip(("modelo", "pasta"), baixar_modelo((sys.argv[2:3] or [None])[0])))))

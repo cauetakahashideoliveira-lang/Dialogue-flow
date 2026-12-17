@@ -158,16 +158,17 @@ def mosaicos(quadros, pasta, por_folha=9, largura_celula=512):
             entradas += ["-i", q["arquivo"]]
             filtros.append(f"[{j}]scale={largura_celula}:{largura_celula * 9 // 16}:force_original_aspect_ratio="
                            f"decrease,pad={largura_celula}:{largura_celula * 9 // 16}:(ow-iw)/2:(oh-ih)/2:color=black[c{j}]")
-        while len(filtros) < por_folha:  # completa a grade com células pretas
+        lado = int(por_folha ** 0.5)
+        celulas = -(-len(grupo) // lado) * lado  # só as linhas usadas: sem faixa preta no fim da última folha
+        while len(filtros) < celulas:  # completa a última linha com células pretas
             j = len(filtros)
             filtros.append(f"color=c=black:s={largura_celula}x{largura_celula * 9 // 16}:d=1[c{j}]")
-        lado = int(por_folha ** 0.5)
-        cel = "".join(f"[c{j}]" for j in range(por_folha))
+        cel = "".join(f"[c{j}]" for j in range(celulas))
         pos = "|".join(f"{(j % lado) * largura_celula}_{(j // lado) * (largura_celula * 9 // 16)}"
-                       for j in range(por_folha))
+                       for j in range(celulas))
         destino = os.path.join(pasta, f"mosaico-{i // por_folha + 1:02d}.jpg")
         r = subprocess.run(["ffmpeg", "-v", "error", "-y", *entradas, "-filter_complex",
-                            ";".join(filtros) + f";{cel}xstack=inputs={por_folha}:layout={pos}[s]", "-map", "[s]",
+                            ";".join(filtros) + f";{cel}xstack=inputs={celulas}:layout={pos}[s]", "-map", "[s]",
                             "-frames:v", "1", "-q:v", "4", destino], capture_output=True, timeout=120)
         if r.returncode == 0:
             folhas.append({"arquivo": destino, "de_s": grupo[0]["t"], "ate_s": grupo[-1]["t"],

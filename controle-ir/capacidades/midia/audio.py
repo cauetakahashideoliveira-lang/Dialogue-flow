@@ -283,7 +283,9 @@ def eventos(x, taxa=TAXA, janela=1.0):
         modf = np.abs(np.fft.rfft(env))
         fr = np.fft.rfftfreq(env.size, 0.01)
         sil = float(modf[(fr >= 3) & (fr <= 7)].sum() / (modf[(fr > 0.5) & (fr <= 20)].sum() + 1e-9))
-        if plano > 0.35 and voz < 0.2:
+        # ruído de verdade (aplauso, chiado, vento): espectro MUITO plano, sem voz e sem ritmo de sílaba.
+        # Com 0,35 a fala comprimida com trilha por baixo (YouTube, anúncio) virava "ruido" (M7, PC 17/12)
+        if plano > 0.6 and voz < 0.15 and sil < 0.45:
             out.append("ruido")
         elif voz > 0.75 and sil < 0.35:
             out.append("musica")
@@ -292,6 +294,21 @@ def eventos(x, taxa=TAXA, janela=1.0):
         else:
             out.append("fundo")  # som sem voz nem planura de ruído: trilha/ambiente entre as falas
     return out
+
+
+def com_fala(rotulos, segmentos, janela=1.0, minimo=0.3):
+    """Marca como "fala" as janelas em que a transcrição tem palavras (≥ `minimo` s). A transcrição sabe onde
+    há fala mesmo com trilha por baixo, que engana as heurísticas de espectro (M7)."""
+    coberto = [0.0] * len(rotulos)
+    for s in segmentos or []:
+        partes = [(w["ini"], w["fim"]) for w in s.get("palavras") or [] if isinstance(w, dict)] or \
+                 ([(s["ini"], s["fim"])] if s.get("texto") else [])
+        for a, b in partes:
+            i = int(a // janela)
+            while i < len(rotulos) and i * janela < b:
+                coberto[i] += max(0.0, min(b, (i + 1) * janela) - max(a, i * janela))
+                i += 1
+    return ["fala" if c >= minimo and r != "silencio" else r for r, c in zip(rotulos, coberto)]
 
 
 def resumir_eventos(rotulos, janela=1.0):

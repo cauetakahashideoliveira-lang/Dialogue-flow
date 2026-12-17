@@ -327,7 +327,7 @@ def analisar(pasta, args):
             c["texto"] = s.get("texto", "")
             trechos.append(c)
         trechos, base = audio.rotular(trechos)
-        eventos = audio.resumir_eventos(audio.eventos(x))
+        eventos = audio.resumir_eventos(audio.com_fala(audio.eventos(x), segs))
         # pausa ANTES de cada trecho (silêncio dramático, hesitação)
         for a, b in zip(trechos, trechos[1:]):
             b["pausa_antes_s"] = round(max(0.0, b["ini"] - a["fim"]), 2)

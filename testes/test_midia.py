@@ -370,6 +370,47 @@ class TestAchadosNoPC(unittest.TestCase):
             self.assertFalse(any(f.endswith(".parcial") for f in os.listdir(pasta)))
         self.assertIn(("model.bin", "bytes=3000-"), pedidos)  # retomou do byte em que caiu
 
+    def test_som_com_ritmo_de_silaba_nao_e_ruido(self):
+        # M7: fala comprimida com trilha (YouTube, anúncio) tem espectro quase plano numa janela de 1 s e virava
+        # "ruido" (168 s num vídeo de pessoa falando). Ruído exige espectro MUITO plano e sem ritmo de sílaba.
+        r = np.random.default_rng(1)
+        t = np.arange(4 * audio.TAXA) / audio.TAXA
+        silabado = (r.standard_normal(t.size) * 0.2 * (0.15 + np.clip(np.sin(2 * np.pi * 5 * t), 0, None)))
+        self.assertNotIn("ruido", audio.eventos(silabado.astype(np.float32)))
+        self.assertEqual(set(audio.eventos((r.standard_normal(t.size) * 0.2).astype(np.float32))), {"ruido"})
+
+    def test_janelas_com_palavras_viram_fala(self):
+        # M7: onde a transcrição tem palavras é fala, mesmo que o espectro engane
+        rot = ["ruido", "fundo", "ruido", "silencio", "musica"]
+        segs = [{"ini": 0.2, "fim": 2.6, "texto": "oi tudo bem",
+                 "palavras": [{"p": "oi", "ini": 0.2, "fim": 0.9}, {"p": "tudo", "ini": 1.1, "fim": 1.6},
+                              {"p": "bem", "ini": 2.4, "fim": 2.6}]}]
+        self.assertEqual(audio.com_fala(rot, segs), ["fala", "fala", "ruido", "silencio", "musica"])
+
+    def test_youtube_no_navegador_abre_o_player_inteiro(self):
+        # no teste ao vivo (17/12) a página do YouTube deixou o vídeo num canto, com barra lateral e anúncios
+        import captura_pc
+        self.assertEqual(captura_pc.url_para_assistir("https://www.youtube.com/watch?v=c_xODAnin_Y&t=60", True),
+                         "https://www.youtube.com/embed/c_xODAnin_Y?autoplay=1&rel=0&modestbranding=1&start=60")
+        self.assertEqual(captura_pc.url_para_assistir("https://youtu.be/c_xODAnin_Y", False),
+                         "https://youtu.be/c_xODAnin_Y")  # o dono do vídeo não deixa embutir: página normal
+        self.assertEqual(captura_pc.url_para_assistir("https://www.instagram.com/reel/abc/"),
+                         "https://www.instagram.com/reel/abc/")
+
+    @unittest.skipUnless(TEM_FFMPEG, "ffmpeg ausente")
+    def test_mosaico_sem_linhas_vazias(self):
+        with tempfile.TemporaryDirectory() as d:
+            qs = []
+            for i in range(4):
+                q = os.path.join(d, f"q{i}.jpg")
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=320x180:d=1",
+                                "-frames:v", "1", q], check=True)
+                qs.append({"arquivo": q, "t": float(i)})
+            folha = video.mosaicos(qs, d, largura_celula=96)[0]["arquivo"]
+            alt = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=height", "-of", "csv=p=0",
+                                  folha], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(int(alt), 2 * (96 * 9 // 16))  # 4 quadros = 2 linhas, não 3
+
     def test_legendas_sem_faixas_traduzidas(self):
         import principal
         self.assertNotIn("*", principal.SUB_LANGS)  # 'pt.*' puxava faixas traduzidas automáticas → HTTP 429

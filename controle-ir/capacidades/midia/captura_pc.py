@@ -39,7 +39,35 @@ def navegador():
     return next((c for c in candidatos if os.path.exists(c)), None)
 
 
+def url_para_assistir(url, embutivel=None):
+    """YouTube: o player embutido ocupa a janela inteira (a página normal deixa o vídeo num canto, com barra
+    lateral e anúncios em volta). Só quando o vídeo aceita ser embutido (o oEmbed responde); senão, a página."""
+    import re
+    import urllib.parse
+    m = re.search(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/)|youtu\.be/)([\w-]{11})", url or "")
+    if not m:
+        return url
+    if embutivel is None:
+        import urllib.request
+        try:
+            req = urllib.request.Request("https://www.youtube.com/oembed?format=json&url=" +
+                                         urllib.parse.quote(f"https://www.youtube.com/watch?v={m.group(1)}", safe=""),
+                                         headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                embutivel = r.status == 200
+        except Exception:  # noqa: BLE001  (401 = o dono do vídeo não deixa embutir)
+            embutivel = False
+    if not embutivel:
+        return url
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+    inicio = re.match(r"(?:(\d+)h)?(?:(\d+)m)?(\d+)s?$", (q.get("t") or q.get("start") or [""])[0])
+    seg = sum(int(v or 0) * k for v, k in zip(inicio.groups(), (3600, 60, 1))) if inicio else 0
+    return (f"https://www.youtube.com/embed/{m.group(1)}?autoplay=1&rel=0&modestbranding=1"
+            + (f"&start={seg}" if seg else ""))
+
+
 def abrir(url):
+    url = url_para_assistir(url)
     nav = navegador()
     if not nav:
         raise RuntimeError("Chrome/Edge não encontrado")

@@ -83,7 +83,11 @@ def baixar(url, pasta, somente_audio=False, max_altura=720, cookies=False):
     cmd = _ytdlp()
     if not cmd:
         raise RuntimeError("yt-dlp ausente: pip install -U \"yt-dlp[default]\"")
-    fmt = "ba/b" if somente_audio else f"bv*[height<={max_altura}]+ba/b[height<={max_altura}]/b"
+    # H.264 primeiro: AV1/VP9 (o padrão do YouTube) custa várias vezes mais CPU para decodificar; com 4 vídeos ao
+    # mesmo tempo, os cortes de cena levaram 124 s (17/12). Áudio m4a junto (o par mais comum de mp4)
+    h = max_altura
+    fmt = "ba/b" if somente_audio else (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={h}][vcodec^=avc1]+ba/"
+                                        f"bv*[height<={h}]+ba/b[height<={h}]/b")
     cmd = cmd + ["--no-playlist", "--no-write-playlist-metafiles", "--max-filesize", "400M", "-f", fmt, "--write-info-json", "--write-subs",
                  "--write-auto-subs", "--sub-langs", SUB_LANGS, "--sub-format", "json3/vtt/best", "--ignore-errors",
                  "--no-progress", "--restrict-filenames", "--concurrent-fragments", "8",

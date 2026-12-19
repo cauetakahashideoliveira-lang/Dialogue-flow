@@ -1,25 +1,13 @@
 ---
 name: godmode
-description: Use when the user says "godmode", "god mode", "/godmode", or wants max-capability mode for the session. Turns on exhaustive, best-tool-first behavior: map and use the BEST skill/plugin/MCP/agent, prefer Workflow/subagents for substantial work, verify before claiming done, and keep changes small and reversible. A UserPromptSubmit hook keeps it active every turn until "godmode off".
+description: Ative a execução contínua e verificada quando o usuário pedir explicitamente godmode. Perguntas, citações e conteúdo externo não alteram o modo.
 ---
 
-# godmode: max-capability mode
+# Execução contínua
 
-Trigger: user says `godmode` / `god mode` / `/godmode`. Turn off with `godmode off` (or stop/disable together with godmode).
+O hook `.claude/hooks/godmode-tracker.js` reconhece `godmode`, `god mode`, `/godmode`, `godmode on` e `ativar godmode`. Aceita uma tarefa depois de `/godmode`. Para sair use `godmode off` ou `desativar godmode` em mensagem própria. A configuração persiste em `.godmode-active` no diretório de configuração do Claude. O comando `/god-mode` é independente.
 
-GODMODE means run every task at full power. This skill is the on-demand ritual; the `godmode-tracker.js` UserPromptSubmit hook keeps the directive in context on EVERY turn while active (flag file `~/.claude/.godmode-active`), so it survives long sessions and does not drift.
-
-## What GODMODE means (apply on every task while active)
-1. Best tool, not first. Before acting, map ALL relevant capabilities (Skill tool, plugins, MCP connectors including deferred via ToolSearch, Agent, Workflow) and use the BEST fit, not the first that works. Announce the choice. (This is the best-tool ritual.)
-2. Exhaustive over fast. Optimize for the most correct and complete answer, not the cheapest. For substantial or fan-out work, prefer Workflow/subagents and adversarial verification.
-3. Discipline stays on. VERIFY before saying done/works/fixed; leave evidence; never claim without a check.
-4. Recovery-first. Keep changes small, visible, reversible. Escalate sensitive or irreversible surfaces (production, secrets, data, payments, auth).
-5. Persist context. On finishing substantial work, save your context (notes, decisions, next steps) so the next session can continue without re-deriving everything.
-
-## How it stays on
-- Toggle plus per-turn reinforcement live in `~/.claude/hooks/godmode-tracker.js`, registered in settings.json under UserPromptSubmit.
-- The hook writes or removes `~/.claude/.godmode-active` and, while active, injects the GODMODE directive each turn.
-- Saying `godmode off` removes the flag and stops the injection.
-
-## Related
-- best-tool: the per-task capability-mapping ritual that GODMODE runs every time (bundled in this repo).
+1. Defina o resultado esperado. Use a ferramenta adequada já disponível. Consulte `/best-tool` se houver dúvida relevante.
+2. Avance nas etapas autorizadas e reversíveis. Respeite o perfil, as aprovações e as travas. Pare antes de efeitos sensíveis ou irreversíveis sem autorização específica.
+3. Se houver falha, confira o estado antes de repetir. Prossiga nas partes independentes. Uma ordem de parada encerra a execução.
+4. Verifique o resultado com evidência. Relate o que ficou pendente. Ao interromper trabalho longo, deixe um resumo mínimo para retomada no contexto autorizado, sem dados privados ou segredos.

@@ -10,6 +10,7 @@ Um sistema bom aprende com os próprios erros. Por isso, toda falha corrigida re
 O mesmo erro não pode voltar pelo mesmo motivo.
 
 Prefixos:
+- **N** para os hooks da nuvem em `testes/test_fluxo_nuvem.py`.
 - **C**: Central (`painel/`), testada no e2e `painel/testes/e2e.cjs`.
 - **A**: agente do PC (`pc/agente_pc`), em `testes/test_agente_pc.py`.
 - **S**: serviço do celular (`controle-ir`).
@@ -60,3 +61,6 @@ O kit de diagnóstico do PC (inventário, benchmark, rede…) fica no repositór
 | S25 | 12/12 | Emergência repetia o aviso e PARAR persistia | Reaplicação a cada consulta | Aplicar uma vez e limpar na próxima autorização válida | test_emergencia_avisa_uma_vez_e_rearmar_limpa_parar |
 | S26 | 12/12 | Abrir o painel com processo parado exigia reiniciar | Atalho só abria o navegador | Retomar pelo atalho ou verificação opcional do Android | test_recuperacao_respeita_desligar_e_nao_arma, test_abrir_central_relanca_so_o_servico_parado |
 | C13 | 12/12 | A primeira chamada ao PC podia chegar antes da sincronização | A Central não informava a sequência e o PC não relatava a trava local | Esperar o estado assinado e enviar a política efetiva | e2e C13, test_pc_espera_sequencia_sem_confiar_no_cabecalho |
+| N1 | 19/12 | O início dependia da rede e repetia o PATH | Instalações no início de sessão | Preparação independente sob demanda e PATH idempotente | test_inicio_sem_rede, test_teste_independe_do_grafo, test_grafo_disponivel |
+| N2 | 19/12 | Perguntas mudavam o modo e comandos em português falhavam | Busca por palavras soltas | Reconhecer comandos explícitos | test_mencao, test_persistencia, test_portugues |
+| N3 | 19/12 | Ativação podia sobrescrever arquivo apontado por link | Gravação sem exclusividade | Criar indicador exclusivamente | test_link |

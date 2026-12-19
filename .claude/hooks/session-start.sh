@@ -1,47 +1,51 @@
 #!/bin/bash
-# Início de sessão do Claude Code na nuvem: garante o graphify (grafo do código, ver CLAUDE.md) e o numpy
-# (sem ele os testes de áudio — ouvir_bipe, sono, sonar — são pulados). Só instala o que falta: depois da
-# primeira vez (e em resume/clear/compact) termina em milissegundos.
+# A abertura da sessão não depende da rede. Preparação explícita só na nuvem.
 set -euo pipefail
+[[ ${CLAUDE_CODE_REMOTE:-} == true ]] || exit 0
 
-# No computador do usuário não mexe em nada
-if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
-  exit 0
-fi
-
-cd "${CLAUDE_PROJECT_DIR:-.}"
-
-# Comandos instalados pelo uv (e pelo pip --user) ficam em ~/.local/bin: garante esse diretório no PATH,
-# aqui e no resto da sessão
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
-  *)
-    export PATH="$HOME/.local/bin:$PATH"
-    if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
-      # shellcheck disable=SC2016  # aspas simples de propósito: expande quando a sessão carregar o arquivo
-      echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$CLAUDE_ENV_FILE"
-    fi
-    ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
 esac
+if [[ -n ${CLAUDE_ENV_FILE:-} ]]; then
+  # A expansão ocorre na sessão que carrega o arquivo.
+  linha='export PATH="$HOME/.local/bin:$PATH"'
+  if ! grep -qxF "$linha" "$CLAUDE_ENV_FILE" 2>/dev/null; then
+    echo "$linha" >> "$CLAUDE_ENV_FILE" || echo "Não foi possível persistir o PATH." >&2
+  fi
+fi
+(( $# )) || exit 0
+if [[ $# != 2 || $1 != --preparar || ! $2 =~ ^(grafo|testes|todos)$ ]]; then
+  echo "Uso na nuvem: bash .claude/hooks/session-start.sh --preparar grafo|testes|todos" >&2
+  exit 2
+fi
 
-# pip do mesmo python3 que roda os testes; se esse Python for "externally managed", repete com
-# --break-system-packages (contêiner descartável)
 instalar_pip() {
-  python3 -m pip install --quiet --disable-pip-version-check "$@" >&2 \
-    || python3 -m pip install --quiet --disable-pip-version-check --break-system-packages "$@" >&2
+  local flags=()
+  [[ -n ${VIRTUAL_ENV:-} ]] || flags+=(--user)
+  python3 -m pip install --disable-pip-version-check "${flags[@]}" "$@" >&2
 }
 
-# 1. graphify (pacote PyPI "graphifyy"): ferramenta global, isolada pelo uv quando houver
-if ! command -v graphify >/dev/null 2>&1; then
-  if command -v uv >/dev/null 2>&1; then
-    uv tool install --quiet graphifyy >&2
+grafo() {
+  command -v graphify >/dev/null && return 0
+  local pacote='graphifyy[sql]==0.9.111'
+  if command -v uv >/dev/null; then
+    uv tool install "$pacote" >&2 || return 1
   else
-    instalar_pip graphifyy
+    instalar_pip "$pacote" || return 1
   fi
-  command -v graphify >/dev/null 2>&1 || { echo "graphify não ficou disponível no PATH" >&2; exit 1; }
-fi
+  command -v graphify >/dev/null
+}
 
-# 2. numpy para os testes
-if ! python3 -c 'import numpy' >/dev/null 2>&1; then
-  instalar_pip numpy
-fi
+testes() {
+  python3 -c 'import numpy' >/dev/null 2>&1 && return 0
+  instalar_pip numpy && python3 -c 'import numpy'
+}
+
+erro=0
+for tarefa in grafo testes; do
+  if [[ $2 == todos || $2 == "$tarefa" ]]; then
+    "$tarefa" || { echo "Falha ao preparar $tarefa." >&2; erro=1; }
+  fi
+done
+exit "$erro"

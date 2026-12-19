@@ -68,6 +68,11 @@ Continue preparando e testando o projeto localmente se um passo externo depender
   letreiro com hierarquia, Polaroids 3D e entrada 3D no Blender (GPU no PC por `pc_executar`). Scripts em
   `.claude/skills/abertura-cinematografica/scripts/` (JSON sai; testes em `testes/test_abertura_cinematografica.py`).
   Material pessoal e música com direitos nunca entram aqui.
+- **Sites** (vindas da operação digital local, sem nada de cliente): skill `/site-cinematografico` (método do
+  @webloved para sites 3D e com rolagem, mais as lições de um projeto real: som no iPhone, player por blocos, cache de
+  mídia) e `/revisar-site` (checklist técnico de pasta ou URL, varredura do site inteiro pelo sitemap com "N de M
+  páginas", contraste WCAG e captura marcada; scripts em `.claude/skills/revisar-site/scripts/`, testes em
+  `testes/test_revisar_site.py`). Repositório público: teste de site fica fora daqui.
 - **Capacidades embutidas:** estado_celular, diagnostico_rede, descobrir_rede, ouvir_bipe, foto, termometro, tela,
   sono, sonar, bluetooth, modos, ps4, midia (`controle-ir/capacidades/`, com testes em `testes/`). **modos** (1.0.99): ajustes do
   próprio celular direto no Android (toque por `cmd audio set-ringer-mode` via Shizuku; volumes pelo `termux-volume`,

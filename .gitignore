@@ -22,5 +22,12 @@ painel/.wrangler/
 painel/.dev.vars
 painel/.dev.vars.*
 painel/.env
-painel/.env.*
 .venv/
+
+# Variáveis privadas de projetos provisionados
+.env
+.env.*
+!.env.example
+!.env.sample
+# Mantém as exclusões específicas do painel
+painel/.env.*
